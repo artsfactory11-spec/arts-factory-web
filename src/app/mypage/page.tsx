@@ -62,12 +62,14 @@ interface PopulatedUser {
 interface PopulatedLogisticsQuote {
     _id: string;
     quote_number: string;
+    sign_token?: string;
     organization: string;
     origin_region: Region;
     dest_region: Region;
     trip_type: TripType;
     total_pieces: number;
     desired_schedule_date?: string;
+    desired_return_date?: string;
     status: string;
     estimated_quote: {
         totalWithVat: number;
@@ -79,7 +81,12 @@ interface PopulatedLogisticsQuote {
     };
     dispatch?: {
         confirmed_date?: string;
+        return_date?: string;
         vehicle_info?: string;
+    };
+    contract?: {
+        signed_at?: string;
+        signer_name?: string;
     };
     admin_reply?: string;
     replied_at?: string;
@@ -328,16 +335,32 @@ export default async function MyPage() {
                                                     {lq.final_quote?.recommendedTruck ||
                                                         lq.estimated_quote.recommendedTruck}
                                                     {(lq.dispatch?.confirmed_date || lq.desired_schedule_date) &&
-                                                        ` · 예정일 ${lq.dispatch?.confirmed_date || lq.desired_schedule_date}`}
+                                                        ` · 반입 ${lq.dispatch?.confirmed_date || lq.desired_schedule_date}`}
+                                                    {(lq.dispatch?.return_date || lq.desired_return_date) &&
+                                                        ` / 철수 ${lq.dispatch?.return_date || lq.desired_return_date}`}
                                                 </p>
                                             </div>
-                                            <div className="lg:text-right">
-                                                <span className="text-xs font-bold text-gray-600 uppercase block mb-1">
-                                                    {confirmedTotal !== undefined ? '확정 견적 (VAT 포함)' : '예상 견적 (VAT 포함)'}
-                                                </span>
-                                                <span className="font-serif text-xl font-bold text-black">
-                                                    ₩{displayTotal.toLocaleString()}
-                                                </span>
+                                            <div className="flex flex-col sm:flex-row lg:flex-col items-start lg:items-end gap-2">
+                                                <div className="lg:text-right">
+                                                    <span className="text-xs font-bold text-gray-600 uppercase block mb-1">
+                                                        {confirmedTotal !== undefined ? '확정 견적 (VAT 포함)' : '예상 견적 (VAT 포함)'}
+                                                    </span>
+                                                    <span className="font-serif text-xl font-bold text-black">
+                                                        ₩{displayTotal.toLocaleString()}
+                                                    </span>
+                                                </div>
+                                                {lq.sign_token && lq.status !== 'cancelled' && (
+                                                    <Link
+                                                        href={`/logistics/sign/${lq.sign_token}`}
+                                                        className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${
+                                                            lq.contract?.signed_at
+                                                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                                                                : 'bg-black text-white hover:bg-accent'
+                                                        }`}
+                                                    >
+                                                        {lq.contract?.signed_at ? '서명된 전자계약서 보기' : '전자계약서 확인 및 서명'}
+                                                    </Link>
+                                                )}
                                             </div>
                                         </div>
 

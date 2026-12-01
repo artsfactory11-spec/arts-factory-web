@@ -1,5 +1,6 @@
 'use server';
 
+import crypto from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { getServerSession } from 'next-auth';
 import dbConnect from '@/lib/mongodb';
@@ -8,15 +9,18 @@ import LogisticsQuote, {
     ILogisticsArtworkItem,
     ILogisticsDispatch,
     ILogisticsQuoteBreakdown,
+    ILogisticsSitePhoto,
     LogisticsQuoteStatus,
 } from '@/models/LogisticsQuote';
 import LogisticsConfig from '@/models/LogisticsConfig';
 import Inquiry from '@/models/Inquiry';
+import Settings from '@/models/Settings';
 import {
     requireAdmin,
     isValidObjectId,
     asCleanString,
     parseNonNegativeNumber,
+    sanitizeSafeUrl,
     getErrorMessage,
 } from '@/lib/auth-guards';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -60,6 +64,7 @@ const CREATE_QUOTE_SCHEMA = {
     phone: vString({ required: true, max: 40, label: '연락처' }),
     email: vEmail({ required: true, label: '이메일' }),
     desired_schedule_date: vString({ max: 40, label: '희망 운송일' }),
+    desired_return_date: vString({ max: 40, label: '희망 철수일' }),
     memo: vString({ max: 3000, label: '요청사항' }),
     trip_type: vEnum(['one_way', 'round_trip', 'consolidation'] as const, { required: true, label: '운송 유형' }),
     origin_region: vEnum(['capital', 'chungcheong', 'jeolla', 'gyeongsang', 'gangwon_jeju'] as const, {
@@ -99,6 +104,7 @@ export interface CreateLogisticsQuoteInput {
     phone: string;
     email: string;
     desired_schedule_date?: string;
+    desired_return_date?: string;
     memo?: string;
     trip_type: TripType;
     origin_region: Region;
@@ -110,6 +116,7 @@ export interface CreateLogisticsQuoteInput {
     installation: InstallationOption;
     insurance_enabled: boolean;
     artworks: ArtworkItem[];
+    site_photos?: { url: string; category?: 'site_survey' | 'artwork'; caption?: string }[];
 }
 
 export async function createLogisticsQuote(input: CreateLogisticsQuoteInput) {
@@ -181,15 +188,36 @@ export async function createLogisticsQuote(input: CreateLogisticsQuoteInput) {
         const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
         const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
         const quoteNumber = `AF-LOG-${datePrefix}-${randomCode}`;
+        const signToken = crypto.randomBytes(24).toString('hex');
+
+        const sanitizedPhotos: ILogisticsSitePhoto[] = Array.isArray(input.site_photos)
+            ? input.site_photos
+                  .slice(0, 5)
+                  .map((p) => {
+                      const safeUrl = sanitizeSafeUrl(p.url);
+                      if (!safeUrl) return null;
+                      const cat = p.category === 'artwork' ? 'artwork' : 'site_survey';
+                      return {
+                          url: safeUrl,
+                          category: cat,
+                          caption: asCleanString(p.caption, 200),
+                          uploadedBy: `${clean.organization} (${clean.name})`,
+                          uploadedAt: new Date(),
+                      } as ILogisticsSitePhoto;
+                  })
+                  .filter((p): p is ILogisticsSitePhoto => Boolean(p))
+            : [];
 
         const quote = await LogisticsQuote.create({
             quote_number: quoteNumber,
+            sign_token: signToken,
             user_id: userId,
             organization: clean.organization,
             name: clean.name,
             phone: clean.phone,
             email: clean.email,
             desired_schedule_date: clean.desired_schedule_date || undefined,
+            desired_return_date: clean.desired_return_date || undefined,
             memo: clean.memo || undefined,
             trip_type: clean.trip_type,
             origin_region: clean.origin_region,
@@ -204,6 +232,7 @@ export async function createLogisticsQuote(input: CreateLogisticsQuoteInput) {
             total_pieces: calculated.totalPieces,
             total_value_krw: calculated.totalValueKRW,
             artworks: sanitizedArtworks,
+            site_photos: sanitizedPhotos,
             estimated_quote: {
                 recommendedTruck: calculated.recommendedTruck,
                 handlersCount: calculated.handlersCount,
@@ -402,11 +431,27 @@ export async function updateLogisticsFinalQuote(
             updatedAt: new Date(),
         };
 
+        const rawMaterials = data.dispatch?.packing_materials;
+        const cleanMaterials: Record<string, number> = {};
+        if (rawMaterials && typeof rawMaterials === 'object') {
+            for (const [k, v] of Object.entries(rawMaterials)) {
+                const cleanKey = asCleanString(k, 80);
+                const cleanQty = parseNonNegativeNumber(v);
+                if (cleanKey && cleanQty !== undefined && cleanQty <= 1000) {
+                    cleanMaterials[cleanKey] = Math.floor(cleanQty);
+                }
+            }
+        }
+
         const dispatchDoc: ILogisticsDispatch = {
             confirmed_date: asCleanString(data.dispatch?.confirmed_date, 50) || '',
+            return_date: asCleanString(data.dispatch?.return_date, 50) || '',
+            origin_detail_address: asCleanString(data.dispatch?.origin_detail_address, 300) || '',
+            dest_detail_address: asCleanString(data.dispatch?.dest_detail_address, 300) || '',
             vehicle_info: asCleanString(data.dispatch?.vehicle_info, 150) || '',
             handler_team: asCleanString(data.dispatch?.handler_team, 150) || '',
             dispatch_memo: asCleanString(data.dispatch?.dispatch_memo, 1000) || '',
+            packing_materials: cleanMaterials,
         };
 
         const updated = await LogisticsQuote.findByIdAndUpdate(
@@ -578,6 +623,266 @@ export async function updateLogisticsPricingConfig(input: Partial<LogisticsPrici
         return { success: true, config: JSON.parse(JSON.stringify(updated)) };
     } catch (error: unknown) {
         console.error('Update Logistics Config Error:', error);
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+/**
+ * 관리자 전용: 전자계약 서명 토큰 발급/조회 (기존 견적에 토큰이 없을 경우 자동 생성)
+ */
+export async function ensureLogisticsSignToken(id: string) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+        if (!isValidObjectId(id)) return { success: false, error: '유효하지 않은 견적 ID입니다.' };
+
+        const existing = await LogisticsQuote.findById(id)
+            .select('sign_token')
+            .lean<{ sign_token?: string } | null>();
+        if (!existing) return { success: false, error: '물류 견적을 찾을 수 없습니다.' };
+
+        if (existing.sign_token) {
+            return { success: true, signToken: existing.sign_token };
+        }
+
+        const newToken = crypto.randomBytes(24).toString('hex');
+        const updated = await LogisticsQuote.findByIdAndUpdate(
+            id,
+            { $set: { sign_token: newToken } },
+            { new: true }
+        ).lean();
+
+        revalidatePath('/admin');
+        revalidatePath('/mypage');
+        return { success: true, signToken: newToken, quote: JSON.parse(JSON.stringify(updated)) };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+/**
+ * 공개(토큰 인증): 고객 비대면 전자계약서 열람 (내부 메모 제외)
+ */
+export async function getLogisticsQuoteBySignToken(token: string) {
+    try {
+        const cleanToken = asCleanString(token, 100);
+        if (!cleanToken || !/^[a-f0-9]{32,64}$/.test(cleanToken)) {
+            return { success: false, error: '유효하지 않은 전자계약 링크입니다.' };
+        }
+
+        const conn = await dbConnect();
+        if (!conn) return { success: false, error: '데이터베이스 연결에 실패했습니다.' };
+
+        const [quote, settings] = await Promise.all([
+            LogisticsQuote.findOne({ sign_token: cleanToken })
+                .select('-internal_note -dispatch.dispatch_memo -status_history')
+                .lean(),
+            Settings.findOne({}).lean(),
+        ]);
+
+        if (!quote) {
+            return { success: false, error: '해당 전자계약서를 찾을 수 없습니다.' };
+        }
+
+        return {
+            success: true,
+            quote: JSON.parse(JSON.stringify(quote)),
+            settings: settings ? JSON.parse(JSON.stringify(settings)) : null,
+        };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+/**
+ * 공개(토큰 인증): 고객 전자계약 자필 서명 제출 -> DB 저장 및 상태 'confirmed' 자동 전환
+ */
+export async function signLogisticsContract(
+    token: string,
+    payload: {
+        signerName: string;
+        signatureDataUrl: string;
+        agreedTerms: boolean;
+    }
+) {
+    try {
+        const cleanToken = asCleanString(token, 100);
+        if (!cleanToken || !/^[a-f0-9]{32,64}$/.test(cleanToken)) {
+            return { success: false, error: '유효하지 않은 전자계약 링크입니다.' };
+        }
+
+        const rl = checkRateLimit(`logistics_sign:${cleanToken}`, 5, 5 * 60 * 1000);
+        if (!rl.allowed) {
+            return { success: false, error: `요청이 너무 많습니다. ${rl.retryAfterSec}초 후 다시 시도해 주세요.` };
+        }
+
+        const signerName = asCleanString(payload.signerName, 100);
+        if (!signerName) return { success: false, error: '서명자 성함을 입력해 주세요.' };
+        if (!payload.agreedTerms) return { success: false, error: '운송 약관 및 보험 고지사항에 동의해 주세요.' };
+
+        const sig = typeof payload.signatureDataUrl === 'string' ? payload.signatureDataUrl.trim() : '';
+        if (!sig.startsWith('data:image/png;base64,') || sig.length < 100 || sig.length > 260_000) {
+            return { success: false, error: '유효한 서명 데이터가 아닙니다. 서명란에 다시 서명해 주세요.' };
+        }
+
+        const conn = await dbConnect();
+        if (!conn) return { success: false, error: '데이터베이스 연결에 실패했습니다.' };
+
+        const existing = await LogisticsQuote.findOne({ sign_token: cleanToken })
+            .select('status contract quote_number organization name')
+            .lean<{
+                _id: { toString(): string };
+                status: LogisticsQuoteStatus;
+                contract?: { signed_at?: Date };
+                quote_number: string;
+                organization: string;
+                name: string;
+            } | null>();
+
+        if (!existing) return { success: false, error: '해당 전자계약서를 찾을 수 없습니다.' };
+        if (existing.status === 'cancelled') {
+            return { success: false, error: '취소된 견적 건은 서명할 수 없습니다.' };
+        }
+        if (existing.contract?.signed_at) {
+            return { success: false, error: '이미 전자서명이 완료된 계약서입니다.' };
+        }
+
+        const nextStatus: LogisticsQuoteStatus = ['pending', 'reviewing', 'quoted'].includes(existing.status)
+            ? 'confirmed'
+            : existing.status;
+
+        const signedAt = new Date();
+        const updated = await LogisticsQuote.findOneAndUpdate(
+            { sign_token: cleanToken, 'contract.signed_at': { $exists: false } },
+            {
+                $set: {
+                    status: nextStatus,
+                    contract: {
+                        signed_at: signedAt,
+                        signer_name: signerName,
+                        signature_data_url: sig,
+                        agreed_terms: true,
+                    },
+                },
+                $push: {
+                    status_history: {
+                        status: nextStatus,
+                        actor: `${existing.organization} (${signerName})`,
+                        note: '고객 비대면 전자계약 서명 완료 (배차 확정 자동 전환)',
+                        createdAt: signedAt,
+                    },
+                },
+            },
+            { new: true }
+        )
+            .select('-internal_note -dispatch.dispatch_memo -status_history')
+            .lean();
+
+        if (!updated) {
+            return { success: false, error: '이미 서명이 완료되었거나 처리할 수 없습니다.' };
+        }
+
+        await notifyAdmins({
+            type: 'logistics',
+            title: `아트물류 전자계약(${existing.quote_number}) 서명이 완료되었습니다.`,
+            message: `[${existing.organization}] ${signerName}님이 확정 견적서에 전자서명하여 배차 확정 단계로 전환되었습니다.`,
+            link: '/admin',
+        });
+
+        revalidatePath('/admin');
+        revalidatePath('/mypage');
+        revalidatePath(`/logistics/sign/${cleanToken}`);
+
+        return { success: true, quote: JSON.parse(JSON.stringify(updated)) };
+    } catch (error: unknown) {
+        console.error('Sign Logistics Contract Error:', error);
+        return { success: false, error: getErrorMessage(error, '전자서명 처리에 실패했습니다.') };
+    }
+}
+
+/**
+ * 관리자 전용: 현장 실사 / 작품 컨디션 사진 추가 (Firebase Storage WebP URL DB 기록)
+ */
+export async function addLogisticsSitePhoto(
+    id: string,
+    photo: {
+        url: string;
+        category: 'site_survey' | 'artwork' | 'before_load' | 'after_install';
+        caption?: string;
+    }
+) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+        if (!isValidObjectId(id)) return { success: false, error: '유효하지 않은 견적 ID입니다.' };
+
+        const safeUrl = sanitizeSafeUrl(photo.url);
+        if (!safeUrl) return { success: false, error: '유효하지 않은 이미지 URL입니다.' };
+
+        const validCategories = ['site_survey', 'artwork', 'before_load', 'after_install'] as const;
+        const category = validCategories.includes(photo.category) ? photo.category : 'site_survey';
+        const caption = asCleanString(photo.caption, 200);
+
+        const existing = await LogisticsQuote.findById(id)
+            .select('status site_photos')
+            .lean<{ status: LogisticsQuoteStatus; site_photos?: ILogisticsSitePhoto[] } | null>();
+        if (!existing) return { success: false, error: '물류 견적을 찾을 수 없습니다.' };
+        if ((existing.site_photos?.length || 0) >= 30) {
+            return { success: false, error: '사진은 견적당 최대 30장까지 등록할 수 있습니다.' };
+        }
+
+        const updated = await LogisticsQuote.findByIdAndUpdate(
+            id,
+            {
+                $push: {
+                    site_photos: {
+                        url: safeUrl,
+                        category,
+                        caption,
+                        uploadedBy: auth.user.name || auth.user.email,
+                        uploadedAt: new Date(),
+                    },
+                    status_history: {
+                        status: existing.status,
+                        actor: auth.user.name || auth.user.email,
+                        note: `현장·작품 사진 등록 (${category})${caption ? `: ${caption}` : ''}`,
+                        createdAt: new Date(),
+                    },
+                },
+            },
+            { new: true }
+        ).lean();
+
+        revalidatePath('/admin');
+        return { success: true, quote: JSON.parse(JSON.stringify(updated)) };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+/**
+ * 관리자 전용: 현장 실사 / 작품 컨디션 사진 삭제
+ */
+export async function removeLogisticsSitePhoto(id: string, url: string) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+        if (!isValidObjectId(id)) return { success: false, error: '유효하지 않은 견적 ID입니다.' };
+
+        const safeUrl = sanitizeSafeUrl(url);
+        if (!safeUrl) return { success: false, error: '유효하지 않은 이미지 URL입니다.' };
+
+        const updated = await LogisticsQuote.findByIdAndUpdate(
+            id,
+            { $pull: { site_photos: { url: safeUrl } } },
+            { new: true }
+        ).lean();
+
+        if (!updated) return { success: false, error: '물류 견적을 찾을 수 없습니다.' };
+
+        revalidatePath('/admin');
+        return { success: true, quote: JSON.parse(JSON.stringify(updated)) };
+    } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };
     }
 }

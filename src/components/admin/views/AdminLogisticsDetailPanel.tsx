@@ -1,14 +1,21 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
     ArrowLeft,
     AlertTriangle,
     Calendar,
+    Camera,
     CheckCircle2,
+    ClipboardList,
     Clock,
     Copy,
+    ExternalLink,
+    FileSignature,
+    Link2,
     Mail,
+    Package,
     Phone,
     Printer,
     Save,
@@ -16,6 +23,7 @@ import {
     Sparkles,
     Trash2,
     Truck,
+    Upload,
     Users,
     X,
 } from 'lucide-react';
@@ -23,29 +31,37 @@ import type {
     ArtworkItem,
     ElevatorType,
     InstallationOption,
+    LogisticsPhotoCategory,
     PackagingOption,
     Region,
     TripType,
 } from '@/lib/logistics-pricing';
 import {
+    ART_PACKING_MATERIAL_ITEMS,
     ART_TYPE_LABELS,
     ELEVATOR_LABELS,
     INSTALLATION_LABELS,
     PACKAGING_LABELS,
+    PHOTO_CATEGORY_LABELS,
     REGION_LABELS,
     TRIP_TYPE_LABELS,
 } from '@/lib/logistics-pricing';
 import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
 import {
+    addLogisticsSitePhoto,
     deleteLogisticsQuote,
+    ensureLogisticsSignToken,
+    removeLogisticsSitePhoto,
     saveLogisticsAdminReply,
     updateLogisticsFinalQuote,
     updateLogisticsQuoteStatus,
 } from '@/app/actions/logistics';
 import { getSettings } from '@/app/actions/settings';
+import { uploadImageAsWebP } from '@/lib/upload';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import PrintableQuoteDocument from '@/components/logistics/PrintableQuoteDocument';
+import PrintableWorkOrderDocument from '@/components/logistics/PrintableWorkOrderDocument';
 
 export interface SerializedLogisticsBreakdown {
     recommendedTruck: string;
@@ -67,9 +83,28 @@ export interface SerializedLogisticsBreakdown {
 
 export interface SerializedLogisticsDispatch {
     confirmed_date?: string;
+    return_date?: string;
+    origin_detail_address?: string;
+    dest_detail_address?: string;
     vehicle_info?: string;
     handler_team?: string;
     dispatch_memo?: string;
+    packing_materials?: Record<string, number>;
+}
+
+export interface SerializedLogisticsSitePhoto {
+    url: string;
+    category: LogisticsPhotoCategory;
+    caption?: string;
+    uploadedBy?: string;
+    uploadedAt: string;
+}
+
+export interface SerializedLogisticsContract {
+    signed_at?: string;
+    signer_name?: string;
+    signature_data_url?: string;
+    agreed_terms?: boolean;
 }
 
 export interface SerializedStatusHistory {
@@ -82,12 +117,14 @@ export interface SerializedStatusHistory {
 export interface SerializedLogisticsQuote {
     _id: string;
     quote_number: string;
+    sign_token?: string;
     user_id?: string;
     organization: string;
     name: string;
     phone: string;
     email: string;
     desired_schedule_date?: string;
+    desired_return_date?: string;
     memo?: string;
     trip_type: TripType;
     origin_region: Region;
@@ -105,6 +142,8 @@ export interface SerializedLogisticsQuote {
     estimated_quote: SerializedLogisticsBreakdown;
     final_quote?: SerializedLogisticsBreakdown;
     dispatch?: SerializedLogisticsDispatch;
+    site_photos?: SerializedLogisticsSitePhoto[];
+    contract?: SerializedLogisticsContract;
     admin_reply?: string;
     internal_note?: string;
     replied_at?: string;
@@ -198,9 +237,21 @@ export default function AdminLogisticsDetailPanel({
     const [confirmedDate, setConfirmedDate] = useState(
         quote.dispatch?.confirmed_date || quote.desired_schedule_date || ''
     );
+    const [returnDate, setReturnDate] = useState(
+        quote.dispatch?.return_date || quote.desired_return_date || ''
+    );
+    const [originDetailAddress, setOriginDetailAddress] = useState(
+        quote.dispatch?.origin_detail_address || ''
+    );
+    const [destDetailAddress, setDestDetailAddress] = useState(
+        quote.dispatch?.dest_detail_address || ''
+    );
     const [vehicleInfo, setVehicleInfo] = useState(quote.dispatch?.vehicle_info || '');
     const [handlerTeam, setHandlerTeam] = useState(quote.dispatch?.handler_team || '');
     const [dispatchMemo, setDispatchMemo] = useState(quote.dispatch?.dispatch_memo || '');
+    const [packingMaterials, setPackingMaterials] = useState<Record<string, number>>(
+        quote.dispatch?.packing_materials || {}
+    );
 
     const [adminReply, setAdminReply] = useState(quote.admin_reply || '');
     const [internalNote, setInternalNote] = useState(quote.internal_note || '');
@@ -208,10 +259,14 @@ export default function AdminLogisticsDetailPanel({
         quote.status === 'pending' || quote.status === 'reviewing'
     );
 
+    const [photoCategory, setPhotoCategory] = useState<LogisticsPhotoCategory>('site_survey');
+    const [photoCaption, setPhotoCaption] = useState('');
+    const [uploadingPhotos, setUploadingPhotos] = useState(false);
+
     const [savingStatus, setSavingStatus] = useState(false);
     const [savingQuote, setSavingQuote] = useState(false);
     const [savingReply, setSavingReply] = useState(false);
-    const [printOpen, setPrintOpen] = useState(false);
+    const [printMode, setPrintMode] = useState<'none' | 'quote' | 'workorder'>('none');
     const [settings, setSettings] = useState<{
         companyName?: string;
         businessNumber?: string;
@@ -221,7 +276,7 @@ export default function AdminLogisticsDetailPanel({
         email?: string;
     } | null>(null);
 
-    const printDialogRef = useFocusTrap<HTMLDivElement>(printOpen, () => setPrintOpen(false));
+    const printDialogRef = useFocusTrap<HTMLDivElement>(printMode !== 'none', () => setPrintMode('none'));
 
     useEffect(() => {
         let active = true;
@@ -294,24 +349,103 @@ export default function AdminLogisticsDetailPanel({
             },
             dispatch: {
                 confirmed_date: confirmedDate,
+                return_date: returnDate,
+                origin_detail_address: originDetailAddress,
+                dest_detail_address: destDetailAddress,
                 vehicle_info: vehicleInfo,
                 handler_team: handlerTeam,
                 dispatch_memo: dispatchMemo,
+                packing_materials: packingMaterials,
             },
         });
         setSavingQuote(false);
         if (res.success && res.quote) {
             onQuoteUpdated(res.quote);
-            toast.success('확정 견적 및 배차 정보가 DB에 저장되었습니다.');
+            toast.success('확정 견적·배차·자재 준비 내역이 DB에 저장되었습니다.');
         } else {
             toast.error(res.error || '확정 견적 저장에 실패했습니다.');
         }
     };
 
-    const handleGenerateReplyTemplate = () => {
+    const handleCopySignLink = async () => {
+        let token = quote.sign_token;
+        if (!token) {
+            const res = await ensureLogisticsSignToken(quote._id);
+            if (!res.success || !res.signToken) {
+                toast.error(res.error || '전자계약 서명 링크 생성에 실패했습니다.');
+                return;
+            }
+            token = res.signToken;
+            if (res.quote) onQuoteUpdated(res.quote);
+        }
+        const url = `${window.location.origin}/logistics/sign/${token}`;
+        try {
+            await navigator.clipboard.writeText(url);
+            toast.success('고객용 전자계약 서명 링크를 클립보드에 복사했습니다.');
+        } catch {
+            toast.error('클립보드 복사에 실패했습니다.');
+        }
+    };
+
+    const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        setUploadingPhotos(true);
+        let uploadedCount = 0;
+        let latestQuote: SerializedLogisticsQuote | null = null;
+
+        try {
+            for (const file of files.slice(0, 6)) {
+                const { downloadURL } = await uploadImageAsWebP(file, 'logistics', {
+                    maxSizeMB: 1,
+                    maxWidthOrHeight: 1600,
+                });
+                const res = await addLogisticsSitePhoto(quote._id, {
+                    url: downloadURL,
+                    category: photoCategory,
+                    caption: photoCaption.trim() || undefined,
+                });
+                if (res.success && res.quote) {
+                    latestQuote = res.quote;
+                    uploadedCount += 1;
+                }
+            }
+            if (latestQuote) {
+                onQuoteUpdated(latestQuote);
+                setPhotoCaption('');
+                toast.success(`${uploadedCount}장의 사진이 WebP로 압축되어 DB에 저장되었습니다.`);
+            }
+        } catch (err) {
+            console.error(err);
+            toast.error(err instanceof Error ? err.message : '사진 업로드에 실패했습니다.');
+        } finally {
+            setUploadingPhotos(false);
+            e.target.value = '';
+        }
+    };
+
+    const handleDeletePhoto = async (url: string) => {
+        const ok = await confirm({
+            title: '현장·작품 사진 삭제',
+            message: '선택한 사진을 이 견적 기록에서 삭제하시겠습니까?',
+            confirmText: '삭제',
+            danger: true,
+        });
+        if (!ok) return;
+        const res = await removeLogisticsSitePhoto(quote._id, url);
+        if (res.success && res.quote) {
+            onQuoteUpdated(res.quote);
+            toast.success('사진이 삭제되었습니다.');
+        } else {
+            toast.error(res.error || '사진 삭제에 실패했습니다.');
+        }
+    };
+
+    const handleGenerateReplyTemplate = async () => {
         const companyName = settings?.companyName || '(주)아츠팩토리';
         const companyPhone = settings?.phone || '062-224-0801';
         const scheduleText = confirmedDate || quote.desired_schedule_date || '협의 후 확정';
+        const returnLine = returnDate ? `\n- 예정 철수일: ${returnDate}` : '';
         const surveyNotice = quote.requires_site_survey
             ? '\n※ 대형·설치 미술품이 포함되어 있어 배차 전 현장 실측 일정을 별도 조율드리겠습니다.'
             : '';
@@ -319,6 +453,18 @@ export default function AdminLogisticsDetailPanel({
             extraAdjustment !== 0
                 ? `\n- 조정 항목: ${extraAdjustment > 0 ? '+' : ''}₩${extraAdjustment.toLocaleString()} (${adjustmentNote || '현장 협의 반영'})`
                 : '';
+
+        let token = quote.sign_token;
+        if (!token) {
+            const res = await ensureLogisticsSignToken(quote._id);
+            if (res.success && res.signToken) {
+                token = res.signToken;
+                if (res.quote) onQuoteUpdated(res.quote);
+            }
+        }
+        const signUrlLine = token
+            ? `\n\n■ 비대면 확정 견적 확인 및 전자계약 서명 링크\n${window.location.origin}/logistics/sign/${token}`
+            : '';
 
         const template = `안녕하세요, ${quote.organization} ${quote.name} 담당자님.
 ${companyName} 아트물류 전담팀입니다.
@@ -329,18 +475,18 @@ ${companyName} 아트물류 전담팀입니다.
 - 운송 구간: ${REGION_LABELS[quote.origin_region]} ➔ ${REGION_LABELS[quote.dest_region]} (${TRIP_TYPE_LABELS[quote.trip_type]})
 - 대상 작품: 총 ${quote.total_pieces}점 (작품 평가액 합계 ₩${quote.total_value_krw.toLocaleString()})
 - 배정 차량 및 인력: ${recommendedTruck} / 전문 핸들러 ${handlersCount}인 1조
-- 예정 일정: ${scheduleText}${vehicleInfo ? `\n- 배정 차량 정보: ${vehicleInfo}` : ''}${handlerTeam ? `\n- 담당 팀: ${handlerTeam}` : ''}
+- 예정 반입일: ${scheduleText}${returnLine}${vehicleInfo ? `\n- 배정 차량 정보: ${vehicleInfo}` : ''}${handlerTeam ? `\n- 담당 팀: ${handlerTeam}` : ''}
 
 ■ 확정 견적 금액
 - 공급가액: ₩${liveTotals.subtotal.toLocaleString()}
 - 부가가치세(10%): ₩${liveTotals.vat.toLocaleString()}
-- 총 확정 금액(VAT 포함): ₩${liveTotals.totalWithVat.toLocaleString()}${adjustmentLine}${surveyNotice}
+- 총 확정 금액(VAT 포함): ₩${liveTotals.totalWithVat.toLocaleString()}${adjustmentLine}${surveyNotice}${signUrlLine}
 
-공식 비교견적서(PDF) 및 전자세금계산서 발행이 가능하며, 확정 진행을 원하시면 회신 또는 유선(${companyPhone})으로 연락 부탁드립니다.
+위 링크에서 확정 견적서 확인 및 전자서명을 완료하시면 배차가 즉시 확정됩니다. 문의 사항은 회신 또는 유선(${companyPhone})으로 연락 부탁드립니다.
 감사합니다.`;
 
         setAdminReply(template);
-        toast.info('표준 확정 견적 답변 초안을 생성했습니다. 필요시 수정 후 저장해 주세요.');
+        toast.info('전자서명 링크가 포함된 표준 답변 초안을 생성했습니다.');
     };
 
     const handleSaveReply = async (e: React.FormEvent) => {
@@ -429,6 +575,12 @@ ${companyName} 아트물류 전담팀입니다.
                                     확정 견적 저장됨
                                 </span>
                             )}
+                            {quote.contract?.signed_at && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white">
+                                    <FileSignature className="w-3.5 h-3.5" />
+                                    전자계약 서명 완료
+                                </span>
+                            )}
                         </div>
                         <p className="text-xs text-gray-600 mt-1">
                             접수일: {new Date(quote.createdAt).toLocaleString('ko-KR')}
@@ -440,16 +592,32 @@ ${companyName} 아트물류 전담팀입니다.
                 <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
-                        onClick={() => setPrintOpen(true)}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors"
+                        onClick={handleCopySignLink}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#F4F1EE] hover:bg-[#e5dfd8] text-[#121212] text-xs font-bold transition-colors"
+                    >
+                        <Link2 className="w-4 h-4 text-[#C5A059]" />
+                        전자서명 링크 복사
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setPrintMode('workorder')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white text-xs font-bold transition-colors"
+                    >
+                        <ClipboardList className="w-4 h-4" />
+                        현장 작업지시서
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setPrintMode('quote')}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors"
                     >
                         <Printer className="w-4 h-4" />
-                        확정 견적서 인쇄 / PDF
+                        확정 견적서 PDF
                     </button>
                     <button
                         type="button"
                         onClick={handleDelete}
-                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-600 text-red-600 hover:text-white text-xs font-bold transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-red-50 hover:bg-red-600 text-red-600 hover:text-white text-xs font-bold transition-colors"
                     >
                         <Trash2 className="w-4 h-4" />
                         삭제
@@ -829,18 +997,30 @@ ${companyName} 아트물류 전담팀입니다.
                 <div className="pt-4 border-t border-gray-100 space-y-4">
                     <h4 className="text-sm font-black text-black flex items-center gap-2">
                         <Calendar className="w-4 h-4 text-[#C5A059]" />
-                        배차 및 투입 일정 정보
+                        배차 일정(반입·철수) 및 상세 주소 · 현장 자재
                     </h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div>
                             <label htmlFor="dp-date" className="text-xs font-bold text-gray-700 block mb-1">
-                                확정 운송일
+                                확정 반입(운송)일
                             </label>
                             <input
                                 id="dp-date"
                                 type="date"
                                 value={confirmedDate}
                                 onChange={(e) => setConfirmedDate(e.target.value)}
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="dp-return-date" className="text-xs font-bold text-gray-700 block mb-1">
+                                확정 철수(반출)일 (왕복 시)
+                            </label>
+                            <input
+                                id="dp-return-date"
+                                type="date"
+                                value={returnDate}
+                                onChange={(e) => setReturnDate(e.target.value)}
                                 className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
                             />
                         </div>
@@ -871,9 +1051,39 @@ ${companyName} 아트물류 전담팀입니다.
                             />
                         </div>
                     </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label htmlFor="dp-origin-addr" className="text-xs font-bold text-gray-700 block mb-1">
+                                출발지 상세 주소 · 층수 · 하역장 (작업지시서 표기)
+                            </label>
+                            <input
+                                id="dp-origin-addr"
+                                type="text"
+                                value={originDetailAddress}
+                                onChange={(e) => setOriginDetailAddress(e.target.value)}
+                                placeholder="예: 서울시 종로구 삼청로 00, 지하1층 하역장"
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="dp-dest-addr" className="text-xs font-bold text-gray-700 block mb-1">
+                                도착지 상세 주소 · 층수 · 전시장 (작업지시서 표기)
+                            </label>
+                            <input
+                                id="dp-dest-addr"
+                                type="text"
+                                value={destDetailAddress}
+                                onChange={(e) => setDestDetailAddress(e.target.value)}
+                                placeholder="예: 광주시 동구 문화전당로 00, 2층 제1전시실"
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                            />
+                        </div>
+                    </div>
+
                     <div>
                         <label htmlFor="dp-memo" className="text-xs font-bold text-gray-700 block mb-1">
-                            현장 배차 / 반입 유의사항
+                            현장 배차 / 반입 유의사항 (작업지시서 표기)
                         </label>
                         <input
                             id="dp-memo"
@@ -883,6 +1093,41 @@ ${companyName} 아트물류 전담팀입니다.
                             placeholder="예: 지하 1층 하역장 사전 차량등록 필요, 경비실 연락처..."
                             className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
                         />
+                    </div>
+
+                    {/* 현장 포장·설치 자재 준비 수량 */}
+                    <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-3">
+                        <h5 className="text-xs font-black text-gray-800 flex items-center gap-1.5">
+                            <Package className="w-4 h-4 text-[#C5A059]" />
+                            현장 포장 · 설치 자재 준비 수량 (작업지시서 체크리스트 반영)
+                        </h5>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                            {ART_PACKING_MATERIAL_ITEMS.map((itemName) => (
+                                <div key={itemName}>
+                                    <label
+                                        htmlFor={`mat-${itemName}`}
+                                        className="text-[11px] font-bold text-gray-600 block mb-1 truncate"
+                                        title={itemName}
+                                    >
+                                        {itemName}
+                                    </label>
+                                    <input
+                                        id={`mat-${itemName}`}
+                                        type="number"
+                                        min={0}
+                                        max={1000}
+                                        value={packingMaterials[itemName] ?? 0}
+                                        onChange={(e) =>
+                                            setPackingMaterials((prev) => ({
+                                                ...prev,
+                                                [itemName]: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                                            }))
+                                        }
+                                        className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-mono font-bold text-black focus:outline-none focus:ring-1 focus:ring-black"
+                                    />
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 </div>
 
@@ -997,6 +1242,147 @@ ${companyName} 아트물류 전담팀입니다.
                 </div>
             </form>
 
+            {/* Electronic Contract Signature Status Card */}
+            {quote.contract?.signed_at && quote.contract.signature_data_url && (
+                <div className="bg-white p-6 rounded-3xl border-2 border-emerald-500/30 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                    <div className="space-y-1">
+                        <h3 className="text-sm font-black text-emerald-700 flex items-center gap-2">
+                            <FileSignature className="w-4 h-4" />
+                            고객 전자계약 서명 완료
+                        </h3>
+                        <p className="text-xs text-gray-700">
+                            <strong>서명자:</strong> {quote.contract.signer_name} ·{' '}
+                            <strong>서명일시:</strong> {new Date(quote.contract.signed_at).toLocaleString('ko-KR')}
+                        </p>
+                        {quote.sign_token && (
+                            <a
+                                href={`/logistics/sign/${quote.sign_token}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-bold text-black hover:underline pt-1"
+                            >
+                                서명된 전자계약서 열기
+                                <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                        )}
+                    </div>
+                    <div className="bg-gray-50 border border-gray-200 rounded-2xl p-2.5">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src={quote.contract.signature_data_url}
+                            alt="고객 자필 서명"
+                            className="h-16 w-auto object-contain"
+                        />
+                    </div>
+                </div>
+            )}
+
+            {/* Site Survey & Condition Report Photos (WebP Auto Compression) */}
+            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+                    <div>
+                        <h3 className="text-base font-black text-black flex items-center gap-2">
+                            <Camera className="w-5 h-5 text-[#C5A059]" />
+                            현장 실사 · 작품 컨디션 사진 ({quote.site_photos?.length || 0}장)
+                        </h3>
+                        <p className="text-xs text-gray-600 mt-1">
+                            업로드 시 브라우저에서 자동으로 WebP 경량 압축 후 Firebase Storage와 MongoDB에 저장되며, 현장 작업지시서에도 자동 첨부됩니다.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-3 p-4 rounded-2xl bg-gray-50 border border-gray-200">
+                    <div>
+                        <label htmlFor="photo-cat" className="text-xs font-bold text-gray-700 block mb-1">
+                            사진 구분
+                        </label>
+                        <select
+                            id="photo-cat"
+                            value={photoCategory}
+                            onChange={(e) => setPhotoCategory(e.target.value as LogisticsPhotoCategory)}
+                            className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs font-bold text-gray-800"
+                        >
+                            {Object.entries(PHOTO_CATEGORY_LABELS).map(([k, label]) => (
+                                <option key={k} value={k}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="flex-1 min-w-[200px]">
+                        <label htmlFor="photo-caption" className="text-xs font-bold text-gray-700 block mb-1">
+                            사진 설명 (선택)
+                        </label>
+                        <input
+                            id="photo-caption"
+                            type="text"
+                            value={photoCaption}
+                            onChange={(e) => setPhotoCaption(e.target.value)}
+                            placeholder="예: 2층 승강기 문폭 95cm 실측 / 상차 전 프레임 모서리 확인"
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+                    <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold cursor-pointer transition-colors">
+                        <Upload className="w-4 h-4" />
+                        {uploadingPhotos ? 'WebP 압축 업로드 중...' : '사진 첨부 (WebP)'}
+                        <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            disabled={uploadingPhotos}
+                            onChange={handlePhotoUpload}
+                            className="hidden"
+                        />
+                    </label>
+                </div>
+
+                {!quote.site_photos || quote.site_photos.length === 0 ? (
+                    <p className="text-xs text-gray-500 text-center py-6">
+                        등록된 현장 실사 또는 작품 상태 사진이 없습니다.
+                    </p>
+                ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                        {quote.site_photos.map((photo, idx) => (
+                            <div
+                                key={`${photo.url}-${idx}`}
+                                className="rounded-2xl border border-gray-200 overflow-hidden bg-white group"
+                            >
+                                <a href={photo.url} target="_blank" rel="noopener noreferrer" className="block">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                        src={photo.url}
+                                        alt={photo.caption || PHOTO_CATEGORY_LABELS[photo.category]}
+                                        className="w-full h-36 object-cover group-hover:scale-105 transition-transform duration-300"
+                                    />
+                                </a>
+                                <div className="p-3 space-y-1">
+                                    <div className="flex items-center justify-between gap-1">
+                                        <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[10px] font-bold">
+                                            {PHOTO_CATEGORY_LABELS[photo.category]}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDeletePhoto(photo.url)}
+                                            aria-label="사진 삭제"
+                                            className="p-1 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                                        >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                    {photo.caption && (
+                                        <p className="text-xs font-medium text-gray-800 line-clamp-2">{photo.caption}</p>
+                                    )}
+                                    <p className="text-[10px] text-gray-500">
+                                        {photo.uploadedBy || '담당자'} ·{' '}
+                                        {new Date(photo.uploadedAt).toLocaleDateString('ko-KR')}
+                                    </p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+
             {/* Status & Audit History */}
             <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
                 <h3 className="text-sm font-black text-black flex items-center gap-2">
@@ -1038,28 +1424,36 @@ ${companyName} 아트물류 전담팀입니다.
                 )}
             </div>
 
-            {/* Print / PDF Modal */}
-            {printOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+            {/* Print / PDF Modal (Finalized Quote OR Art Handler Work Order) */}
+            {printMode !== 'none' &&
+                typeof document !== 'undefined' &&
+                createPortal(
                     <div
-                        className="fixed inset-0 bg-black/60 backdrop-blur-sm print:hidden"
-                        onClick={() => setPrintOpen(false)}
-                    />
-                    <div
-                        ref={printDialogRef}
-                        tabIndex={-1}
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label="확정 견적서 인쇄 미리보기"
-                        className="relative z-10 w-full max-w-3xl bg-white rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+                        id="quote-modal-root"
+                        className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
                     >
+                        <div
+                            className="fixed inset-0 bg-black/60 backdrop-blur-sm print:hidden"
+                            onClick={() => setPrintMode('none')}
+                        />
+                        <div
+                            id="quote-modal-box"
+                            ref={printDialogRef}
+                            tabIndex={-1}
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label={printMode === 'workorder' ? '현장 작업지시서 인쇄 미리보기' : '확정 견적서 인쇄 미리보기'}
+                            className="relative z-10 w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+                        >
                         <div className="bg-black text-white px-6 py-4 flex items-center justify-between shrink-0 print:hidden">
                             <h3 className="text-sm font-bold">
-                                공식 {quote.final_quote ? '확정 ' : ''}견적서 인쇄 / PDF ({quote.quote_number})
+                                {printMode === 'workorder'
+                                    ? `현장 작업지시서 · 상태점검표 (${quote.quote_number})`
+                                    : `공식 ${quote.final_quote ? '확정 ' : ''}견적서 인쇄 / PDF (${quote.quote_number})`}
                             </h3>
                             <button
                                 type="button"
-                                onClick={() => setPrintOpen(false)}
+                                onClick={() => setPrintMode('none')}
                                 aria-label="미리보기 닫기"
                                 className="p-1.5 rounded-full hover:bg-white/10 text-gray-300 hover:text-white"
                             >
@@ -1067,40 +1461,94 @@ ${companyName} 아트물류 전담팀입니다.
                             </button>
                         </div>
                         <div className="p-6 overflow-y-auto print:p-0 print:overflow-visible">
-                            <PrintableQuoteDocument
-                                quoteNo={quote.quote_number}
-                                todayStr={todayStr}
-                                isFinalized={Boolean(quote.final_quote)}
-                                organization={quote.organization}
-                                contactName={quote.name}
-                                settings={settings}
-                                quoteData={{
-                                    originRegion: REGION_LABELS[quote.origin_region],
-                                    destRegion: REGION_LABELS[quote.dest_region],
-                                    totalPieces: quote.total_pieces,
-                                    totalValueKRW: quote.total_value_krw,
-                                    recommendedTruck,
-                                    handlersCount,
-                                    baseVehicleCost,
-                                    laborCost,
-                                    packagingCost,
-                                    installCost,
-                                    ladderCost,
-                                    insuranceCost,
-                                    extraAdjustment,
-                                    adjustmentNote,
-                                    subtotal: liveTotals.subtotal,
-                                    vat: liveTotals.vat,
-                                    totalWithVat: liveTotals.totalWithVat,
-                                    artworks: quote.artworks,
-                                    packaging: quote.packaging,
-                                    installation: quote.installation,
-                                }}
-                            />
+                            {printMode === 'workorder' ? (
+                                <PrintableWorkOrderDocument
+                                    companyName={settings?.companyName}
+                                    companyPhone={settings?.phone}
+                                    data={{
+                                        quoteNumber: quote.quote_number,
+                                        organization: quote.organization,
+                                        contactName: quote.name,
+                                        phone: quote.phone,
+                                        tripType: quote.trip_type,
+                                        originRegion: quote.origin_region,
+                                        destRegion: quote.dest_region,
+                                        originElevator: quote.origin_elevator,
+                                        destElevator: quote.dest_elevator,
+                                        originDetailAddress,
+                                        destDetailAddress,
+                                        installDate: confirmedDate || quote.desired_schedule_date,
+                                        returnDate: returnDate || quote.desired_return_date,
+                                        ladderTruck: quote.ladder_truck,
+                                        packaging: quote.packaging,
+                                        installation: quote.installation,
+                                        insuranceEnabled: quote.insurance_enabled,
+                                        requiresSiteSurvey: quote.requires_site_survey,
+                                        recommendedTruck,
+                                        handlersCount,
+                                        vehicleInfo,
+                                        handlerTeam,
+                                        dispatchMemo,
+                                        customerMemo: quote.memo,
+                                        packingMaterials,
+                                        totalPieces: quote.total_pieces,
+                                        totalValueKRW: quote.total_value_krw,
+                                        artworks: quote.artworks,
+                                        sitePhotos: quote.site_photos,
+                                    }}
+                                />
+                            ) : (
+                                <PrintableQuoteDocument
+                                    quoteNo={quote.quote_number}
+                                    todayStr={todayStr}
+                                    isFinalized={Boolean(quote.final_quote)}
+                                    organization={quote.organization}
+                                    contactName={quote.name}
+                                    settings={settings}
+                                    scheduleInfo={{
+                                        installDate: confirmedDate || quote.desired_schedule_date,
+                                        returnDate: returnDate || quote.desired_return_date,
+                                        originDetail: originDetailAddress,
+                                        destDetail: destDetailAddress,
+                                    }}
+                                    contractSignature={
+                                        quote.contract?.signature_data_url
+                                            ? {
+                                                  signerName: quote.contract.signer_name,
+                                                  signedAt: quote.contract.signed_at,
+                                                  signatureDataUrl: quote.contract.signature_data_url,
+                                              }
+                                            : undefined
+                                    }
+                                    quoteData={{
+                                        originRegion: REGION_LABELS[quote.origin_region],
+                                        destRegion: REGION_LABELS[quote.dest_region],
+                                        totalPieces: quote.total_pieces,
+                                        totalValueKRW: quote.total_value_krw,
+                                        recommendedTruck,
+                                        handlersCount,
+                                        baseVehicleCost,
+                                        laborCost,
+                                        packagingCost,
+                                        installCost,
+                                        ladderCost,
+                                        insuranceCost,
+                                        extraAdjustment,
+                                        adjustmentNote,
+                                        subtotal: liveTotals.subtotal,
+                                        vat: liveTotals.vat,
+                                        totalWithVat: liveTotals.totalWithVat,
+                                        artworks: quote.artworks,
+                                        packaging: quote.packaging,
+                                        installation: quote.installation,
+                                    }}
+                                />
+                            )}
                         </div>
                     </div>
-                </div>
-            )}
+                </div>,
+                    document.body
+                )}
         </div>
     );
 }

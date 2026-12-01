@@ -151,16 +151,28 @@
    미술품 물류 공식 견적서 전용 인쇄 (@media print) 최적화
    ========================================================================== */
 @media print {
-  /* 1. 웹사이트 본문(네비게이션, 푸터, 메인 랜딩 섹션 전체) 숨김 */
+  /* 1. 웹사이트 비인쇄 영역(네비게이션, 사이드바, 푸터, 비인쇄 메인) 숨김 */
   nav,
-  main,
+  aside,
   footer,
   .no-print,
   .print\:hidden {
     display: none !important;
   }
 
-  /* 2. html 및 body 높이와 배경 강제 리셋 (불필요한 13페이지 스크롤 여백 제거) */
+  main:not(:has(#printable-quote)):not(:has(#printable-workorder)) {
+    display: none !important;
+  }
+
+  main:has(#printable-quote),
+  main:has(#printable-workorder) {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    min-height: 0 !important;
+  }
+
+  /* 2. html 및 body 높이와 배경 강제 리셋 */
   html,
   body {
     background: #ffffff !important;
@@ -198,8 +210,9 @@
     background: #ffffff !important;
   }
 
-  /* 4. 견적서 서식(#printable-quote)만 단독 A4 문서로 정돈 */
-  #printable-quote {
+  /* 4. 견적서(#printable-quote) 및 작업지시서(#printable-workorder) A4 정돈 */
+  #printable-quote,
+  #printable-workorder {
     display: block !important;
     position: static !important;
     width: 100% !important;
@@ -210,8 +223,6 @@
     border-radius: 0 !important;
     box-shadow: none !important;
     background: #ffffff !important;
-    page-break-inside: avoid;
-    break-inside: avoid;
   }
 
   /* 5. A4 용지 규격 및 기본 여백 지정 */

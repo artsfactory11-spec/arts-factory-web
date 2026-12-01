@@ -3,9 +3,10 @@
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Send, CheckCircle2, Printer, Building2, User, Phone, Mail, Calendar } from 'lucide-react';
+import { X, Send, CheckCircle2, Printer, Building2, User, Phone, Mail, Calendar, Camera, Trash2 } from 'lucide-react';
 import { createLogisticsQuote } from '@/app/actions/logistics';
 import { getSettings } from '@/app/actions/settings';
+import { uploadImageAsWebP } from '@/lib/upload';
 import type {
     ArtworkItem,
     ElevatorType,
@@ -73,8 +74,13 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
         phone: '',
         email: '',
         scheduleDate: '',
+        returnDate: '',
         memo: '',
     });
+    const [attachedPhotos, setAttachedPhotos] = useState<
+        { url: string; category: 'site_survey' | 'artwork'; caption?: string }[]
+    >([]);
+    const [uploadingPhotos, setUploadingPhotos] = useState(false);
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const [errorMessage, setErrorMessage] = useState('');
     const [savedQuoteNumber, setSavedQuoteNumber] = useState<string | null>(null);
@@ -109,6 +115,37 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
 
     const todayStr = new Date().toISOString().split('T')[0];
 
+    const handleAttachPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        const remaining = Math.max(0, 5 - attachedPhotos.length);
+        if (remaining === 0) return;
+
+        setUploadingPhotos(true);
+        setErrorMessage('');
+        try {
+            const uploaded: { url: string; category: 'site_survey' | 'artwork'; caption?: string }[] = [];
+            for (const file of files.slice(0, remaining)) {
+                const { downloadURL } = await uploadImageAsWebP(file, 'logistics', {
+                    maxSizeMB: 1,
+                    maxWidthOrHeight: 1600,
+                });
+                uploaded.push({
+                    url: downloadURL,
+                    category: 'site_survey',
+                    caption: file.name.slice(0, 80),
+                });
+            }
+            setAttachedPhotos((prev) => [...prev, ...uploaded]);
+        } catch (err) {
+            console.error(err);
+            setErrorMessage(err instanceof Error ? err.message : '사진 업로드 중 오류가 발생했습니다.');
+        } finally {
+            setUploadingPhotos(false);
+            e.target.value = '';
+        }
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setStatus('submitting');
@@ -121,6 +158,8 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                 phone: formData.phone,
                 email: formData.email,
                 desired_schedule_date: formData.scheduleDate || undefined,
+                desired_return_date:
+                    quoteData.tripType === 'round_trip' && formData.returnDate ? formData.returnDate : undefined,
                 memo: formData.memo || undefined,
                 trip_type: quoteData.tripType,
                 origin_region: quoteData.originRegionCode,
@@ -132,6 +171,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                 installation: quoteData.installation,
                 insurance_enabled: quoteData.insuranceEnabled,
                 artworks: quoteData.artworks,
+                site_photos: attachedPhotos.length > 0 ? attachedPhotos : undefined,
             });
             if (res.success) {
                 setSavedQuoteNumber(res.quoteNumber ?? null);
@@ -332,18 +372,82 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                         </div>
                                     </div>
 
-                                    <div>
-                                        <label htmlFor="quote-date" className="text-xs font-bold text-gray-700 mb-1.5 block">희망 운송/반입 일정</label>
-                                        <div className="relative">
-                                            <Calendar className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                                            <input
-                                                id="quote-date"
-                                                type="date"
-                                                value={formData.scheduleDate}
-                                                onChange={(e) => setFormData({ ...formData, scheduleDate: e.target.value })}
-                                                className="w-full pl-10 pr-3 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
-                                            />
+                                    <div className={`grid grid-cols-1 ${quoteData.tripType === 'round_trip' ? 'sm:grid-cols-2' : ''} gap-4`}>
+                                        <div>
+                                            <label htmlFor="quote-date" className="text-xs font-bold text-gray-700 mb-1.5 block">
+                                                {quoteData.tripType === 'round_trip' ? '희망 반입(운송) 일정' : '희망 운송/반입 일정'}
+                                            </label>
+                                            <div className="relative">
+                                                <Calendar className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                                <input
+                                                    id="quote-date"
+                                                    type="date"
+                                                    value={formData.scheduleDate}
+                                                    onChange={(e) => setFormData({ ...formData, scheduleDate: e.target.value })}
+                                                    className="w-full pl-10 pr-3 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
+                                                />
+                                            </div>
                                         </div>
+                                        {quoteData.tripType === 'round_trip' && (
+                                            <div>
+                                                <label htmlFor="quote-return-date" className="text-xs font-bold text-gray-700 mb-1.5 block">
+                                                    희망 철수(반출) 일정 (선택)
+                                                </label>
+                                                <div className="relative">
+                                                    <Calendar className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                                    <input
+                                                        id="quote-return-date"
+                                                        type="date"
+                                                        value={formData.returnDate}
+                                                        onChange={(e) => setFormData({ ...formData, returnDate: e.target.value })}
+                                                        className="w-full pl-10 pr-3 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
+                                                    />
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* 현장·작품 참고 사진 첨부 (WebP 자동 압축, 최대 5장) */}
+                                    <div className="space-y-2">
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-xs font-bold text-gray-700">
+                                                현장·작품 참고 사진 첨부 (선택, 최대 5장 · WebP 자동 압축)
+                                            </span>
+                                            {attachedPhotos.length < 5 && (
+                                                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F1EE] hover:bg-[#e5dfd8] text-[#121212] text-xs font-bold cursor-pointer transition-colors">
+                                                    <Camera className="w-3.5 h-3.5 text-[#C5A059]" />
+                                                    {uploadingPhotos ? '압축 업로드 중...' : '사진 추가'}
+                                                    <input
+                                                        type="file"
+                                                        accept="image/*"
+                                                        multiple
+                                                        disabled={uploadingPhotos}
+                                                        onChange={handleAttachPhotos}
+                                                        className="hidden"
+                                                    />
+                                                </label>
+                                            )}
+                                        </div>
+                                        {attachedPhotos.length > 0 && (
+                                            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                                                {attachedPhotos.map((p, idx) => (
+                                                    <div key={`${p.url}-${idx}`} className="relative rounded-xl overflow-hidden border border-gray-200">
+                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                        <img src={p.url} alt={p.caption || '참고 사진'} className="w-full h-16 object-cover" />
+                                                        <button
+                                                            type="button"
+                                                            aria-label="첨부 사진 삭제"
+                                                            onClick={() =>
+                                                                setAttachedPhotos((prev) => prev.filter((_, i) => i !== idx))
+                                                            }
+                                                            className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-red-600"
+                                                        >
+                                                            <Trash2 className="w-3 h-3" />
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
 
                                     <div>

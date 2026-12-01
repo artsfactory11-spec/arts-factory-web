@@ -34,6 +34,17 @@ interface PrintableQuoteDocumentProps {
     organization?: string;
     contactName?: string;
     isFinalized?: boolean;
+    scheduleInfo?: {
+        installDate?: string;
+        returnDate?: string;
+        originDetail?: string;
+        destDetail?: string;
+    };
+    contractSignature?: {
+        signerName?: string;
+        signedAt?: string;
+        signatureDataUrl?: string;
+    };
     settings: {
         companyName?: string;
         businessNumber?: string;
@@ -51,6 +62,8 @@ export default function PrintableQuoteDocument({
     organization,
     contactName,
     isFinalized = false,
+    scheduleInfo,
+    contractSignature,
     settings,
 }: PrintableQuoteDocumentProps) {
     const packagingDesc =
@@ -103,6 +116,20 @@ export default function PrintableQuoteDocument({
                         <p><strong>기관/기업명:</strong> {organization || '귀하 / 미술관 / 갤러리'}</p>
                         <p><strong>담당자:</strong> {contactName || '담당 큐레이터'}</p>
                         <p><strong>운송 구간:</strong> {quoteData.originRegion} ➔ {quoteData.destRegion}</p>
+                        {scheduleInfo?.originDetail && (
+                            <p><strong>출발 상세:</strong> {scheduleInfo.originDetail}</p>
+                        )}
+                        {scheduleInfo?.destDetail && (
+                            <p><strong>도착 상세:</strong> {scheduleInfo.destDetail}</p>
+                        )}
+                        {(scheduleInfo?.installDate || scheduleInfo?.returnDate) && (
+                            <p>
+                                <strong>작업 일정:</strong>{' '}
+                                {scheduleInfo.installDate ? `반입 ${scheduleInfo.installDate}` : ''}
+                                {scheduleInfo.installDate && scheduleInfo.returnDate ? ' / ' : ''}
+                                {scheduleInfo.returnDate ? `철수 ${scheduleInfo.returnDate}` : ''}
+                            </p>
+                        )}
                         <p><strong>차량/인력:</strong> {quoteData.recommendedTruck} ({quoteData.handlersCount}인)</p>
                     </div>
                 </div>
@@ -285,8 +312,35 @@ export default function PrintableQuoteDocument({
                     </table>
                 </div>
 
-                <div className="text-center pt-4 border-t border-gray-200 text-xs text-gray-600">
-                    위와 같이 정히 견적합니다. &nbsp;&nbsp; <strong>{settings?.companyName || '(주)아츠팩토리'} (직인생략)</strong>
+                <div className="pt-4 border-t border-gray-200 space-y-4">
+                    <p className="text-center text-xs text-gray-600">
+                        위와 같이 정히 견적{contractSignature?.signatureDataUrl ? ' 및 운송·설치 계약을 체결' : ''}합니다. &nbsp;&nbsp;{' '}
+                        <strong>{settings?.companyName || '(주)아츠팩토리'} (직인생략)</strong>
+                    </p>
+                    {contractSignature?.signatureDataUrl && (
+                        <div className="flex items-center justify-between gap-4 p-4 rounded-xl border border-gray-300 bg-gray-50/70">
+                            <div className="text-xs space-y-1">
+                                <p className="font-bold text-black">전자계약 체결 확인 (고객 자필 서명)</p>
+                                <p className="text-gray-700">
+                                    <strong>서명자:</strong> {contractSignature.signerName || contactName || '-'}
+                                </p>
+                                {contractSignature.signedAt && (
+                                    <p className="text-gray-600">
+                                        <strong>서명일시:</strong>{' '}
+                                        {new Date(contractSignature.signedAt).toLocaleString('ko-KR')}
+                                    </p>
+                                )}
+                            </div>
+                            <div className="bg-white border border-gray-200 rounded-lg px-3 py-1.5">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                    src={contractSignature.signatureDataUrl}
+                                    alt="고객 전자 서명"
+                                    className="h-14 w-auto object-contain"
+                                />
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
 

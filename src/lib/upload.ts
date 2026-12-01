@@ -9,7 +9,7 @@ interface UploadOptions {
     onProgress?: (progress: number) => void;
 }
 
-const ALLOWED_FOLDERS = new Set(['artworks', 'magazine', 'profiles', 'notices', 'signatures', 'avatars']);
+const ALLOWED_FOLDERS = new Set(['artworks', 'magazine', 'profiles', 'notices', 'signatures', 'avatars', 'logistics']);
 const ALLOWED_MIME_TYPES = new Set([
     'image/jpeg',
     'image/jpg',

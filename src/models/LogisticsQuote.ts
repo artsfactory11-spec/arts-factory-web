@@ -43,9 +43,28 @@ export interface ILogisticsQuoteBreakdown {
 
 export interface ILogisticsDispatch {
     confirmed_date?: string;
+    return_date?: string;
+    origin_detail_address?: string;
+    dest_detail_address?: string;
     vehicle_info?: string;
     handler_team?: string;
     dispatch_memo?: string;
+    packing_materials?: Record<string, number>;
+}
+
+export interface ILogisticsSitePhoto {
+    url: string;
+    category: 'site_survey' | 'artwork' | 'before_load' | 'after_install';
+    caption?: string;
+    uploadedBy?: string;
+    uploadedAt: Date;
+}
+
+export interface ILogisticsContract {
+    signed_at?: Date;
+    signer_name?: string;
+    signature_data_url?: string;
+    agreed_terms?: boolean;
 }
 
 export interface ILogisticsStatusHistory {
@@ -57,12 +76,14 @@ export interface ILogisticsStatusHistory {
 
 export interface ILogisticsQuote extends Document {
     quote_number: string;
+    sign_token?: string;
     user_id?: mongoose.Types.ObjectId;
     organization: string;
     name: string;
     phone: string;
     email: string;
     desired_schedule_date?: string;
+    desired_return_date?: string;
     memo?: string;
     trip_type: 'one_way' | 'round_trip' | 'consolidation';
     origin_region: 'capital' | 'chungcheong' | 'jeolla' | 'gyeongsang' | 'gangwon_jeju';
@@ -80,6 +101,8 @@ export interface ILogisticsQuote extends Document {
     estimated_quote: ILogisticsQuoteBreakdown;
     final_quote?: ILogisticsQuoteBreakdown;
     dispatch?: ILogisticsDispatch;
+    site_photos?: ILogisticsSitePhoto[];
+    contract?: ILogisticsContract;
     status: LogisticsQuoteStatus;
     admin_reply?: string;
     replied_at?: Date;
@@ -139,12 +162,14 @@ const QuoteBreakdownSchema = new Schema(
 const LogisticsQuoteSchema = new Schema<ILogisticsQuote>(
     {
         quote_number: { type: String, required: true, unique: true, trim: true },
+        sign_token: { type: String, unique: true, sparse: true, trim: true },
         user_id: { type: Schema.Types.ObjectId, ref: 'User' },
         organization: { type: String, required: true, trim: true },
         name: { type: String, required: true, trim: true },
         phone: { type: String, required: true, trim: true },
         email: { type: String, required: true, trim: true, lowercase: true },
         desired_schedule_date: { type: String, trim: true },
+        desired_return_date: { type: String, trim: true },
         memo: { type: String, trim: true },
         trip_type: {
             type: String,
@@ -191,9 +216,35 @@ const LogisticsQuoteSchema = new Schema<ILogisticsQuote>(
         final_quote: { type: QuoteBreakdownSchema },
         dispatch: {
             confirmed_date: { type: String, trim: true },
+            return_date: { type: String, trim: true },
+            origin_detail_address: { type: String, trim: true },
+            dest_detail_address: { type: String, trim: true },
             vehicle_info: { type: String, trim: true },
             handler_team: { type: String, trim: true },
             dispatch_memo: { type: String, trim: true },
+            packing_materials: { type: Schema.Types.Mixed, default: {} },
+        },
+        site_photos: {
+            type: [
+                {
+                    url: { type: String, required: true, trim: true },
+                    category: {
+                        type: String,
+                        enum: ['site_survey', 'artwork', 'before_load', 'after_install'],
+                        default: 'site_survey',
+                    },
+                    caption: { type: String, trim: true },
+                    uploadedBy: { type: String, trim: true },
+                    uploadedAt: { type: Date, default: Date.now },
+                },
+            ],
+            default: [],
+        },
+        contract: {
+            signed_at: { type: Date },
+            signer_name: { type: String, trim: true },
+            signature_data_url: { type: String },
+            agreed_terms: { type: Boolean, default: false },
         },
         status: {
             type: String,
@@ -225,6 +276,7 @@ const LogisticsQuoteSchema = new Schema<ILogisticsQuote>(
 
 LogisticsQuoteSchema.index({ status: 1, createdAt: -1 });
 LogisticsQuoteSchema.index({ 'dispatch.confirmed_date': 1 });
+LogisticsQuoteSchema.index({ 'dispatch.return_date': 1 });
 LogisticsQuoteSchema.index({ user_id: 1, createdAt: -1 });
 LogisticsQuoteSchema.index({ requires_site_survey: 1, createdAt: -1 });
 

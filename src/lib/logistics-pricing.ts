@@ -102,6 +102,28 @@ export const INSTALLATION_LABELS: Record<InstallationOption, string> = {
     laser: '레이저 정밀 시공',
 };
 
+export type LogisticsPhotoCategory = 'site_survey' | 'artwork' | 'before_load' | 'after_install';
+
+export const PHOTO_CATEGORY_LABELS: Record<LogisticsPhotoCategory, string> = {
+    site_survey: '현장 실사 (통로·E/V)',
+    artwork: '작품 참고 사진',
+    before_load: '상차 전 상태(컨디션)',
+    after_install: '설치·반입 완료',
+};
+
+export const ART_PACKING_MATERIAL_ITEMS = [
+    '타이벡·중성지 롤',
+    '에어캡(뽁뽁이) 롤',
+    '작품 코너보호대(개)',
+    '맞춤 목재 크레이트(개)',
+    '무진동 보호 담요(장)',
+    '고정 래칫 벨트(개)',
+    '와이어·레일 후크 세트',
+    '레이저 수평 레벨기',
+    '면장갑·니트릴 장갑(켤레)',
+    '이동용 돌리·카트(대)',
+] as const;
+
 export const ART_TYPE_LABELS: Record<string, string> = {
     painting: '평면 회화 (캔버스/판넬)',
     glass_frame: '유리 / 아크릴 액자',

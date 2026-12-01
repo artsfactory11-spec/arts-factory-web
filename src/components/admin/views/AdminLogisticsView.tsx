@@ -23,6 +23,7 @@ import AdminLogisticsDetailPanel, {
     SerializedLogisticsQuote,
 } from './AdminLogisticsDetailPanel';
 import AdminLogisticsConfigTab from './AdminLogisticsConfigTab';
+import AdminLogisticsCalendarTab from './AdminLogisticsCalendarTab';
 
 interface LogisticsSummary {
     pending: number;
@@ -172,7 +173,9 @@ export default function AdminLogisticsView() {
                 { header: '현장실사', key: 'survey', width: 10 },
                 { header: '예상견적(VAT포함)', key: 'estimated', width: 18 },
                 { header: '확정견적(VAT포함)', key: 'final', width: 18 },
-                { header: '확정배차일', key: 'dispatch_date', width: 14 },
+                { header: '전자서명', key: 'signed', width: 12 },
+                { header: '확정반입일', key: 'dispatch_date', width: 14 },
+                { header: '확정철수일', key: 'return_date', width: 14 },
                 { header: '배정차량/팀', key: 'dispatch_info', width: 26 },
                 { header: '접수일시', key: 'createdAt', width: 20 },
             ];
@@ -191,7 +194,9 @@ export default function AdminLogisticsView() {
                     survey: q.requires_site_survey ? '필요' : '일반',
                     estimated: q.estimated_quote.totalWithVat,
                     final: q.final_quote ? q.final_quote.totalWithVat : '',
+                    signed: q.contract?.signed_at ? '서명완료' : '미서명',
                     dispatch_date: q.dispatch?.confirmed_date || q.desired_schedule_date || '',
+                    return_date: q.dispatch?.return_date || q.desired_return_date || '',
                     dispatch_info: [q.dispatch?.vehicle_info, q.dispatch?.handler_team].filter(Boolean).join(' / '),
                     createdAt: new Date(q.createdAt).toLocaleString('ko-KR'),
                 });
@@ -280,7 +285,7 @@ export default function AdminLogisticsView() {
                         }`}
                     >
                         <Calendar className="w-4 h-4" />
-                        배차 일정 타임라인 ({scheduledQuotes.length})
+                        배차 일정 캘린더 ({scheduledQuotes.length})
                     </button>
                     <button
                         type="button"
@@ -302,71 +307,11 @@ export default function AdminLogisticsView() {
             {activeTab === 'config' ? (
                 <AdminLogisticsConfigTab />
             ) : activeTab === 'schedule' ? (
-                <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5">
-                    <div className="flex items-center justify-between border-b border-gray-100 pb-4">
-                        <div>
-                            <h3 className="text-base font-black text-black">배차 및 운송 예정 타임라인</h3>
-                            <p className="text-xs text-gray-600 mt-1">
-                                견적 발송·배차 확정·운송 중 건을 날짜순으로 정렬하여 일정 중복을 한눈에 확인합니다.
-                            </p>
-                        </div>
-                    </div>
-
-                    {scheduledQuotes.length === 0 ? (
-                        <div className="py-16 text-center text-sm text-gray-500">
-                            예정된 배차 일정이 없습니다.
-                        </div>
-                    ) : (
-                        <div className="space-y-3">
-                            {scheduledQuotes.map((q) => (
-                                <button
-                                    key={q._id}
-                                    type="button"
-                                    onClick={() => setSelectedQuoteId(q._id)}
-                                    className="w-full text-left p-5 rounded-2xl border border-gray-200 hover:border-black hover:shadow-sm transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                                >
-                                    <div className="flex items-start gap-4">
-                                        <div className="px-3.5 py-2 rounded-xl bg-[#F4F1EE] text-center min-w-[105px]">
-                                            <span className="text-[11px] font-bold text-gray-600 block">
-                                                {q.dispatch?.confirmed_date ? '확정 일정' : '희망 일정'}
-                                            </span>
-                                            <span className="text-xs font-mono font-black text-black">
-                                                {q.effectiveDate || '미정'}
-                                            </span>
-                                        </div>
-                                        <div className="space-y-1">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <span
-                                                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${LOGISTICS_STATUS_META[q.status].badgeClass}`}
-                                                >
-                                                    {LOGISTICS_STATUS_META[q.status].label}
-                                                </span>
-                                                <span className="font-mono text-xs text-gray-500">{q.quote_number}</span>
-                                                <span className="font-bold text-sm text-black">{q.organization}</span>
-                                            </div>
-                                            <p className="text-xs text-gray-700">
-                                                {REGION_LABELS[q.origin_region]} ➔ {REGION_LABELS[q.dest_region]} ·{' '}
-                                                {q.total_pieces}점 ·{' '}
-                                                {q.dispatch?.vehicle_info ||
-                                                    q.final_quote?.recommendedTruck ||
-                                                    q.estimated_quote.recommendedTruck}
-                                                {q.dispatch?.handler_team ? ` (${q.dispatch.handler_team})` : ''}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="text-right shrink-0">
-                                        <span className="text-xs text-gray-500 block">
-                                            {q.final_quote ? '확정 금액' : '예상 금액'}
-                                        </span>
-                                        <span className="font-mono font-black text-sm text-black">
-                                            ₩{(q.final_quote?.totalWithVat ?? q.estimated_quote.totalWithVat).toLocaleString()}
-                                        </span>
-                                    </div>
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                </div>
+                <AdminLogisticsCalendarTab
+                    quotes={quotes}
+                    onSelectQuote={(id) => setSelectedQuoteId(id)}
+                    onQuoteUpdated={handleQuoteUpdated}
+                />
             ) : (
                 <>
                     {/* KPI Summary Cards */}
@@ -536,7 +481,9 @@ export default function AdminLogisticsView() {
                                                         <div className="text-[11px] text-gray-500 mt-0.5">
                                                             {TRIP_TYPE_LABELS[q.trip_type]}
                                                             {(q.dispatch?.confirmed_date || q.desired_schedule_date) &&
-                                                                ` · ${q.dispatch?.confirmed_date || q.desired_schedule_date}`}
+                                                                ` · 반입 ${q.dispatch?.confirmed_date || q.desired_schedule_date}`}
+                                                            {(q.dispatch?.return_date || q.desired_return_date) &&
+                                                                ` / 철수 ${q.dispatch?.return_date || q.desired_return_date}`}
                                                         </div>
                                                     </td>
                                                     <td className="p-4">
@@ -562,8 +509,13 @@ export default function AdminLogisticsView() {
                                                         >
                                                             {meta.label}
                                                         </span>
-                                                        {q.admin_reply && (
-                                                            <span className="block text-[10px] text-emerald-700 font-bold mt-1">
+                                                        {q.contract?.signed_at && (
+                                                            <span className="block text-[10px] text-emerald-700 font-black mt-1">
+                                                                전자서명 완료
+                                                            </span>
+                                                        )}
+                                                        {!q.contract?.signed_at && q.admin_reply && (
+                                                            <span className="block text-[10px] text-indigo-700 font-bold mt-1">
                                                                 답변완료
                                                             </span>
                                                         )}
