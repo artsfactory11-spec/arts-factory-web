@@ -1,162 +1,56 @@
-'use client';
+import type { Metadata } from 'next';
+import dbConnect from '@/lib/mongodb';
+import Magazine from '@/models/Magazine';
+import Notice, { IBaseNotice } from '@/models/Notice';
+import { isValidObjectId } from '@/lib/auth-guards';
+import MagazineClientView, { SerializedMagazine } from '@/components/magazine/MagazineClientView';
 
-import { getMagazines } from "@/app/actions/magazine";
-import { getActiveNotices, getNoticeById } from "@/app/actions/notice";
-import Link from "next/link";
-import { Suspense, useState, useEffect } from "react";
-import { Clock, Eye, ChevronRight } from "lucide-react";
-import { useSearchParams, useRouter } from 'next/navigation';
-import NoticeListView from "@/components/notice/NoticeListView";
-import NoticeDetailView from "@/components/notice/NoticeDetailView";
-import { IBaseNotice } from "@/models/Notice";
+export const dynamic = 'force-dynamic';
 
-import { IMagazine } from "@/models/Magazine";
-import Image from "next/image";
+export const metadata: Metadata = {
+    title: '매거진 & 공지사항 (컬렉티브)',
+    description: '예술공장(Arts Factory)이 전하는 현대 미술 아티스트 인터뷰, 전시 소식 및 공식 공지사항을 확인하세요.',
+    openGraph: {
+        title: 'ARTS FACTORY | Magazine & Notices',
+        description: '예술공장이 전하는 예술가들의 이야기와 동시대 미술의 새로운 흐름',
+        type: 'website',
+    },
+};
 
-function MagazineList({ magazines }: { magazines: IMagazine[] }) {
-    if (!magazines.length) {
-        return (
-            <div className="py-32 text-center text-gray-500">
-                <p className="text-xl font-light font-serif italic">발행된 소식이 없습니다.</p>
-            </div>
-        );
-    }
-
-    return (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-20">
-            {magazines.map((mag) => (
-                <Link key={mag._id.toString()} href={`/magazine/${mag._id}`} className="group block">
-                    <div className="aspect-[21/10] overflow-hidden rounded-[40px] mb-8 bg-gray-50 border border-gray-100 shadow-sm transition-all duration-700 group-hover:shadow-2xl group-hover:shadow-black/10 group-hover:-translate-y-2">
-                        <div className="relative w-full h-full">
-                            <Image
-                                src={mag.thumbnail_url}
-                                alt={mag.title}
-                                fill
-                                className="object-cover transition-transform duration-1000 group-hover:scale-110"
-                            />
-                        </div>
-                    </div>
-                    <div className="px-4 space-y-4">
-                        <div className="flex items-center gap-4">
-                            <span className="px-4 py-1.5 bg-black text-white text-xs font-black rounded-full uppercase tracking-tighter shadow-xl shadow-black/10">
-                                {mag.category}
-                            </span>
-                            <div className="flex items-center gap-4 text-gray-600 text-xs font-bold uppercase tracking-widest">
-                                <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5" /> {new Date(mag.createdAt).toLocaleDateString()}</span>
-                                <span className="flex items-center gap-1.5"><Eye className="w-3.5 h-3.5" /> {mag.view_count || 0}</span>
-                            </div>
-                        </div>
-                        <h3 className="text-3xl font-bold tracking-tighter text-black group-hover:text-gray-600 transition-colors leading-tight">
-                            {mag.title}
-                        </h3>
-                        <p className="text-gray-600 font-light line-clamp-2 text-lg leading-relaxed">
-                            {(mag.content || '').replace(/<[^>]*>/g, '').substring(0, 160)}...
-                        </p>
-                        <div className="flex items-center gap-2 text-black font-black text-xs uppercase tracking-[0.2em] pt-2 group-hover:translate-x-2 transition-transform">
-                            기사 읽기 <ChevronRight className="w-4 h-4" />
-                        </div>
-                    </div>
-                </Link>
-            ))}
-        </div>
-    );
+interface Props {
+    searchParams: Promise<{ tab?: string; id?: string }>;
 }
 
-function MagazineContent() {
-    const searchParams = useSearchParams();
-    const router = useRouter();
-    const tab = searchParams.get('tab') || 'magazine';
-    const noticeId = searchParams.get('id');
+export default async function MagazinePage({ searchParams }: Props) {
+    const resolved = await searchParams;
+    const initialTab: 'magazine' | 'notice' = resolved.tab === 'notice' ? 'notice' : 'magazine';
+    const noticeId = typeof resolved.id === 'string' && isValidObjectId(resolved.id) ? resolved.id : null;
 
-    const [magazines, setMagazines] = useState<IMagazine[]>([]);
-    const [notices, setNotices] = useState<IBaseNotice[]>([]);
-    const [selectedNotice, setSelectedNotice] = useState<IBaseNotice | null>(null);
-    const [loading, setLoading] = useState(true);
+    let initialMagazines: SerializedMagazine[] = [];
+    let initialNotices: IBaseNotice[] = [];
+    let initialSelectedNotice: IBaseNotice | null = null;
 
-    useEffect(() => {
-        const loadInitialData = async () => {
-            setLoading(true);
-            const [magRes, noticeRes] = await Promise.all([
-                getMagazines(),
-                getActiveNotices()
-            ]);
+    const conn = await dbConnect();
+    if (conn) {
+        const now = new Date();
+        const [magRows, noticeRows, selectedRow] = await Promise.all([
+            Magazine.find({ is_published: true }).sort({ createdAt: -1 }).limit(100).lean(),
+            Notice.find({
+                isActive: true,
+                startDate: { $lte: now },
+                endDate: { $gte: now },
+            })
+                .sort({ priority: -1, createdAt: -1 })
+                .limit(50)
+                .lean(),
+            noticeId ? Notice.findOne({ _id: noticeId, isActive: true }).lean() : Promise.resolve(null),
+        ]);
 
-            if (magRes.success) setMagazines(magRes.magazines);
-            if (noticeRes.success) setNotices(noticeRes.notices);
-
-            if (noticeId) {
-                const res = await getNoticeById(noticeId);
-                if (res.success) setSelectedNotice(res.notice);
-            } else {
-                setSelectedNotice(null);
-            }
-            setLoading(false);
-        };
-        loadInitialData();
-    }, [noticeId]);
-
-    const handleTabChange = (newTab: string) => {
-        router.push(`/magazine?tab=${newTab}`);
-    };
-
-    const handleNoticeSelect = (id: string) => {
-        router.push(`/magazine?tab=notice&id=${id}`);
-    };
-
-    const handleBackToList = () => {
-        router.push(`/magazine?tab=notice`);
-    };
-
-    if (loading) {
-        return (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-12 animate-pulse">
-                {[1, 2, 3, 4].map(i => (
-                    <div key={i} className="aspect-[21/10] bg-gray-50 rounded-[40px]" />
-                ))}
-            </div>
-        );
+        initialMagazines = JSON.parse(JSON.stringify(magRows));
+        initialNotices = JSON.parse(JSON.stringify(noticeRows));
+        initialSelectedNotice = selectedRow ? JSON.parse(JSON.stringify(selectedRow)) : null;
     }
 
-    return (
-        <div className="space-y-20">
-            {/* Tab Switcher */}
-            <div className="flex justify-center border-b border-gray-100">
-                <div className="flex gap-20">
-                    <button
-                        onClick={() => handleTabChange('magazine')}
-                        className={`pb-8 text-xs font-black uppercase tracking-[0.3em] transition-all relative ${tab === 'magazine' ? 'text-black' : 'text-gray-500 hover:text-gray-700'}`}
-                    >
-                        Magazines
-                        {tab === 'magazine' && <div className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-black animate-in fade-in duration-500" />}
-                    </button>
-                    <button
-                        onClick={() => handleTabChange('notice')}
-                        className={`pb-8 text-xs font-black uppercase tracking-[0.3em] transition-all relative ${tab === 'notice' ? 'text-black' : 'text-gray-500 hover:text-gray-700'}`}
-                    >
-                        Notices
-                        {tab === 'notice' && <div className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-black animate-in fade-in duration-500" />}
-                    </button>
-                </div>
-            </div>
-
-            <div className="animate-in fade-in slide-in-from-bottom-4 duration-1000">
-                {tab === 'magazine' ? (
-                    <MagazineList magazines={magazines} />
-                ) : (
-                    <>
-                        {selectedNotice ? (
-                            <NoticeDetailView notice={selectedNotice} onBack={handleBackToList} />
-                        ) : (
-                            <NoticeListView notices={notices} onSelect={handleNoticeSelect} />
-                        )}
-                    </>
-                )}
-            </div>
-        </div>
-    );
-}
-
-export default function MagazinePage() {
     return (
         <main className="min-h-screen bg-white">
             {/* Premium Header */}
@@ -181,9 +75,12 @@ export default function MagazinePage() {
 
             <section className="px-6 lg:px-12 py-20">
                 <div className="max-w-7xl mx-auto">
-                    <Suspense fallback={<div>Loading...</div>}>
-                        <MagazineContent />
-                    </Suspense>
+                    <MagazineClientView
+                        initialMagazines={initialMagazines}
+                        initialNotices={initialNotices}
+                        initialSelectedNotice={initialSelectedNotice}
+                        initialTab={initialTab}
+                    />
                 </div>
             </section>
         </main>

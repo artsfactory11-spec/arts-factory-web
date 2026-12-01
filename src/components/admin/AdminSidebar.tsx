@@ -1,6 +1,7 @@
 "use client";
 
 import React from 'react';
+import { signOut } from 'next-auth/react';
 import {
     LayoutDashboard,
     Palette,
@@ -15,11 +16,30 @@ import {
     UserPlus,
     Newspaper,
     MessageSquare,
-    Bell
+    Bell,
+    Truck,
+    X,
 } from 'lucide-react';
 import Link from 'next/link';
 
-export type AdminViewType = 'home' | 'artworks' | 'artwork-edit' | 'upload' | 'bulk-upload' | 'artists' | 'artist-register' | 'artist-edit' | 'settings' | 'magazine' | 'magazine-edit' | 'inquiries' | 'orders' | 'subscriptions' | 'notices' | 'notice-edit';
+export type AdminViewType =
+    | 'home'
+    | 'artworks'
+    | 'artwork-edit'
+    | 'upload'
+    | 'bulk-upload'
+    | 'artists'
+    | 'artist-register'
+    | 'artist-edit'
+    | 'settings'
+    | 'magazine'
+    | 'magazine-edit'
+    | 'inquiries'
+    | 'logistics'
+    | 'orders'
+    | 'subscriptions'
+    | 'notices'
+    | 'notice-edit';
 
 interface SidebarItemProps {
     icon: React.ComponentType<{ className?: string }>;
@@ -32,19 +52,24 @@ interface SidebarItemProps {
 
 const SidebarItem = ({ icon: Icon, label, active, onClick, collapsed, badgeCount }: SidebarItemProps) => (
     <button
+        type="button"
         onClick={onClick}
-        className={`w-full flex items-center justify-between px-4 py-3 rounded-xl transition-all duration-200 group ${active
-            ? 'bg-black text-white shadow-lg shadow-gray-200'
-            : 'text-gray-700 hover:bg-gray-100 hover:text-black'
-            }`}
+        className={`relative w-full flex items-center justify-between px-4 py-3 rounded-xl transition-all duration-200 group ${
+            active
+                ? 'bg-black text-white shadow-lg shadow-gray-200'
+                : 'text-gray-700 hover:bg-gray-100 hover:text-black'
+        }`}
     >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
             <Icon className={`w-5 h-5 flex-shrink-0 ${active ? 'text-white' : 'group-hover:scale-110 transition-transform'}`} />
-            {!collapsed && <span className="font-medium text-sm whitespace-nowrap">{label}</span>}
+            {!collapsed && <span className="font-medium text-sm whitespace-nowrap truncate">{label}</span>}
         </div>
         {!collapsed && badgeCount !== undefined && badgeCount > 0 && (
-            <span className={`flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-xs font-black ${active ? 'bg-white text-black' : 'bg-red-500 text-white animate-pulse'
-                }`}>
+            <span
+                className={`flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-xs font-black ${
+                    active ? 'bg-white text-black' : 'bg-red-500 text-white animate-pulse'
+                }`}
+            >
                 {badgeCount > 99 ? '99+' : badgeCount}
             </span>
         )}
@@ -59,18 +84,36 @@ interface AdminSidebarProps {
     setView: (view: AdminViewType) => void;
     isCollapsed: boolean;
     setIsCollapsed: (collapsed: boolean) => void;
+    mobileOpen?: boolean;
+    setMobileOpen?: (open: boolean) => void;
     pendingCounts: {
         artworks: number;
         artists: number;
+        logistics: number;
     };
 }
 
-const AdminSidebar = ({ currentView, setView, isCollapsed, setIsCollapsed, pendingCounts }: AdminSidebarProps) => {
+interface MenuItem {
+    id: AdminViewType;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+}
 
-    const menuItems = [
-        { id: 'home', label: '관리자 홈', icon: LayoutDashboard },
+const AdminSidebar = ({
+    currentView,
+    setView,
+    isCollapsed,
+    setIsCollapsed,
+    mobileOpen = false,
+    setMobileOpen,
+    pendingCounts,
+}: AdminSidebarProps) => {
+    const menuItems: MenuItem[] = [
+        { id: 'home', label: '관리자 홈', icon: Home },
         { id: 'inquiries', label: 'B2B 문의 내역', icon: MessageSquare },
-        { id: 'orders', label: '주문 관리 (입금)', icon: Layers }, // Icon can be changed
+        { id: 'logistics', label: '아트물류 관리', icon: Truck, badge: pendingCounts.logistics },
+        { id: 'orders', label: '주문 관리 (입금)', icon: Layers },
         { id: 'subscriptions', label: '구독(렌탈) 관리', icon: Layers },
         { id: 'artworks', label: '작품 승인 관리', icon: Palette, badge: pendingCounts.artworks },
         { id: 'upload', label: '작품 대리 등록', icon: PlusCircle },
@@ -82,67 +125,118 @@ const AdminSidebar = ({ currentView, setView, isCollapsed, setIsCollapsed, pendi
         { id: 'settings', label: '플랫폼 설정', icon: Settings },
     ];
 
+    const handleSelectView = (view: AdminViewType) => {
+        setView(view);
+        if (setMobileOpen) setMobileOpen(false);
+    };
+
+    const handleSignOut = () => {
+        signOut({ callbackUrl: '/admin/login' });
+    };
+
     return (
-        <aside
-            className={`fixed left-0 top-0 h-screen bg-white border-r border-gray-100 transition-all duration-300 z-50 flex flex-col ${isCollapsed ? 'w-20' : 'w-64'
-                }`}
-        >
-            {/* Logo Section */}
-            <div className="p-8 pb-10 flex items-center justify-between">
-                {!isCollapsed && (
-                    <div className="flex flex-col">
-                        <span className="text-2xl font-serif font-light tracking-tighter text-black italic leading-none">Arts Factory</span>
-                        <div className="flex items-center gap-2 mt-2">
-                            <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                            <span className="text-xs text-gray-600 font-black uppercase tracking-[0.2em]">Management</span>
+        <>
+            {mobileOpen && (
+                <div
+                    className="fixed inset-0 bg-black/40 z-40 lg:hidden"
+                    onClick={() => setMobileOpen?.(false)}
+                    aria-hidden="true"
+                />
+            )}
+            <aside
+                className={`fixed left-0 top-0 h-screen bg-white border-r border-gray-100 transition-all duration-300 z-50 flex flex-col ${
+                    isCollapsed ? 'lg:w-20' : 'lg:w-64'
+                } w-64 ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
+            >
+                {/* Logo Section */}
+                <div className="p-6 pb-6 flex items-center justify-between flex-shrink-0">
+                    {!isCollapsed && (
+                        <div className="flex flex-col">
+                            <span className="text-2xl font-serif font-light tracking-tighter text-black italic leading-none">
+                                Arts Factory
+                            </span>
+                            <div className="flex items-center gap-2 mt-2">
+                                <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                                <span className="text-xs text-gray-600 font-black uppercase tracking-[0.2em]">
+                                    Management
+                                </span>
+                            </div>
                         </div>
-                    </div>
-                )}
-                <button
-                    onClick={() => setIsCollapsed(!isCollapsed)}
-                    className={`p-2 hover:bg-black hover:text-white rounded-xl text-gray-500 transition-all duration-300 ${isCollapsed ? 'mx-auto' : ''}`}
-                >
-                    {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-                </button>
-            </div>
-
-            {/* Navigation section */}
-            <nav className="flex-1 px-4 space-y-1.5">
-                {!isCollapsed && <p className="px-4 mb-4 text-xs font-black text-gray-500 uppercase tracking-[0.25em]">Main Menu</p>}
-
-                {menuItems.map((item) => (
-                    <SidebarItem
-                        key={item.id}
-                        icon={item.id === 'home' ? Home : item.icon}
-                        label={item.label}
-                        active={currentView === item.id}
-                        onClick={() => setView(item.id as AdminViewType)}
-                        collapsed={isCollapsed}
-                        badgeCount={(item as any).badge}
-                    />
-                ))}
-
-                <div className="pt-8 pb-4">
-                    <div className="h-px bg-gray-50 mx-4 mb-6" />
-                    <Link href="/" className="group block">
-                        <div className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all hover:bg-gray-100 ${isCollapsed ? 'justify-center' : ''}`}>
-                            <LayoutDashboard className="w-5 h-5 text-gray-600 group-hover:text-black transition-colors" />
-                            {!isCollapsed && <span className="text-sm font-bold text-gray-600 group-hover:text-black">Public Site</span>}
-                        </div>
-                    </Link>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => setIsCollapsed(!isCollapsed)}
+                        aria-label={isCollapsed ? '사이드바 펼치기' : '사이드바 접기'}
+                        className={`hidden lg:flex p-2 hover:bg-black hover:text-white rounded-xl text-gray-500 transition-all duration-300 ${
+                            isCollapsed ? 'mx-auto' : ''
+                        }`}
+                    >
+                        {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setMobileOpen?.(false)}
+                        aria-label="메뉴 닫기"
+                        className="lg:hidden p-2 hover:bg-gray-100 rounded-xl text-gray-600"
+                    >
+                        <X className="w-5 h-5" />
+                    </button>
                 </div>
-            </nav>
 
-            {/* Footer Section */}
-            <div className="p-6">
-                <button
-                    className={`w-full flex items-center gap-3 px-5 py-4 bg-gray-50 text-gray-600 hover:bg-red-500 hover:text-white rounded-[20px] transition-all duration-500 group ${isCollapsed ? 'justify-center' : ''}`}
-                >
-                    <LogOut className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                    {!isCollapsed && <span className="font-black text-xs uppercase tracking-widest">Sign Out</span>}
-                </button>
-            </div>
-        </aside>
+                {/* Navigation section with scroll support */}
+                <nav className="flex-1 overflow-y-auto px-4 space-y-1.5 pb-4">
+                    {!isCollapsed && (
+                        <p className="px-4 mb-3 text-xs font-black text-gray-500 uppercase tracking-[0.25em]">
+                            Main Menu
+                        </p>
+                    )}
+
+                    {menuItems.map((item) => (
+                        <SidebarItem
+                            key={item.id}
+                            icon={item.icon}
+                            label={item.label}
+                            active={currentView === item.id}
+                            onClick={() => handleSelectView(item.id)}
+                            collapsed={isCollapsed}
+                            badgeCount={item.badge}
+                        />
+                    ))}
+
+                    <div className="pt-6 pb-2">
+                        <div className="h-px bg-gray-100 mx-4 mb-4" />
+                        <Link href="/" className="group block">
+                            <div
+                                className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all hover:bg-gray-100 ${
+                                    isCollapsed ? 'lg:justify-center' : ''
+                                }`}
+                            >
+                                <LayoutDashboard className="w-5 h-5 text-gray-600 group-hover:text-black transition-colors" />
+                                {!isCollapsed && (
+                                    <span className="text-sm font-bold text-gray-600 group-hover:text-black">
+                                        Public Site
+                                    </span>
+                                )}
+                            </div>
+                        </Link>
+                    </div>
+                </nav>
+
+                {/* Footer Section */}
+                <div className="p-4 border-t border-gray-100 flex-shrink-0">
+                    <button
+                        type="button"
+                        onClick={handleSignOut}
+                        className={`w-full flex items-center gap-3 px-5 py-3.5 bg-gray-50 text-gray-700 hover:bg-red-500 hover:text-white rounded-2xl transition-all duration-300 group ${
+                            isCollapsed ? 'lg:justify-center lg:px-0' : ''
+                        }`}
+                    >
+                        <LogOut className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
+                        {!isCollapsed && <span className="font-black text-xs uppercase tracking-widest">로그아웃</span>}
+                    </button>
+                </div>
+            </aside>
+        </>
     );
 };
 

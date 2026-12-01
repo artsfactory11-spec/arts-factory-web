@@ -38,7 +38,6 @@ function CheckoutContent() {
 
     const artworkId = searchParams.get('artworkId');
     const type = searchParams.get('type') as 'purchase' | 'rental';
-    const priceStr = searchParams.get('price');
     const title = searchParams.get('title');
 
     const [artwork, setArtwork] = useState<ArtworkData | null>(null);
@@ -75,9 +74,9 @@ function CheckoutContent() {
     }, [artworkId]);
 
     const effectiveTitle = artwork?.title || title || '작품 정보';
-    const effectivePrice = priceStr
-        ? parseInt(priceStr)
-        : (type === 'rental' ? artwork?.rental_price : artwork?.price) || 0;
+    // 보안: URL 쿼리 priceStr 대신 DB 작품 가격을 항상 우선 적용 (서버에서도 재검증)
+    const effectivePrice =
+        (type === 'rental' ? artwork?.rental_price : artwork?.price) || 0;
     const artistName = artwork?.artist_id?.name || '아티스트';
 
     const getDimensionText = () => {
@@ -151,7 +150,18 @@ function CheckoutContent() {
                     </div>
                     <div>
                         <span className="text-xs font-bold text-gray-500 uppercase tracking-widest block mb-1">계좌번호</span>
-                        <p className="font-serif text-2xl font-bold text-accent">{bankInfo.accountNumber}</p>
+                        <div className="flex items-center justify-between gap-3">
+                            <p className="font-serif text-2xl font-bold text-accent select-text">{bankInfo.accountNumber}</p>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    navigator.clipboard?.writeText(bankInfo.accountNumber);
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-black hover:text-white text-xs font-bold transition-colors"
+                            >
+                                복사
+                            </button>
+                        </div>
                     </div>
                     <div>
                         <span className="text-xs font-bold text-gray-500 uppercase tracking-widest block mb-1">예금주</span>
@@ -182,9 +192,9 @@ function CheckoutContent() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
                 {/* Order Summary */}
                 <div className="order-2 md:order-1">
-                    <h3 className="text-xs font-bold uppercase tracking-widest mb-6 border-b border-black/10 pb-2 text-charcoal">
+                    <h2 className="text-xs font-bold uppercase tracking-widest mb-6 border-b border-black/10 pb-2 text-charcoal">
                         주문 요약
-                    </h3>
+                    </h2>
                     <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-col sm:flex-row gap-5 items-start">
                         {isArtworkLoading ? (
                             <div className="w-24 h-24 bg-gray-200 rounded-xl animate-pulse shrink-0" />
@@ -206,9 +216,9 @@ function CheckoutContent() {
                             <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider mb-2 bg-accent/10 text-accent border border-accent/20">
                                 {type === 'rental' ? '월 렌탈 서비스' : '원화 소장 구매'}
                             </span>
-                            <h4 className="font-serif text-xl text-charcoal font-medium truncate mb-1">
+                            <h3 className="font-serif text-xl text-charcoal font-medium truncate mb-1">
                                 {effectiveTitle}
-                            </h4>
+                            </h3>
                             <p className="text-xs text-gray-600 mb-1">
                                 작가: <span className="font-semibold text-charcoal">{artistName}</span>
                             </p>
@@ -231,7 +241,7 @@ function CheckoutContent() {
                         </div>
                         <div className="flex justify-between items-center text-sm text-gray-600">
                             <span>안전 배송 및 설치</span>
-                            <span className="font-medium text-accent">무료 (전국 안전 배송)</span>
+                            <span className="font-medium text-charcoal">별도 협의 (작품별 안내)</span>
                         </div>
                         <div className="pt-4 border-t border-gray-100 flex justify-between items-center">
                             <span className="font-serif text-lg font-medium text-charcoal">최종 결제 예정 금액</span>
@@ -244,25 +254,21 @@ function CheckoutContent() {
 
                     <div className="mt-6 bg-stone-50 p-5 rounded-2xl text-xs text-stone-700 leading-relaxed border border-stone-200/60">
                         <p className="font-bold text-stone-900 mb-1">ⓘ 안전 결제 및 배송 안내</p>
-                        주문 접수 후 안내되는 공식 계좌로 입금해 주시면, 전문 아트 큐레이터가 확인 후 24시간 이내에 배송 및 설치 일정을 조율해 드립니다.
+                        주문 접수 후 안내되는 공식 계좌로 입금해 주시면, 전문 아트 큐레이터가 확인 후 24시간 이내에 운송·설치비 안내 및 배송 일정을 조율해 드립니다.
                     </div>
-                    {error && (
-                        <div className="mt-4 bg-red-50 p-4 rounded-xl text-sm text-red-600 border border-red-100">
-                            {error}
-                        </div>
-                    )}
                 </div>
 
                 {/* Form */}
                 <form onSubmit={handleSubmit} className="order-1 md:order-2 space-y-6">
                     <div>
-                        <h3 className="text-xs font-bold uppercase tracking-widest mb-6 border-b border-black/10 pb-2 text-charcoal">
+                        <h2 className="text-xs font-bold uppercase tracking-widest mb-6 border-b border-black/10 pb-2 text-charcoal">
                             배송 정보
-                        </h3>
+                        </h2>
                         <div className="space-y-4">
                             <div>
-                                <label className="block text-xs font-bold text-gray-700 uppercase mb-2">받는 분</label>
+                                <label htmlFor="checkout-recipient" className="block text-xs font-bold text-gray-700 uppercase mb-2">받는 분</label>
                                 <input
+                                    id="checkout-recipient"
                                     type="text"
                                     required
                                     className="w-full border-b border-gray-200 py-2 text-lg focus:border-black outline-none bg-transparent transition-colors"
@@ -272,8 +278,9 @@ function CheckoutContent() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-gray-700 uppercase mb-2">연락처</label>
+                                <label htmlFor="checkout-phone" className="block text-xs font-bold text-gray-700 uppercase mb-2">연락처</label>
                                 <input
+                                    id="checkout-phone"
                                     type="tel"
                                     required
                                     className="w-full border-b border-gray-200 py-2 text-lg focus:border-black outline-none bg-transparent transition-colors"
@@ -284,8 +291,9 @@ function CheckoutContent() {
                             </div>
                             <div className="grid grid-cols-3 gap-4">
                                 <div className="col-span-1">
-                                    <label className="block text-xs font-bold text-gray-700 uppercase mb-2">우편번호</label>
+                                    <label htmlFor="checkout-zipcode" className="block text-xs font-bold text-gray-700 uppercase mb-2">우편번호</label>
                                     <input
+                                        id="checkout-zipcode"
                                         type="text"
                                         required
                                         className="w-full border-b border-gray-200 py-2 text-lg focus:border-black outline-none bg-transparent transition-colors"
@@ -295,8 +303,9 @@ function CheckoutContent() {
                                     />
                                 </div>
                                 <div className="col-span-2">
-                                    <label className="block text-xs font-bold text-gray-700 uppercase mb-2">주소</label>
+                                    <label htmlFor="checkout-address" className="block text-xs font-bold text-gray-700 uppercase mb-2">주소</label>
                                     <input
+                                        id="checkout-address"
                                         type="text"
                                         required
                                         className="w-full border-b border-gray-200 py-2 text-lg focus:border-black outline-none bg-transparent transition-colors"
@@ -307,8 +316,9 @@ function CheckoutContent() {
                                 </div>
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-gray-700 uppercase mb-2">상세 주소</label>
+                                <label htmlFor="checkout-detail-address" className="block text-xs font-bold text-gray-700 uppercase mb-2">상세 주소</label>
                                 <input
+                                    id="checkout-detail-address"
                                     type="text"
                                     className="w-full border-b border-gray-200 py-2 text-lg focus:border-black outline-none bg-transparent transition-colors"
                                     value={formData.detailAddress}
@@ -330,12 +340,13 @@ function CheckoutContent() {
                     </div>
 
                     <div className="pt-8">
-                        <h3 className="text-xs font-bold uppercase tracking-widest mb-6 border-b border-black/10 pb-2 text-charcoal">
+                        <h2 className="text-xs font-bold uppercase tracking-widest mb-6 border-b border-black/10 pb-2 text-charcoal">
                             입금 정보
-                        </h3>
+                        </h2>
                         <div>
-                            <label className="block text-xs font-bold text-gray-700 uppercase mb-2">입금자명</label>
+                            <label htmlFor="checkout-depositor" className="block text-xs font-bold text-gray-700 uppercase mb-2">입금자명</label>
                             <input
+                                id="checkout-depositor"
                                 type="text"
                                 required
                                 className="w-full border-b border-gray-200 py-2 text-lg focus:border-black outline-none bg-transparent transition-colors"
@@ -347,10 +358,16 @@ function CheckoutContent() {
                         </div>
                     </div>
 
+                    {error && (
+                        <div role="alert" className="bg-red-50 p-4 rounded-xl text-sm text-red-700 font-medium border border-red-200">
+                            {error}
+                        </div>
+                    )}
+
                     <button
                         type="submit"
                         disabled={isLoading}
-                        className="w-full py-5 bg-black text-white text-sm font-bold uppercase tracking-widest rounded-full hover:bg-accent transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed mt-8 shadow-lg shadow-black/10"
+                        className="w-full py-5 bg-black text-white text-sm font-bold uppercase tracking-widest rounded-full hover:bg-accent transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed mt-4 shadow-lg shadow-black/10"
                     >
                         {isLoading ? '처리 중...' : '주문하기 (무통장 입금)'}
                     </button>

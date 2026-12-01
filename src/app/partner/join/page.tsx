@@ -35,7 +35,7 @@ export default function PartnerJoinPage() {
             artist_bio: formData.get('bio') as string,
         };
 
-        const res = await applyForPartner((session.user as any).id, data);
+        const res = await applyForPartner(session.user.id, data);
         if (res.success) {
             setSuccess(true);
             setTimeout(() => {
@@ -65,7 +65,7 @@ export default function PartnerJoinPage() {
                     </h1>
                     <p className="text-gray-700 font-serif italic text-lg leading-relaxed">
                         관리자 승인 후 파트너 대시보드 이용이 가능합니다.<br />
-                        결과는 입력하신 이메일로 안내해 드립니다.
+                        승인 결과는 마이페이지 및 사이트 알림으로 안내해 드립니다.
                     </p>
                     <Link href="/" className="inline-block pt-8 text-xs sm:text-sm font-black tracking-[0.25em] uppercase underline underline-offset-8 text-charcoal hover:text-accent transition-colors">
                         홈으로 돌아가기

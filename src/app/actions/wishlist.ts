@@ -1,75 +1,76 @@
 'use server';
 
-import dbConnect from "@/lib/mongodb";
 import User from "@/models/User";
 import Artwork from "@/models/Artwork";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { revalidatePath } from "next/cache";
 import mongoose from "mongoose";
+import { requireSession, isValidObjectId, getErrorMessage } from "@/lib/auth-guards";
 
 export async function toggleWishlist(artworkId: string) {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session || !session.user) {
+        const auth = await requireSession();
+        if (!auth.ok) {
             return { success: false, error: 'Unauthorized' };
         }
 
-        await dbConnect();
-        const userId = session.user.id;
+        if (!isValidObjectId(artworkId)) {
+            return { success: false, error: '유효하지 않은 작품 ID입니다.' };
+        }
 
-        const user = await User.findById(userId);
-        if (!user) return { success: false, error: 'User not found' };
+        const exists = await Artwork.exists({ _id: artworkId });
+        if (!exists) {
+            return { success: false, error: '존재하지 않는 작품입니다.' };
+        }
 
-        // Ensure string comparison for ObjectId
-        const index = user.wishlist.findIndex((id: any) => id.toString() === artworkId);
+        const objectId = new mongoose.Types.ObjectId(artworkId);
+        const alreadyWished = await User.exists({ _id: auth.user.id, wishlist: objectId });
 
         let isWished = false;
-
-        if (index > -1) {
-            // Remove from wishlist
-            user.wishlist.splice(index, 1);
+        if (alreadyWished) {
+            await User.updateOne({ _id: auth.user.id }, { $pull: { wishlist: objectId } });
             isWished = false;
         } else {
-            // Add to wishlist
-            user.wishlist.push(new mongoose.Types.ObjectId(artworkId));
+            await User.updateOne({ _id: auth.user.id }, { $addToSet: { wishlist: objectId } });
             isWished = true;
         }
 
-        await user.save();
         revalidatePath('/gallery');
+        revalidatePath('/gallery/wishlist');
+        revalidatePath('/mypage');
         revalidatePath(`/artwork/${artworkId}`);
 
         return {
             success: true,
             isWished
         };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Toggle Wishlist Error:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
 export async function getWishlist() {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session || !session.user) return { success: false, wishlist: [] };
+        const auth = await requireSession();
+        if (!auth.ok) return { success: false, wishlist: [] };
 
-        await dbConnect();
-        const user = await User.findById(session.user.id).populate({
-            path: 'wishlist',
-            populate: { path: 'artist_id', select: 'name' }
-        });
+        const user = await User.findById(auth.user.id)
+            .select('wishlist')
+            .populate({
+                path: 'wishlist',
+                match: { status: 'approved' },
+                populate: { path: 'artist_id', select: 'name' }
+            })
+            .lean<{ wishlist?: unknown[] } | null>();
 
-        // Serialize Mongoose documents
-        const wishlist = JSON.parse(JSON.stringify(user?.wishlist || []));
+        const wishlist = JSON.parse(JSON.stringify((user?.wishlist || []).filter(Boolean)));
 
         return {
             success: true,
             wishlist
         };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Get Wishlist Error:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error), wishlist: [] };
     }
 }

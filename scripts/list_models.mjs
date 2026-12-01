@@ -1,6 +1,11 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-const GEMINI_API_KEY = 'AIzaSyBHJkk5l8yEuwbM8GxCOW2Lmtp4HaJ-yNM';
-const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
+import dotenv from 'dotenv';
+dotenv.config({ path: '.env.local' });
+
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+if (!GEMINI_API_KEY) {
+    console.error('GEMINI_API_KEY가 설정되지 않았습니다.');
+    process.exit(1);
+}
 
 async function listModels() {
     try {

@@ -8,25 +8,34 @@ import { generateArtworkDescription } from '@/app/actions/ai';
 import { ChevronDown, CheckCircle2, Loader2, Sparkles, Upload, User, ArrowLeft, ImageIcon } from 'lucide-react';
 import Image from 'next/image';
 import { IArtist } from './AdminArtistListView';
+import { useToast } from '@/components/common/UIProvider';
+import {
+    ARTWORK_CATEGORIES,
+    ARTWORK_STYLES,
+    ARTWORK_SUBJECTS,
+    ARTWORK_SPACES,
+    formatPriceInput,
+    parsePriceInput,
+} from '@/lib/artwork-form';
 
 interface IAdminArtwork {
     _id: string;
     title: string;
-    description: string;
+    description?: string;
     category: string;
-    style: string;
-    subject: string;
-    season: string;
-    space: string;
-    size: string;
-    width: number | string;
-    height: number | string;
-    ho: number | string;
-    year: string;
-    material: string;
+    style?: string;
+    subject?: string;
+    season?: string;
+    space?: string;
+    size?: string;
+    width?: number | string;
+    height?: number | string;
+    ho?: number | string;
+    year?: string;
+    material?: string;
     price: number | string;
     rental_price: number | string;
-    artist_id: string | { _id: string; name: string };
+    artist_id?: string | { _id: string; name: string };
     firebase_image_url: string;
     firebase_storage_path?: string;
     status?: string;
@@ -40,6 +49,7 @@ interface AdminUploadViewProps {
 }
 
 export default function AdminUploadView({ users, initialData, onBack, onSuccess }: AdminUploadViewProps) {
+    const toast = useToast();
     const isEdit = !!initialData;
     const [file, setFile] = useState<File | null>(null);
     const [preview, setPreview] = useState<string | null>(initialData?.firebase_image_url || null);
@@ -64,7 +74,10 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
         material: initialData?.material || '',
         price: initialData?.price ? Number(initialData.price).toLocaleString() : '',
         rental_price: initialData?.rental_price ? Number(initialData.rental_price).toLocaleString() : '',
-        artist_id: typeof initialData?.artist_id === 'object' ? initialData.artist_id._id : (initialData?.artist_id || ''),
+        artist_id:
+            typeof initialData?.artist_id === 'string'
+                ? initialData.artist_id
+                : (initialData?.artist_id?._id || ''),
     });
 
     const [aiLoading, setAiLoading] = useState(false);
@@ -78,7 +91,7 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
 
     const handleGenerateDescription = async () => {
         if (!formData.title || !formData.category || !formData.material) {
-            alert("AI 설명을 생성하기 위해 제목, 카테고리, 재료/기법을 입력해주세요.");
+            toast.error("AI 설명을 생성하기 위해 제목, 카테고리, 재료/기법을 입력해주세요.");
             return;
         }
 
@@ -132,12 +145,13 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
 
             if (res.success && res.description) {
                 setFormData(prev => ({ ...prev, description: res.description }));
+                toast.success('AI 작품 설명이 생성되었습니다.');
             } else {
-                alert("설명 생성 실패: " + res.error);
+                toast.error("설명 생성 실패: " + res.error);
             }
         } catch (error) {
             console.error(error);
-            alert("AI 설명 생성 중 오류가 발생했습니다.");
+            toast.error("AI 설명 생성 중 오류가 발생했습니다.");
         } finally {
             setAiLoading(false);
         }
@@ -179,9 +193,7 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
         if (name === 'price' || name === 'rental_price') {
-            const numericValue = value.replace(/[^0-9]/g, '');
-            const formattedValue = numericValue ? Number(numericValue).toLocaleString() : '';
-            setFormData(prev => ({ ...prev, [name]: formattedValue }));
+            setFormData(prev => ({ ...prev, [name]: formatPriceInput(value) }));
         } else {
             setFormData(prev => ({ ...prev, [name]: value }));
         }
@@ -213,8 +225,8 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
                 ...formData,
                 firebase_image_url: downloadURL as string,
                 firebase_storage_path: storagePath || '',
-                price: Number(String(formData.price || '0').split(',').join('')),
-                rental_price: Number(String(formData.rental_price || '0').split(',').join('')),
+                price: parsePriceInput(formData.price),
+                rental_price: parsePriceInput(formData.rental_price),
                 width: Number(formData.width) || 0,
                 height: Number(formData.height) || 0,
                 ho: Number(formData.ho) || 0,
@@ -404,10 +416,10 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                         {[
-                            { id: 'category', label: '1. 장르 및 매체', options: ['회화', '판화 및 에디션', '드로잉 및 스케치', '사진', '조각 및 설치', '디지털 아트', '기타'] },
-                            { id: 'style', label: '2. 스타일 및 기법', options: ['추상', '구상/재현', '팝 아트', '미니멀리즘', '인상주의', '초현실주의', '기타'] },
-                            { id: 'subject', label: '3. 소재 및 주제', options: ['풍경', '인물', '정물', '동물', '기하학', '일상/사회', '기타'] },
-                            { id: 'space', label: '4. 추천 설치 공간', options: ['거실용', '침실용', '아이방', '사무실/카페'] }
+                            { id: 'category', label: '1. 장르 및 매체', options: ARTWORK_CATEGORIES },
+                            { id: 'style', label: '2. 스타일 및 기법', options: ARTWORK_STYLES },
+                            { id: 'subject', label: '3. 소재 및 주제', options: ARTWORK_SUBJECTS },
+                            { id: 'space', label: '4. 추천 설치 공간', options: ARTWORK_SPACES }
                         ].map((item) => (
                             <div key={item.id} className="space-y-3">
                                 <label htmlFor={item.id} className="text-xs font-bold text-gray-600 uppercase tracking-widest ml-1">{item.label}</label>
@@ -437,15 +449,15 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
                     <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
                         <div className="space-y-3">
                             <label htmlFor="width" className="text-xs font-bold text-gray-600 uppercase tracking-widest ml-1">가로 (cm)</label>
-                            <input id="width" type="number" name="width" value={formData.width} onChange={handleInputChange} className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-black font-bold outline-none transition-all" placeholder="53" />
+                            <input id="width" type="number" step="any" min="0" name="width" value={formData.width} onChange={handleInputChange} className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-black font-bold outline-none transition-all" placeholder="53" />
                         </div>
                         <div className="space-y-3">
                             <label htmlFor="height" className="text-xs font-bold text-gray-600 uppercase tracking-widest ml-1">세로 (cm)</label>
-                            <input id="height" type="number" name="height" value={formData.height} onChange={handleInputChange} className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-black font-bold outline-none transition-all" placeholder="45.5" />
+                            <input id="height" type="number" step="any" min="0" name="height" value={formData.height} onChange={handleInputChange} className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-black font-bold outline-none transition-all" placeholder="45.5" />
                         </div>
                         <div className="space-y-3">
                             <label htmlFor="ho" className="text-xs font-bold text-gray-600 uppercase tracking-widest ml-1">호수 (호)</label>
-                            <input id="ho" type="number" name="ho" value={formData.ho} onChange={handleInputChange} className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-black font-bold outline-none transition-all" placeholder="10" />
+                            <input id="ho" type="number" step="any" min="0" name="ho" value={formData.ho} onChange={handleInputChange} className="w-full px-6 py-4 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-black font-bold outline-none transition-all" placeholder="10" />
                         </div>
                         <div className="space-y-3">
                             <label htmlFor="year" className="text-xs font-bold text-gray-600 uppercase tracking-widest ml-1">제작 연도</label>

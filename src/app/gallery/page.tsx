@@ -1,8 +1,19 @@
+import type { Metadata } from "next";
 import dbConnect from "@/lib/mongodb";
 import { getArtworks } from "@/app/actions/gallery";
 import GalleryContainer from "@/components/gallery/GalleryContainer";
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+    title: '전체 컬렉션 (갤러리)',
+    description: '아트팩토리가 큐레이션한 현대 미술 원화 작품을 장르, 스타일, 호수, 가격대별로 탐색하고 구매 및 렌탈하실 수 있습니다.',
+    openGraph: {
+        title: 'ARTS FACTORY | Gallery Collection',
+        description: '엄선된 현대 미술 원화 작품 전체 컬렉션',
+        type: 'website',
+    },
+};
 
 interface Props {
     searchParams: Promise<{ [key: string]: string | string[] | undefined }>;

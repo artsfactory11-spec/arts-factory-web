@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from 'react';
-import * as XLSX from 'xlsx';
 import {
     FileUp,
     Images,
@@ -17,10 +16,11 @@ import { generateArtworkDescription } from '@/app/actions/ai';
 import { uploadImageAsWebP } from '@/lib/upload';
 import { createArtwork } from '@/app/actions/artwork';
 import ExcelJS from 'exceljs';
+import { useConfirm, useToast } from '@/components/common/UIProvider';
 
 interface IUser {
     _id: string;
-    email: string;
+    email?: string;
     name?: string;
 }
 
@@ -77,6 +77,8 @@ interface BulkItem {
 }
 
 export default function BulkUploadView({ users }: BulkUploadViewProps) {
+    const toast = useToast();
+    const confirm = useConfirm();
     const [items, setItems] = useState<BulkItem[]>([]);
     const [uploading, setUploading] = useState(false);
 
@@ -182,51 +184,96 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
         return Math.round(price * 0.01);
     };
 
-    // 엑셀 파일 처리
-    const handleExcelUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    // 엑셀 파일 처리 (ExcelJS 단일화)
+    const handleExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        const reader = new FileReader();
-        reader.onload = (evt) => {
-            const bstr = evt.target?.result;
-            const wb = XLSX.read(bstr, { type: 'binary' });
-            const wsname = wb.SheetNames[0];
-            const ws = wb.Sheets[wsname];
-            const data = XLSX.utils.sheet_to_json(ws) as BulkExcelRow[];
+        try {
+            const arrayBuffer = await file.arrayBuffer();
+            const workbook = new ExcelJS.Workbook();
+            await workbook.xlsx.load(arrayBuffer);
+            const worksheet = workbook.worksheets[0];
+            if (!worksheet) {
+                toast.error('엑셀 워크시트를 찾을 수 없습니다.');
+                return;
+            }
+
+            const headers: string[] = [];
+            const headerRow = worksheet.getRow(1);
+            headerRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+                headers[colNumber] = String(cell.text || cell.value || '').trim();
+            });
+
+            const extractCellValue = (raw: unknown): string | number => {
+                if (raw === null || raw === undefined) return '';
+                if (typeof raw === 'number' || typeof raw === 'string') return raw;
+                if (typeof raw === 'object') {
+                    const obj = raw as { text?: string; result?: unknown; richText?: { text: string }[] };
+                    if (typeof obj.text === 'string') return obj.text;
+                    if (obj.result !== undefined) return String(obj.result);
+                    if (Array.isArray(obj.richText)) return obj.richText.map((r) => r.text).join('');
+                }
+                return String(raw);
+            };
+
+            const data: BulkExcelRow[] = [];
+            worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+                if (rowNumber === 1) return;
+                const rowObj: Record<string, string | number> = {};
+                let hasAny = false;
+                row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+                    const header = headers[colNumber];
+                    if (!header) return;
+                    const val = extractCellValue(cell.value);
+                    if (val !== '') {
+                        rowObj[header] = val;
+                        hasAny = true;
+                    }
+                });
+                if (hasAny) data.push(rowObj as BulkExcelRow);
+            });
+
+            const parseNum = (val: unknown) => {
+                if (val === undefined || val === null || val === '') return 0;
+                const n = Number(String(val).replace(/,/g, '').trim());
+                return Number.isFinite(n) ? n : 0;
+            };
 
             const mappedItems: BulkItem[] = data.map((row, idx) => {
-                const price = Number(row['판매가(₩)']) || Number(row['판매가']) || 0;
-                // 월렌탈료가 엑셀에 명시되어 있으면 그 값을 쓰고, 없으면 자동 계산
-                const rental_price_excel = Number(row['월렌탈료(₩)']) || Number(row['렌탈료']);
-                const rental_price = (rental_price_excel !== undefined && !isNaN(rental_price_excel) && rental_price_excel > 0)
+                const price = parseNum(row['판매가(₩)']) || parseNum(row['판매가']);
+                const rental_price_excel = parseNum(row['월렌탈료(₩)']) || parseNum(row['렌탈료']);
+                const rental_price = rental_price_excel > 0
                     ? rental_price_excel
                     : calculateRentalPrice(price);
 
                 return {
                     id: `bulk-${idx}-${Date.now()}`,
-                    title: row['작품명'] || '',
-                    artistEmail: row['작가이메일'] || '',
-                    category: row['장르/매체(Category)'] || row['카테고리'] || '회화',
-                    style: row['스타일/기법(Style)'] || row['스타일'] || '추상',
-                    subject: row['소재/주제(Subject)'] || row['주제'] || '풍경',
-                    space: row['추천공간(Space)'] || row['공간'] || '거실용',
+                    title: String(row['작품명'] || '').trim(),
+                    artistEmail: String(row['작가이메일'] || '').trim(),
+                    category: String(row['장르/매체(Category)'] || row['카테고리'] || '회화').trim(),
+                    style: String(row['스타일/기법(Style)'] || row['스타일'] || '추상').trim(),
+                    subject: String(row['소재/주제(Subject)'] || row['주제'] || '풍경').trim(),
+                    space: String(row['추천공간(Space)'] || row['공간'] || '거실용').trim(),
                     price: price,
                     rental_price: rental_price,
-                    width: Number(row['가로(cm)']) || 0,
-                    height: Number(row['세로(cm)']) || 0,
-                    ho: Number(row['호수(호)']) || Number(String(row['호수'] || '').replace(/[^0-9]/g, '')) || 0,
-                    year: String(row['제작연도'] || ''),
-                    material: String(row['재질/기법']) || String(row['재료'] || ''),
-                    description: String(row['작품설명'] || ''),
-                    imageFilename: row['이미지파일명'] || '',
+                    width: parseNum(row['가로(cm)']),
+                    height: parseNum(row['세로(cm)']),
+                    ho: parseNum(row['호수(호)']) || Number(String(row['호수'] || '').replace(/[^0-9]/g, '')) || 0,
+                    year: String(row['제작연도'] || '').trim(),
+                    material: String(row['재질/기법'] || row['재료'] || '').trim(),
+                    description: String(row['작품설명'] || '').trim(),
+                    imageFilename: String(row['이미지파일명'] || '').trim(),
                     status: 'pending'
                 };
             });
 
             setItems(mappedItems);
-        };
-        reader.readAsBinaryString(file);
+            toast.success(`${mappedItems.length}건의 작품 정보를 불러왔습니다.`);
+        } catch (err) {
+            console.error('Excel parse error:', err);
+            toast.error('엑셀 파일(.xlsx) 파싱에 실패했습니다.');
+        }
     };
 
     // 이미지 파일 다중 업로드 및 매칭
@@ -285,11 +332,16 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
         );
 
         if (targets.length === 0) {
-            alert("설명 생성이 필요한 항목이 없습니다. (이미지가 필수입니다)");
+            toast.info("설명 생성이 필요한 항목이 없습니다. (이미지가 필수입니다)");
             return;
         }
 
-        if (!confirm(`총 ${targets.length}개의 작품에 대해 설명을 생성하시겠습니까?\n(시간이 다소 소요될 수 있습니다)`)) return;
+        const ok = await confirm({
+            title: 'AI 일괄 설명 생성',
+            message: `총 ${targets.length}개의 작품에 대해 설명을 생성하시겠습니까?\n(시간이 다소 소요될 수 있습니다)`,
+            confirmText: '생성 시작',
+        });
+        if (!ok) return;
 
         setAiGenerating(true);
         setAiProgress({ current: 0, total: targets.length });
@@ -339,7 +391,7 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
         }
 
         setAiGenerating(false);
-        alert("일괄 설명 생성이 완료되었습니다.");
+        toast.success("일괄 설명 생성이 완료되었습니다.");
     };
 
     // 일괄 등록 실행

@@ -1,35 +1,56 @@
 "use client";
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
+import { Menu } from 'lucide-react';
 import AdminSidebar, { AdminViewType } from './AdminSidebar';
-import StatsView from './views/StatsView';
-import AdminArtworkListView from './views/AdminArtworkListView';
-import AdminArtistListView from './views/AdminArtistListView';
-import AdminUploadView from './views/AdminUploadView';
-import BulkUploadView from './views/BulkUploadView';
+import AdminArtworkListView, { IAdminArtwork } from './views/AdminArtworkListView';
+import AdminArtistListView, { IArtist } from './views/AdminArtistListView';
 import AdminArtistRegisterView from './views/AdminArtistRegisterView';
-import SettingsView from './views/SettingsView';
 import AdminMagazineListView from './views/AdminMagazineListView';
-import AdminMagazineEditorView from './views/AdminMagazineEditorView';
 import AdminInquiryListView from './views/AdminInquiryListView';
 import OrderManagementView from './views/OrderManagementView';
 import SubscriptionManagementView from './views/SubscriptionManagementView';
 import AdminNoticeListView from './views/AdminNoticeListView';
-import AdminNoticeEditorView from './views/AdminNoticeEditorView';
+import type { AdminStatsData } from './views/StatsView';
+import type { IMagazine } from './views/AdminMagazineEditorView';
+import type { IBaseNotice } from '@/models/Notice';
+
+const ViewFallback = () => (
+    <div className="w-full py-24 flex items-center justify-center text-gray-600 text-sm font-medium">
+        화면을 불러오는 중...
+    </div>
+);
+
+const StatsView = dynamic(() => import('./views/StatsView'), { loading: ViewFallback });
+const AdminUploadView = dynamic(() => import('./views/AdminUploadView'), { loading: ViewFallback });
+const BulkUploadView = dynamic(() => import('./views/BulkUploadView'), { loading: ViewFallback });
+const SettingsView = dynamic(() => import('./views/SettingsView'), { loading: ViewFallback });
+const AdminMagazineEditorView = dynamic(() => import('./views/AdminMagazineEditorView'), { loading: ViewFallback });
+const AdminNoticeEditorView = dynamic(() => import('./views/AdminNoticeEditorView'), { loading: ViewFallback });
+const AdminLogisticsView = dynamic(() => import('./views/AdminLogisticsView'), { loading: ViewFallback });
 
 interface AdminDashboardProps {
-    initialArtworks: any[];
-    initialUsers: any[];
-    stats: any;
+    initialArtworks: IAdminArtwork[];
+    initialUsers: IArtist[];
+    stats: AdminStatsData;
 }
 
 const AdminDashboard = ({ initialArtworks, initialUsers, stats }: AdminDashboardProps) => {
+    const router = useRouter();
     const [currentView, setCurrentView] = useState<AdminViewType>('home');
     const [isCollapsed, setIsCollapsed] = useState(false);
-    const [editingMagazine, setEditingMagazine] = useState<any>(null);
-    const [editingArtwork, setEditingArtwork] = useState<any>(null);
-    const [editingArtist, setEditingArtist] = useState<any>(null);
-    const [editingNotice, setEditingNotice] = useState<any>(null);
+    const [mobileOpen, setMobileOpen] = useState(false);
+    const [editingMagazine, setEditingMagazine] = useState<IMagazine | undefined>(undefined);
+    const [editingArtwork, setEditingArtwork] = useState<IAdminArtwork | undefined>(undefined);
+    const [editingArtist, setEditingArtist] = useState<IArtist | undefined>(undefined);
+    const [editingNotice, setEditingNotice] = useState<Partial<IBaseNotice> | undefined>(undefined);
+
+    const refreshAndGo = (view: AdminViewType) => {
+        router.refresh();
+        setCurrentView(view);
+    };
 
     const renderView = () => {
         switch (currentView) {
@@ -51,11 +72,16 @@ const AdminDashboard = ({ initialArtworks, initialUsers, stats }: AdminDashboard
                         users={initialUsers}
                         initialData={editingArtwork}
                         onBack={() => setCurrentView('artworks')}
-                        onSuccess={() => setCurrentView('artworks')}
+                        onSuccess={() => refreshAndGo('artworks')}
                     />
                 );
             case 'upload':
-                return <AdminUploadView users={initialUsers} />;
+                return (
+                    <AdminUploadView
+                        users={initialUsers}
+                        onSuccess={() => refreshAndGo('artworks')}
+                    />
+                );
             case 'bulk-upload':
                 return <BulkUploadView users={initialUsers} />;
             case 'artists':
@@ -69,13 +95,13 @@ const AdminDashboard = ({ initialArtworks, initialUsers, stats }: AdminDashboard
                     />
                 );
             case 'artist-register':
-                return <AdminArtistRegisterView onSuccess={() => setCurrentView('artists')} />;
+                return <AdminArtistRegisterView onSuccess={() => refreshAndGo('artists')} />;
             case 'artist-edit':
                 return (
                     <AdminArtistRegisterView
                         initialData={editingArtist}
                         isEdit={true}
-                        onSuccess={() => setCurrentView('artists')}
+                        onSuccess={() => refreshAndGo('artists')}
                     />
                 );
             case 'settings':
@@ -88,7 +114,7 @@ const AdminDashboard = ({ initialArtworks, initialUsers, stats }: AdminDashboard
                             setCurrentView('magazine-edit');
                         }}
                         onCreate={() => {
-                            setEditingMagazine(null);
+                            setEditingMagazine(undefined);
                             setCurrentView('magazine-edit');
                         }}
                     />
@@ -98,11 +124,13 @@ const AdminDashboard = ({ initialArtworks, initialUsers, stats }: AdminDashboard
                     <AdminMagazineEditorView
                         initialData={editingMagazine}
                         onBack={() => setCurrentView('magazine')}
-                        onSuccess={() => setCurrentView('magazine')}
+                        onSuccess={() => refreshAndGo('magazine')}
                     />
                 );
             case 'inquiries':
                 return <AdminInquiryListView />;
+            case 'logistics':
+                return <AdminLogisticsView />;
             case 'orders':
                 return <OrderManagementView />;
             case 'subscriptions':
@@ -115,7 +143,7 @@ const AdminDashboard = ({ initialArtworks, initialUsers, stats }: AdminDashboard
                             setCurrentView('notice-edit');
                         }}
                         onCreate={() => {
-                            setEditingNotice(null);
+                            setEditingNotice(undefined);
                             setCurrentView('notice-edit');
                         }}
                     />
@@ -125,7 +153,7 @@ const AdminDashboard = ({ initialArtworks, initialUsers, stats }: AdminDashboard
                     <AdminNoticeEditorView
                         initialData={editingNotice}
                         onBack={() => setCurrentView('notices')}
-                        onSuccess={() => setCurrentView('notices')}
+                        onSuccess={() => refreshAndGo('notices')}
                     />
                 );
             default:
@@ -140,18 +168,29 @@ const AdminDashboard = ({ initialArtworks, initialUsers, stats }: AdminDashboard
                 setView={setCurrentView}
                 isCollapsed={isCollapsed}
                 setIsCollapsed={setIsCollapsed}
+                mobileOpen={mobileOpen}
+                setMobileOpen={setMobileOpen}
                 pendingCounts={{
                     artworks: stats.pendingArtworks || 0,
-                    artists: stats.pendingArtists || 0
+                    artists: stats.pendingArtists || 0,
+                    logistics: stats.pendingLogistics || 0,
                 }}
             />
 
-            <main className={`flex-1 ${isCollapsed ? 'ml-20' : 'ml-64'} min-h-screen bg-[#fcfcfc] overflow-y-auto transition-all duration-300 relative`}>
+            <main className={`flex-1 ml-0 ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'} min-h-screen bg-[#fcfcfc] overflow-y-auto transition-all duration-300 relative`}>
                 {/* 상단 통합 헤더 */}
-                <header className="sticky top-0 z-40 bg-white/70 backdrop-blur-md border-b border-gray-100 px-8 py-5 flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                        <div className="w-1 h-6 bg-black rounded-full" />
-                        <h1 className="text-lg font-black tracking-tighter text-black uppercase">
+                <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-gray-100 px-4 sm:px-8 py-4 sm:py-5 flex items-center justify-between">
+                    <div className="flex items-center gap-3 sm:gap-4">
+                        <button
+                            type="button"
+                            onClick={() => setMobileOpen(true)}
+                            aria-label="관리자 메뉴 열기"
+                            className="lg:hidden p-2 rounded-xl hover:bg-gray-100 text-gray-700"
+                        >
+                            <Menu className="w-5 h-5" />
+                        </button>
+                        <div className="w-1 h-6 bg-black rounded-full hidden sm:block" />
+                        <h1 className="text-base sm:text-lg font-black tracking-tighter text-black uppercase">
                             {currentView === 'home' && 'Management Dashboard'}
                             {currentView === 'artworks' && 'Artwork Management'}
                             {currentView === 'upload' && 'Register Artwork'}
@@ -160,23 +199,26 @@ const AdminDashboard = ({ initialArtworks, initialUsers, stats }: AdminDashboard
                             {currentView === 'artists' && 'Partner Artists'}
                             {currentView === 'settings' && 'Platform Settings'}
                             {currentView === 'inquiries' && 'B2B Inquiries'}
+                            {currentView === 'logistics' && 'Art Logistics Management'}
+                            {currentView === 'orders' && 'Order Management'}
+                            {currentView === 'subscriptions' && 'Subscription Management'}
                             {currentView === 'notices' && 'Notice Management'}
-                            {(currentView === 'artwork-edit' || currentView === 'magazine-edit' || currentView === 'artist-register' || currentView === 'notice-edit') && 'Edit Content'}
+                            {(currentView === 'artwork-edit' || currentView === 'magazine-edit' || currentView === 'artist-register' || currentView === 'artist-edit' || currentView === 'notice-edit') && 'Edit Content'}
                         </h1>
                     </div>
 
-                    <div className="flex items-center gap-6">
-                        <div className="flex flex-col items-end">
+                    <div className="flex items-center gap-4 sm:gap-6">
+                        <div className="hidden sm:flex flex-col items-end">
                             <span className="text-xs font-black text-black leading-none">MASTER ADMIN</span>
                             <span className="text-xs text-gray-600 font-bold uppercase tracking-widest mt-1">Status: Online</span>
                         </div>
-                        <div className="w-10 h-10 rounded-2xl bg-black flex items-center justify-center text-white text-xs font-black">
+                        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-black flex items-center justify-center text-white text-xs font-black">
                             AF
                         </div>
                     </div>
                 </header>
 
-                <div className="max-w-7xl mx-auto p-8 lg:p-12">
+                <div className="max-w-7xl mx-auto p-4 sm:p-8 lg:p-12">
                     {renderView()}
                 </div>
             </main>

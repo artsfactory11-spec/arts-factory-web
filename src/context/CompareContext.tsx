@@ -2,7 +2,9 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
-interface CompareArtwork {
+const STORAGE_KEY = 'artsfactory_compare_v1';
+
+export interface CompareArtwork {
     _id: string;
     title: string;
     artist_name: string;
@@ -16,7 +18,7 @@ interface CompareArtwork {
 
 interface CompareContextType {
     compareList: CompareArtwork[];
-    addToCompare: (artwork: CompareArtwork) => void;
+    addToCompare: (artwork: CompareArtwork) => boolean;
     removeFromCompare: (id: string) => void;
     clearCompare: () => void;
     isInCompare: (id: string) => boolean;
@@ -26,19 +28,46 @@ const CompareContext = createContext<CompareContextType | undefined>(undefined);
 
 export function CompareProvider({ children }: { children: React.ReactNode }) {
     const [compareList, setCompareList] = useState<CompareArtwork[]>([]);
+    const [hydrated, setHydrated] = useState(false);
 
-    const addToCompare = (artwork: CompareArtwork) => {
+    useEffect(() => {
+        try {
+            const raw = window.localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    setCompareList(parsed.slice(0, 4));
+                }
+            }
+        } catch {
+            // ignore storage errors
+        } finally {
+            setHydrated(true);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!hydrated) return;
+        try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(compareList));
+        } catch {
+            // ignore storage errors
+        }
+    }, [compareList, hydrated]);
+
+    const addToCompare = (artwork: CompareArtwork): boolean => {
+        if (compareList.some((item) => item._id === artwork._id)) {
+            return true;
+        }
         if (compareList.length >= 4) {
-            alert('최대 4개의 작품까지만 비교 가능합니다.');
-            return;
+            return false;
         }
-        if (!compareList.find(item => item._id === artwork._id)) {
-            setCompareList(prev => [...prev, artwork]);
-        }
+        setCompareList((prev) => [...prev, artwork]);
+        return true;
     };
 
     const removeFromCompare = (id: string) => {
-        setCompareList(prev => prev.filter(item => item._id !== id));
+        setCompareList((prev) => prev.filter((item) => item._id !== id));
     };
 
     const clearCompare = () => {
@@ -46,7 +75,7 @@ export function CompareProvider({ children }: { children: React.ReactNode }) {
     };
 
     const isInCompare = (id: string) => {
-        return compareList.some(item => item._id === id);
+        return compareList.some((item) => item._id === id);
     };
 
     return (

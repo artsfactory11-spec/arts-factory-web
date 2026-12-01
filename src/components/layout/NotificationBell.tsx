@@ -28,7 +28,7 @@ export default function NotificationBell() {
 
     const fetchNotifications = useCallback(async () => {
         const res = await getNotifications();
-        if (res.success) {
+        if (res.success && Array.isArray(res.notifications)) {
             setNotifications(res.notifications);
         }
     }, []);
@@ -56,7 +56,6 @@ export default function NotificationBell() {
             };
             load();
 
-            // 3분마다 자동 일신
             const interval = setInterval(() => {
                 if (isActive) fetchNotifications();
             }, 180000);
@@ -68,14 +67,36 @@ export default function NotificationBell() {
         }
     }, [session, fetchNotifications]);
 
+    // 외부 클릭 및 Escape 키로 드롭다운 닫기
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleOutsideClick = (e: MouseEvent) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+                setIsOpen(false);
+            }
+        };
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setIsOpen(false);
+        };
+        document.addEventListener('mousedown', handleOutsideClick);
+        window.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleOutsideClick);
+            window.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [isOpen]);
+
     if (!session) return null;
 
     return (
         <div className="relative" ref={dropdownRef}>
             <button
+                type="button"
                 onClick={() => setIsOpen(!isOpen)}
                 title="알림 확인"
-                className="relative p-2.5 rounded-full hover:bg-gray-50 transition-colors"
+                aria-label={`알림 확인${unreadCount > 0 ? ` (읽지 않은 알림 ${unreadCount}건)` : ''}`}
+                aria-expanded={isOpen}
+                className="relative p-2.5 rounded-full hover:bg-gray-100 transition-colors"
             >
                 {unreadCount > 0 ? (
                     <BellDot className="w-5 h-5 text-accent" />
@@ -90,68 +111,76 @@ export default function NotificationBell() {
             <AnimatePresence>
                 {isOpen && (
                     <motion.div
-                        initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                        initial={{ opacity: 0, y: 10, scale: 0.96 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                        className="absolute right-0 mt-4 w-[380px] bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden z-[100]"
+                        exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                        className="fixed sm:absolute right-4 sm:right-0 top-20 sm:top-auto sm:mt-3 w-[calc(100vw-2rem)] sm:w-[380px] bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden z-[100]"
                     >
                         {/* Header */}
-                        <div className="px-6 py-5 bg-gray-50/50 border-b border-gray-100 flex items-center justify-between">
-                            <h3 className="text-xs sm:text-sm font-black uppercase tracking-widest text-black">Notifications</h3>
+                        <div className="px-6 py-4 bg-gray-50/70 border-b border-gray-100 flex items-center justify-between">
+                            <h3 className="text-xs sm:text-sm font-black uppercase tracking-widest text-black">알림</h3>
                             {unreadCount > 0 && (
                                 <button
+                                    type="button"
                                     onClick={handleMarkAllAsRead}
-                                    className="text-xs font-black uppercase tracking-widest text-accent hover:text-black transition-colors"
+                                    className="text-xs font-bold text-accent hover:text-black transition-colors"
                                 >
-                                    Mark all as read
+                                    모두 읽음
                                 </button>
                             )}
                         </div>
 
                         {/* List */}
-                        <div className="max-h-[450px] overflow-y-auto no-scrollbar">
+                        <div className="max-h-[420px] overflow-y-auto no-scrollbar">
                             {notifications.length > 0 ? (
                                 <div className="flex flex-col">
                                     {notifications.map((n) => (
                                         <div
                                             key={n._id}
-                                            className={`p-6 border-b border-gray-50 hover:bg-gray-50/80 transition-all group ${!n.isRead ? 'bg-accent/[0.02]' : ''}`}
+                                            className={`p-5 border-b border-gray-50 hover:bg-gray-50/80 transition-all group ${!n.isRead ? 'bg-accent/[0.04]' : ''}`}
                                         >
-                                            <div className="flex gap-4">
+                                            <div className="flex gap-3">
                                                 <div className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${!n.isRead ? 'bg-accent' : 'bg-transparent'}`} />
-                                                <div className="flex-grow space-y-1">
+                                                <div className="flex-grow space-y-1 min-w-0">
                                                     <p className="text-xs font-bold text-black leading-snug">{n.title}</p>
                                                     <p className="text-sm text-gray-700 leading-relaxed">{n.message}</p>
-                                                    <p className="text-xs text-gray-600 font-black uppercase tracking-widest pt-1">
+                                                    <p className="text-xs text-gray-500 font-semibold pt-1">
                                                         {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true, locale: ko })}
                                                     </p>
                                                 </div>
-                                                <button
-                                                    onClick={() => handleMarkAsRead(n._id)}
-                                                    title="읽음으로 표시"
-                                                    className={`shrink-0 p-2 rounded-full hover:bg-white transition-colors opacity-0 group-hover:opacity-100 ${n.isRead ? 'invisible' : ''}`}
-                                                >
-                                                    <Check className="w-3.5 h-3.5 text-accent" />
-                                                </button>
+                                                {!n.isRead && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleMarkAsRead(n._id)}
+                                                        title="읽음으로 표시"
+                                                        aria-label="읽음으로 표시"
+                                                        className="shrink-0 p-2 rounded-full hover:bg-white transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                                                    >
+                                                        <Check className="w-3.5 h-3.5 text-accent" />
+                                                    </button>
+                                                )}
                                             </div>
                                             {n.link && (
                                                 <Link
                                                     href={n.link}
-                                                    onClick={() => handleMarkAsRead(n._id)}
-                                                    className="mt-4 flex items-center gap-2 text-xs font-black uppercase tracking-widest text-gray-600 hover:text-black transition-colors"
+                                                    onClick={() => {
+                                                        handleMarkAsRead(n._id);
+                                                        setIsOpen(false);
+                                                    }}
+                                                    className="mt-3 ml-5 inline-flex items-center gap-1.5 text-xs font-bold text-gray-600 hover:text-black transition-colors"
                                                 >
-                                                    View Details <ExternalLink size={10} />
+                                                    상세 보기 <ExternalLink size={11} />
                                                 </Link>
                                             )}
                                         </div>
                                     ))}
                                 </div>
                             ) : (
-                                <div className="py-20 flex flex-col items-center justify-center text-center px-10">
+                                <div className="py-16 flex flex-col items-center justify-center text-center px-10">
                                     <div className="w-12 h-12 bg-gray-50 rounded-full flex items-center justify-center mb-4">
                                         <Bell className="w-5 h-5 text-gray-400" />
                                     </div>
-                                    <p className="text-xs sm:text-sm font-black uppercase tracking-widest text-gray-500">No Notifications</p>
+                                    <p className="text-xs sm:text-sm font-bold text-gray-500">새로운 알림이 없습니다.</p>
                                 </div>
                             )}
                         </div>

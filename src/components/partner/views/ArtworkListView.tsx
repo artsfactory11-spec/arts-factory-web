@@ -1,46 +1,104 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
-import { getArtworks } from '@/app/actions/artwork';
+import React, { useEffect, useState, useMemo } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { getArtworks, deleteArtwork } from '@/app/actions/artwork';
+import { storage } from '@/lib/firebase';
+import { ref, deleteObject } from 'firebase/storage';
+import { PartnerArtworkEditData } from '@/components/upload/UploadForm';
+import { useConfirm, useToast } from '@/components/common/UIProvider';
 import {
-    MoreVertical,
-    ExternalLink,
-    Edit2,
     Trash2,
     Search,
-    Filter,
     Eye,
+    Edit2,
     Calendar,
-    Tag
+    Tag,
+    Loader2,
 } from 'lucide-react';
 
-interface IArtwork {
-    _id: string;
-    title: string;
+export interface IPartnerArtwork extends PartnerArtworkEditData {
     category: string;
-    size?: string;
-    firebase_image_url: string;
     status: 'pending' | 'approved' | 'rejected' | 'hidden';
     price: number;
     rental_price?: number;
     createdAt: string;
 }
 
-const ArtworkListView = ({ artistId, onNewClick }: { artistId: string, onNewClick: () => void }) => {
-    const [artworks, setArtworks] = useState<IArtwork[]>([]);
+interface ArtworkListViewProps {
+    artistId: string;
+    onNewClick: () => void;
+    onEdit?: (art: IPartnerArtwork) => void;
+}
+
+const ArtworkListView = ({ artistId, onNewClick, onEdit }: ArtworkListViewProps) => {
+    const toast = useToast();
+    const confirm = useConfirm();
+    const [artworks, setArtworks] = useState<IPartnerArtwork[]>([]);
     const [loading, setLoading] = useState(true);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'rejected'>('all');
+    const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [message, setMessage] = useState<string | null>(null);
 
     useEffect(() => {
+        let active = true;
         const fetchArtworks = async () => {
-            const result = await getArtworks({ artist_id: artistId });
-            if (result.success) {
+            const result = await getArtworks({ artist_id: artistId, status: 'all' });
+            if (active && result.success) {
                 setArtworks(result.artworks);
             }
-            setLoading(false);
+            if (active) setLoading(false);
         };
         fetchArtworks();
+        return () => {
+            active = false;
+        };
     }, [artistId]);
 
+    const filteredArtworks = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return artworks.filter((art) => {
+            const matchStatus = statusFilter === 'all' || art.status === statusFilter;
+            const matchQuery =
+                !q ||
+                art.title.toLowerCase().includes(q) ||
+                (art.category || '').toLowerCase().includes(q);
+            return matchStatus && matchQuery;
+        });
+    }, [artworks, searchQuery, statusFilter]);
+
+    const handleDelete = async (art: IPartnerArtwork) => {
+        const ok = await confirm({
+            title: '작품 삭제',
+            message: `"${art.title}" 작품을 삭제하시겠습니까?`,
+            confirmText: '삭제',
+            danger: true,
+        });
+        if (!ok) return;
+        setDeletingId(art._id);
+        setMessage(null);
+        const res = await deleteArtwork(art._id);
+        if (res.success) {
+            const pathToRemove = res.storagePath || art.firebase_storage_path;
+            if (pathToRemove) {
+                try {
+                    await deleteObject(ref(storage, pathToRemove));
+                } catch (err) {
+                    console.warn('Partner artwork storage cleanup skipped:', err);
+                }
+            }
+            setArtworks((prev) => prev.filter((item) => item._id !== art._id));
+            setMessage('작품이 삭제되었습니다.');
+            toast.success('작품이 삭제되었습니다.');
+        } else {
+            const err = res.error || '작품 삭제에 실패했습니다.';
+            setMessage(err);
+            toast.error(err);
+        }
+        setDeletingId(null);
+    };
 
     if (loading) {
         return (
@@ -53,21 +111,38 @@ const ArtworkListView = ({ artistId, onNewClick }: { artistId: string, onNewClic
 
     return (
         <div className="space-y-6">
+            {message && (
+                <div className="p-4 rounded-2xl bg-gray-900 text-white text-sm font-medium">
+                    {message}
+                </div>
+            )}
+
             {/* Search and Filter bar */}
-            <div className="bg-white p-4 rounded-2xl border border-gray-50 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
+            <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
                 <div className="relative w-full md:w-96">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600" />
                     <input
                         type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="작품명 또는 카테고리 검색"
                         className="w-full pl-11 pr-4 py-2.5 bg-gray-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-black transition-all"
                     />
                 </div>
-                <div className="flex gap-2 w-full md:w-auto">
-                    <button className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-medium hover:bg-gray-50 transition-colors">
-                        <Filter className="w-4 h-4" /> 필터
-                    </button>
+                <div className="flex flex-wrap gap-2 w-full md:w-auto">
+                    <select
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+                        aria-label="상태 필터"
+                        className="px-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-black"
+                    >
+                        <option value="all">전체 상태</option>
+                        <option value="approved">노출 중</option>
+                        <option value="pending">심사 대기</option>
+                        <option value="rejected">반려됨</option>
+                    </select>
                     <button
+                        type="button"
                         onClick={onNewClick}
                         className="flex-1 md:flex-none px-6 py-2.5 bg-black text-white rounded-xl text-sm font-bold hover:bg-gray-800 transition-colors active:scale-95"
                     >
@@ -77,18 +152,22 @@ const ArtworkListView = ({ artistId, onNewClick }: { artistId: string, onNewClic
             </div>
 
             {/* Artworks List */}
-            <div className="bg-white rounded-2xl border border-gray-50 shadow-sm overflow-hidden">
-                {artworks.length === 0 ? (
-                    <div className="py-32 flex flex-col items-center justify-center text-gray-500">
-                        <Tag className="w-16 h-16 mb-4 opacity-10" />
-                        <p className="text-lg font-medium">등록된 작품이 없습니다.</p>
-                        <p className="text-sm">먼저 첫 번째 작품을 등록해보세요!</p>
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                {filteredArtworks.length === 0 ? (
+                    <div className="py-24 flex flex-col items-center justify-center text-gray-500">
+                        <Tag className="w-14 h-14 mb-4 opacity-15" />
+                        <p className="text-lg font-medium">
+                            {artworks.length === 0 ? '등록된 작품이 없습니다.' : '조건에 맞는 작품이 없습니다.'}
+                        </p>
+                        {artworks.length === 0 && (
+                            <p className="text-sm mt-1">먼저 첫 번째 작품을 등록해보세요!</p>
+                        )}
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="w-full text-left">
                             <thead>
-                                <tr className="bg-gray-50/50 border-b border-gray-50">
+                                <tr className="bg-gray-50/50 border-b border-gray-100">
                                     <th className="px-6 py-4 text-xs font-bold text-gray-600 uppercase tracking-wider">작품 정보</th>
                                     <th className="px-6 py-4 text-xs font-bold text-gray-600 uppercase tracking-wider">상태</th>
                                     <th className="px-6 py-4 text-xs font-bold text-gray-600 uppercase tracking-wider">판매가 / 렌탈료</th>
@@ -97,24 +176,34 @@ const ArtworkListView = ({ artistId, onNewClick }: { artistId: string, onNewClic
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-50">
-                                {artworks.map((art) => (
+                                {filteredArtworks.map((art) => (
                                     <tr key={art._id} className="hover:bg-gray-50 transition-colors group">
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-4">
-                                                <div className="w-14 h-14 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-100 shadow-sm">
-                                                    <img src={art.firebase_image_url} alt={art.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
+                                                <div className="relative w-14 h-14 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-100 shadow-sm">
+                                                    <Image
+                                                        src={art.firebase_image_url}
+                                                        alt={art.title}
+                                                        fill
+                                                        sizes="56px"
+                                                        className="object-cover group-hover:scale-110 transition-transform duration-500"
+                                                    />
                                                 </div>
                                                 <div>
                                                     <h4 className="font-bold text-gray-900 line-clamp-1">{art.title}</h4>
-                                                    <p className="text-xs text-gray-600 mt-0.5">{art.category} • {art.size || '사이즈 미정'}</p>
+                                                    <p className="text-xs text-gray-600 mt-0.5">{art.category} • {art.size || (art.width && art.height ? `${art.width}×${art.height}cm` : '사이즈 미정')}</p>
                                                 </div>
                                             </div>
                                         </td>
                                         <td className="px-6 py-4">
-                                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${art.status === 'approved' ? 'bg-green-50 text-green-600' :
-                                                art.status === 'pending' ? 'bg-orange-50 text-orange-600' : 'bg-gray-50 text-gray-600'
-                                                }`}>
-                                                {art.status === 'approved' ? '노출 중' : art.status === 'pending' ? '심사 대기' : '미노출'}
+                                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
+                                                art.status === 'approved'
+                                                    ? 'bg-green-50 text-green-600'
+                                                    : art.status === 'pending'
+                                                    ? 'bg-orange-50 text-orange-600'
+                                                    : 'bg-red-50 text-red-600'
+                                            }`}>
+                                                {art.status === 'approved' ? '노출 중' : art.status === 'pending' ? '심사 대기' : '반려됨'}
                                             </span>
                                         </td>
                                         <td className="px-6 py-4">
@@ -126,35 +215,44 @@ const ArtworkListView = ({ artistId, onNewClick }: { artistId: string, onNewClic
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-2 text-xs text-gray-600">
                                                 <Calendar className="w-3 h-3" />
-                                                {new Date(art.createdAt).toLocaleDateString()}
+                                                {new Date(art.createdAt).toLocaleDateString('ko-KR')}
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 text-right">
-                                            <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <button
-                                                    title="작품 보기"
+                                            <div className="flex items-center justify-end gap-1">
+                                                <Link
+                                                    href={`/artwork/${art._id}`}
+                                                    target="_blank"
+                                                    title="작품 상세 보기"
+                                                    aria-label="작품 상세 보기"
                                                     className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-black transition-all"
                                                 >
                                                     <Eye className="w-4 h-4" />
-                                                </button>
+                                                </Link>
+                                                {onEdit && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onEdit(art)}
+                                                        title="작품 수정"
+                                                        aria-label="작품 수정"
+                                                        className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-accent transition-all"
+                                                    >
+                                                        <Edit2 className="w-4 h-4" />
+                                                    </button>
+                                                )}
                                                 <button
-                                                    title="작품 수정"
-                                                    className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-blue-600 transition-all"
-                                                >
-                                                    <Edit2 className="w-4 h-4" />
-                                                </button>
-                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDelete(art)}
+                                                    disabled={deletingId === art._id}
                                                     title="작품 삭제"
-                                                    className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-red-500 transition-all"
+                                                    aria-label="작품 삭제"
+                                                    className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-red-500 transition-all disabled:opacity-40"
                                                 >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
-                                                <div className="w-px h-4 bg-gray-200 mx-1"></div>
-                                                <button
-                                                    title="더 보기"
-                                                    className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-black transition-all"
-                                                >
-                                                    <MoreVertical className="w-4 h-4" />
+                                                    {deletingId === art._id ? (
+                                                        <Loader2 className="w-4 h-4 animate-spin" />
+                                                    ) : (
+                                                        <Trash2 className="w-4 h-4" />
+                                                    )}
                                                 </button>
                                             </div>
                                         </td>

@@ -3,10 +3,20 @@ export const dynamic = 'force-dynamic';
 import dbConnect from "@/lib/mongodb";
 import Artwork from "@/models/Artwork";
 import User from "@/models/User";
+import Order from "@/models/Order";
+import LogisticsQuote from "@/models/LogisticsQuote";
 import AdminDashboard from "@/components/admin/AdminDashboard";
-import { getAdminStats } from "../actions/admin";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { SAFE_USER_PROJECTION } from "@/lib/auth-guards";
 
 export default async function AdminPage() {
+    const session = await getServerSession(authOptions);
+    if (!session?.user || session.user.role !== 'admin') {
+        redirect('/admin/login');
+    }
+
     const conn = await dbConnect();
 
     if (!conn) {
@@ -19,7 +29,7 @@ export default async function AdminPage() {
                     <h1 className="text-2xl font-black text-gray-900 mb-4 tracking-tighter uppercase">Connection Required</h1>
                     <p className="text-gray-700 text-sm leading-relaxed mb-8">
                         MongoDB Atlas 클러스터에 연결할 수 없습니다. <br />
-                        현재 접속하신 IP가 **Atlas IP Whitelist**에 등록되어 있는지 확인해 주세요.
+                        현재 접속하신 IP가 Atlas IP Whitelist에 등록되어 있는지 확인해 주세요.
                     </p>
                     <a
                         href="https://cloud.mongodb.com"
@@ -34,20 +44,42 @@ export default async function AdminPage() {
         );
     }
 
-    // 데이터 병렬 조회
-    const [artworkRes, userRes, statsRes] = await Promise.all([
-        Artwork.find({}).sort({ createdAt: -1 }).populate('artist_id', 'name'),
-        User.find({ role: { $in: ['partner', 'user'] } }).sort({ createdAt: -1 }),
-        getAdminStats()
-    ]);
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const [artworkRes, userRes, totalArtworks, pendingArtworks, totalArtists, pendingArtists, pendingLogistics, revenueAgg] =
+        await Promise.all([
+            Artwork.find({}).sort({ createdAt: -1 }).limit(300).populate('artist_id', 'name').lean(),
+            User.find({ role: { $in: ['partner', 'user'] } })
+                .select(SAFE_USER_PROJECTION)
+                .sort({ createdAt: -1 })
+                .limit(300)
+                .lean(),
+            Artwork.countDocuments({}),
+            Artwork.countDocuments({ status: 'pending' }),
+            User.countDocuments({ role: 'partner', status: 'approved' }),
+            User.countDocuments({ status: 'pending' }),
+            LogisticsQuote.countDocuments({ status: 'pending' }),
+            Order.aggregate([
+                {
+                    $match: {
+                        status: { $in: ['paid', 'shipping', 'completed'] },
+                        createdAt: { $gte: startOfMonth },
+                    },
+                },
+                { $group: { _id: null, total: { $sum: '$total_amount' } } },
+            ]),
+        ]);
 
     const formattedArtworks = JSON.parse(JSON.stringify(artworkRes));
     const initialUsers = JSON.parse(JSON.stringify(userRes));
-    const stats = statsRes.success ? statsRes.stats : {
-        totalArtworks: 0,
-        pendingArtworks: 0,
-        totalArtists: 0,
-        monthlyRevenue: 0
+    const stats = {
+        totalArtworks,
+        pendingArtworks,
+        totalArtists,
+        pendingArtists,
+        pendingLogistics,
+        monthlyRevenue: revenueAgg[0]?.total ?? 0,
     };
 
     return (

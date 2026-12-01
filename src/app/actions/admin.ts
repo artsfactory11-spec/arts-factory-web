@@ -1,58 +1,90 @@
 'use server';
 
-import dbConnect from "@/lib/mongodb";
 import Artwork from "@/models/Artwork";
 import User, { IUser } from "@/models/User";
 import Magazine from "@/models/Magazine";
+import Order from "@/models/Order";
+import Subscription from "@/models/Subscription";
+import Inquiry from "@/models/Inquiry";
+import LogisticsQuote from "@/models/LogisticsQuote";
 import { revalidatePath } from "next/cache";
-import { createNotification } from "./notifications";
+import { createNotificationInternal } from "@/lib/notifications";
+import {
+    requireAdmin,
+    isValidObjectId,
+    asCleanString,
+    sanitizeSafeUrl,
+    SAFE_USER_PROJECTION,
+    getErrorMessage,
+} from "@/lib/auth-guards";
 
 /**
- * 작품 상태 업데이트 (승인/거절)
+ * 작품 상태 업데이트 (승인/거절/대기)
  */
 export async function updateArtworkStatus(id: string, status: 'pending' | 'approved' | 'rejected') {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed. Please check IP whitelist." };
-        const artwork = await Artwork.findByIdAndUpdate(id, { status }, { new: true });
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
 
-        if (!artwork) return { success: false, error: 'Artwork not found' };
+        if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작품 ID입니다." };
+        if (!['pending', 'approved', 'rejected'].includes(status)) {
+            return { success: false, error: "유효하지 않은 상태 값입니다." };
+        }
 
-        // 파트너(작가)에게 알림 생성
-        await createNotification({
-            recipient_id: artwork.artist_id.toString(),
-            type: status === 'approved' ? 'artwork_approval' : 'artwork_rejection',
-            title: status === 'approved' ? '작품이 승인되었습니다!' : '작품 승인이 거절되었습니다.',
-            message: `등록하신 작품 "${artwork.title}"의 심사 결과가 나왔습니다.`,
-            link: '/partner'
-        });
+        const artwork = await Artwork.findByIdAndUpdate(
+            id,
+            { status },
+            { new: true, runValidators: true }
+        );
+
+        if (!artwork) return { success: false, error: '작품을 찾을 수 없습니다.' };
+
+        // 승인 또는 거절 시에만 파트너(작가)에게 알림 생성 (pending 되돌림 시 오알림 방지)
+        if (status === 'approved' || status === 'rejected') {
+            await createNotificationInternal({
+                recipient_id: artwork.artist_id.toString(),
+                type: status === 'approved' ? 'artwork_approval' : 'artwork_rejection',
+                title: status === 'approved' ? '작품이 승인되었습니다!' : '작품 승인이 거절되었습니다.',
+                message: `등록하신 작품 "${artwork.title}"의 심사 결과가 나왔습니다.`,
+                link: '/partner'
+            });
+        }
 
         revalidatePath('/admin');
         revalidatePath('/partner');
-        revalidatePath('/'); // 메인 페이지 리스트 갱신
+        revalidatePath('/gallery');
+        revalidatePath(`/artwork/${id}`);
+        revalidatePath('/');
 
         return { success: true, artwork: JSON.parse(JSON.stringify(artwork)) };
     } catch (error: unknown) {
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
-
 /**
- * 작품 렌탈 상태 업데이트
+ * 작품 렌탈/판매 상태 업데이트
  */
-export async function updateArtworkRentalStatus(id: string, rental_status: 'available' | 'processing' | 'rented' | 'unavailable') {
+export async function updateArtworkRentalStatus(
+    id: string,
+    rental_status: 'available' | 'processing' | 'rented' | 'unavailable' | 'sold'
+) {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed." };
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작품 ID입니다." };
+        if (!['available', 'processing', 'rented', 'unavailable', 'sold'].includes(rental_status)) {
+            return { success: false, error: "유효하지 않은 렌탈 상태 값입니다." };
+        }
 
         const artwork = await Artwork.findByIdAndUpdate(
             id,
             { rental_status },
-            { new: true }
+            { new: true, runValidators: true }
         );
 
-        if (!artwork) return { success: false, error: 'Artwork not found' };
+        if (!artwork) return { success: false, error: '작품을 찾을 수 없습니다.' };
 
         revalidatePath('/admin');
         revalidatePath('/gallery');
@@ -61,7 +93,7 @@ export async function updateArtworkRentalStatus(id: string, rental_status: 'avai
 
         return { success: true, artwork: JSON.parse(JSON.stringify(artwork)) };
     } catch (error: unknown) {
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
@@ -70,18 +102,25 @@ export async function updateArtworkRentalStatus(id: string, rental_status: 'avai
  */
 export async function toggleArtworkCurated(id: string, isCurated: boolean) {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed. Please check IP whitelist." };
-        const artwork = await Artwork.findByIdAndUpdate(id, { isCurated }, { new: true });
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
 
-        if (!artwork) return { success: false, error: 'Artwork not found' };
+        if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작품 ID입니다." };
+
+        const artwork = await Artwork.findByIdAndUpdate(
+            id,
+            { isCurated: Boolean(isCurated) },
+            { new: true, runValidators: true }
+        );
+
+        if (!artwork) return { success: false, error: '작품을 찾을 수 없습니다.' };
 
         revalidatePath('/admin');
         revalidatePath('/');
 
         return { success: true, artwork: JSON.parse(JSON.stringify(artwork)) };
     } catch (error: unknown) {
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
@@ -90,17 +129,23 @@ export async function toggleArtworkCurated(id: string, isCurated: boolean) {
  */
 export async function toggleArtistSpotlight(id: string, isSpotlight: boolean) {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed. Please check IP whitelist." };
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
 
-        // 만약 true로 설정하는 경우, 다른 모든 작가의 spotlight를 false로 초기화 (단 한 명만 노출)
-        if (isSpotlight) {
-            await User.updateMany({ isSpotlight: true }, { isSpotlight: false });
+        if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작가 ID입니다." };
+
+        const spotlightVal = Boolean(isSpotlight);
+        if (spotlightVal) {
+            await User.updateMany({ isSpotlight: true, _id: { $ne: id } }, { isSpotlight: false });
         }
 
-        const user = await User.findByIdAndUpdate(id, { isSpotlight }, { new: true });
+        const user = await User.findByIdAndUpdate(
+            id,
+            { isSpotlight: spotlightVal },
+            { new: true, runValidators: true }
+        ).select(SAFE_USER_PROJECTION).lean();
 
-        if (!user) return { success: false, error: 'Artist not found' };
+        if (!user) return { success: false, error: '작가를 찾을 수 없습니다.' };
 
         revalidatePath('/admin');
         revalidatePath('/artists');
@@ -108,7 +153,7 @@ export async function toggleArtistSpotlight(id: string, isSpotlight: boolean) {
 
         return { success: true, user: JSON.parse(JSON.stringify(user)) };
     } catch (error: unknown) {
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
@@ -117,33 +162,57 @@ export async function toggleArtistSpotlight(id: string, isSpotlight: boolean) {
  */
 export async function getUsersByRole(role: 'partner' | 'admin' | 'user' = 'partner') {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed. Please check IP whitelist." };
-        const users = await User.find({ role }).sort({ createdAt: -1 });
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (!['partner', 'admin', 'user'].includes(role)) {
+            return { success: false, error: "유효하지 않은 역할입니다." };
+        }
+
+        const users = await User.find({ role })
+            .select(SAFE_USER_PROJECTION)
+            .sort({ createdAt: -1 })
+            .limit(500)
+            .lean();
 
         return {
             success: true,
             users: JSON.parse(JSON.stringify(users))
         };
     } catch (error: unknown) {
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
 /**
- * 관리자용 대시보드 통계 조회
+ * 관리자용 대시보드 통계 조회 (실제 DB 집계)
  */
 export async function getAdminStats() {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed. Please check IP whitelist." };
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
 
-        const [totalArtworks, pendingArtworks, totalArtists, pendingArtists] = await Promise.all([
+        const now = new Date();
+        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+        const [totalArtworks, pendingArtworks, totalArtists, pendingArtists, pendingLogistics, revenueAgg] = await Promise.all([
             Artwork.countDocuments({}),
             Artwork.countDocuments({ status: 'pending' }),
-            User.countDocuments({ role: 'partner' }),
-            User.countDocuments({ role: 'user', status: 'pending' })
+            User.countDocuments({ role: 'partner', status: 'approved' }),
+            User.countDocuments({ status: 'pending' }),
+            LogisticsQuote.countDocuments({ status: 'pending' }),
+            Order.aggregate([
+                {
+                    $match: {
+                        status: { $in: ['paid', 'shipping', 'completed'] },
+                        createdAt: { $gte: startOfMonth },
+                    },
+                },
+                { $group: { _id: null, total: { $sum: '$total_amount' } } },
+            ]),
         ]);
+
+        const monthlyRevenue = revenueAgg[0]?.total ?? 0;
 
         return {
             success: true,
@@ -152,72 +221,104 @@ export async function getAdminStats() {
                 pendingArtworks,
                 totalArtists,
                 pendingArtists,
-                // 임시 매출 데이터 (추후 확장 가능)
-                monthlyRevenue: 12500000
+                pendingLogistics,
+                monthlyRevenue,
             }
         };
     } catch (error: unknown) {
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
+
 /**
  * 신규 작가(파트너) 등록
  */
 export async function createArtist(data: Partial<IUser>) {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed. Please check IP whitelist." };
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
 
-        // 이메일이 없는 경우 가상 이메일 생성
-        let emailToUse = data.email;
-        if (!emailToUse || emailToUse.trim() === '') {
+        const name = asCleanString(data.name, 100);
+        if (!name) return { success: false, error: "작가 이름은 필수입니다." };
+
+        const rawEmail = asCleanString(data.email, 200);
+        let emailToUse: string;
+        if (!rawEmail) {
             const timestamp = Date.now();
             const randomStr = Math.random().toString(36).substring(2, 8);
             emailToUse = `no_email_${timestamp}_${randomStr}@artsfactory.internal`;
         } else {
-            // 이메일 중복 체크 (이메일이 있는 경우에만)
-            const existingUser = await User.findOne({ email: emailToUse });
+            emailToUse = rawEmail.toLowerCase();
+            const existingUser = await User.findOne({ email: emailToUse }).select('_id').lean();
             if (existingUser) {
                 return { success: false, error: "이미 등록된 이메일 주소입니다." };
             }
         }
 
-        // 비밀번호는 임시로 설정하거나 추후 이메일 인증을 통해 설정하도록 비워둡니다 (필요시 임시비번 생성)
         const newUser = await User.create({
-            ...data,
+            name,
             email: emailToUse,
+            phone: asCleanString(data.phone, 40),
+            artist_specialty: asCleanString(data.artist_specialty, 200),
+            artist_bio: asCleanString(data.artist_bio, 5000),
+            avatar_url: sanitizeSafeUrl(data.avatar_url),
+            signature_url: sanitizeSafeUrl(data.signature_url),
+            activity_region: asCleanString(data.activity_region, 200),
+            activity_material: asCleanString(data.activity_material, 500),
+            activity_exhibitions: asCleanString(data.activity_exhibitions, 5000),
+            instagram_url: sanitizeSafeUrl(data.instagram_url),
+            youtube_url: sanitizeSafeUrl(data.youtube_url),
+            blog_url: sanitizeSafeUrl(data.blog_url),
+            tiktok_url: sanitizeSafeUrl(data.tiktok_url),
             role: 'partner',
             status: 'approved',
-            isApproved: true
+            isApproved: true,
         });
+
+        const safeUser = await User.findById(newUser._id).select(SAFE_USER_PROJECTION).lean();
 
         revalidatePath('/admin');
         revalidatePath('/artists');
 
-        return { success: true, user: JSON.parse(JSON.stringify(newUser)) };
+        return { success: true, user: JSON.parse(JSON.stringify(safeUser)) };
     } catch (error: unknown) {
         console.error("Error creating artist:", error);
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
-// 5. 파트너 신청 승인/거절
+/**
+ * 파트너 신청 승인/거절
+ */
 export async function updatePartnerStatus(id: string, status: 'approved' | 'rejected') {
     try {
-        await dbConnect();
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
 
-        const updateData: Partial<IUser> = { status };
+        if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 사용자 ID입니다." };
+        if (!['approved', 'rejected'].includes(status)) {
+            return { success: false, error: "유효하지 않은 상태 값입니다." };
+        }
+
+        const existing = await User.findById(id).select('role').lean<{ role: string } | null>();
+        if (!existing) return { success: false, error: '사용자를 찾을 수 없습니다.' };
+        if (existing.role === 'admin') {
+            return { success: false, error: '관리자 계정의 파트너 상태는 변경할 수 없습니다.' };
+        }
+
+        const updateData: Record<string, unknown> = {
+            status,
+            isApproved: status === 'approved',
+        };
         if (status === 'approved') {
             updateData.role = 'partner';
         }
 
-        const user = await User.findByIdAndUpdate(id, updateData, { new: true });
-        if (!user) return { success: false, error: 'User not found' };
+        await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
 
-        // 알림 생성
-        await createNotification({
+        await createNotificationInternal({
             recipient_id: id,
-            type: status === 'approved' ? 'artwork_approval' : 'artwork_rejection', // 기존 타입 재사용 혹은 신규 정의
+            type: status === 'approved' ? 'partner_approval' : 'partner_rejection',
             title: status === 'approved' ? '파트너 승인이 완료되었습니다!' : '파트너 신청이 반려되었습니다.',
             message: status === 'approved'
                 ? '이제 아티스트 대시보드에서 작품을 등록하실 수 있습니다.'
@@ -226,9 +327,11 @@ export async function updatePartnerStatus(id: string, status: 'approved' | 'reje
         });
 
         revalidatePath('/admin');
+        revalidatePath('/artists');
+        revalidatePath('/mypage');
         return { success: true };
     } catch (error: unknown) {
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
@@ -237,12 +340,18 @@ export async function updatePartnerStatus(id: string, status: 'approved' | 'reje
  */
 export async function toggleMagazineFeatured(id: string, isFeatured: boolean) {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed. Please check IP whitelist." };
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
 
-        const magazine = await Magazine.findByIdAndUpdate(id, { isFeatured }, { new: true });
+        if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 매거진 ID입니다." };
 
-        if (!magazine) return { success: false, error: 'Magazine not found' };
+        const magazine = await Magazine.findByIdAndUpdate(
+            id,
+            { isFeatured: Boolean(isFeatured) },
+            { new: true, runValidators: true }
+        ).lean();
+
+        if (!magazine) return { success: false, error: '매거진을 찾을 수 없습니다.' };
 
         revalidatePath('/admin');
         revalidatePath('/magazine');
@@ -250,65 +359,266 @@ export async function toggleMagazineFeatured(id: string, isFeatured: boolean) {
 
         return { success: true, magazine: JSON.parse(JSON.stringify(magazine)) };
     } catch (error: unknown) {
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
 /**
- * 작가 정보 수정
+ * 작가 정보 수정 (허용 필드 화이트리스트 적용 — role/password 변경 불가)
  */
 export async function updateArtist(id: string, data: Partial<IUser>) {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed. Please check IP whitelist." };
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
 
-        // 이메일 변경 시 중복 체크 (자신의 이메일은 제외)
-        if (data.email) {
-            const existingUser = await User.findOne({ email: data.email, _id: { $ne: id } });
+        if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작가 ID입니다." };
+
+        const allowedUpdate: Record<string, unknown> = {};
+
+        const cleanName = asCleanString(data.name, 100);
+        if (cleanName !== undefined && cleanName.length > 0) allowedUpdate.name = cleanName;
+
+        const rawEmail = asCleanString(data.email, 200);
+        if (rawEmail !== undefined && rawEmail.length > 0) {
+            const normalizedEmail = rawEmail.toLowerCase();
+            const existingUser = await User.findOne({ email: normalizedEmail, _id: { $ne: id } })
+                .select('_id')
+                .lean();
             if (existingUser) {
                 return { success: false, error: "이미 등록된 이메일 주소입니다." };
             }
+            allowedUpdate.email = normalizedEmail;
         }
 
-        const updatedUser = await User.findByIdAndUpdate(id, data, { new: true });
+        const stringFields: Array<keyof IUser> = [
+            'phone',
+            'artist_specialty',
+            'artist_bio',
+            'activity_region',
+            'activity_material',
+            'activity_exhibitions',
+        ];
+        for (const field of stringFields) {
+            const val = asCleanString(data[field], 5000);
+            if (val !== undefined) allowedUpdate[field] = val;
+        }
+
+        const urlFields: Array<keyof IUser> = [
+            'avatar_url',
+            'signature_url',
+            'instagram_url',
+            'youtube_url',
+            'blog_url',
+            'tiktok_url',
+        ];
+        for (const field of urlFields) {
+            if (data[field] !== undefined) {
+                const safe = sanitizeSafeUrl(data[field]);
+                if (safe !== undefined) allowedUpdate[field] = safe;
+            }
+        }
+
+        const updatedUser = await User.findByIdAndUpdate(
+            id,
+            { $set: allowedUpdate },
+            { new: true, runValidators: true }
+        ).select(SAFE_USER_PROJECTION).lean();
 
         if (!updatedUser) return { success: false, error: "작가를 찾을 수 없습니다." };
 
         revalidatePath('/admin');
         revalidatePath('/artists');
+        revalidatePath(`/artists/${id}`);
 
         return { success: true, user: JSON.parse(JSON.stringify(updatedUser)) };
     } catch (error: unknown) {
         console.error("Error updating artist:", error);
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
 /**
- * 작가(사용자) 삭제
+ * 작가(사용자) 삭제 (관리자/본인 보호 및 연결 데이터 무결성 처리)
  */
 export async function deleteArtist(id: string) {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed." };
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
 
-        // 1. 사용자 삭제
-        const deletedUser = await User.findByIdAndDelete(id);
-
-        if (!deletedUser) {
-            return { success: false, error: "사용자를 찾을 수 없습니다." };
+        if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 사용자 ID입니다." };
+        if (auth.user.id === id) {
+            return { success: false, error: "현재 로그인된 본인 계정은 삭제할 수 없습니다." };
         }
 
-        // 2. (선택사항) 해당 작가의 작품 처리 로직이 필요할 수 있음
-        // 예: await Artwork.updateMany({ artist_id: id }, { status: 'rejected' });
-        // 현재는 작가 계정만 삭제 (작품은 유지되지만 참조 무결성 주의)
+        const targetUser = await User.findById(id).select('role').lean<{ role: string } | null>();
+        if (!targetUser) {
+            return { success: false, error: "사용자를 찾을 수 없습니다." };
+        }
+        if (targetUser.role === 'admin') {
+            return { success: false, error: "관리자 계정은 이 경로로 삭제할 수 없습니다." };
+        }
+
+        // 활성 렌탈 구독이 걸려 있는 작품이 있으면 삭제 차단
+        const artistArtworkIds = await Artwork.find({ artist_id: id }).distinct('_id');
+        if (artistArtworkIds.length > 0) {
+            const activeSub = await Subscription.findOne({
+                artwork_id: { $in: artistArtworkIds },
+                status: 'active',
+            }).select('_id').lean();
+            if (activeSub) {
+                return {
+                    success: false,
+                    error: "현재 렌탈 구독 중인 작품이 있는 작가는 삭제할 수 없습니다. 먼저 구독을 종료해 주세요.",
+                };
+            }
+            // 연결된 작품은 공개 목록에서 비노출 처리하여 고아 작품 노출 방지
+            await Artwork.updateMany(
+                { artist_id: id },
+                { $set: { status: 'rejected', rental_status: 'unavailable' } }
+            );
+        }
+
+        await User.findByIdAndDelete(id);
 
         revalidatePath('/admin');
         revalidatePath('/artists');
+        revalidatePath('/gallery');
+        revalidatePath('/');
 
         return { success: true };
     } catch (error: unknown) {
         console.error("Error deleting artist:", error);
-        return { success: false, error: error instanceof Error ? error.message : String(error) };
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+/**
+ * 관리자 대시보드 실DB 기반 주간 추이 및 최근 활동 조회
+ */
+export async function getAdminAnalytics() {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        const now = new Date();
+        const sevenDaysAgo = new Date(now);
+        sevenDaysAgo.setDate(now.getDate() - 6);
+        sevenDaysAgo.setHours(0, 0, 0, 0);
+
+        const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+
+        const [recentInquiries, recentLogistics, recentArtworks, recentPartners, thisMonthArtworks, lastMonthArtworks] =
+            await Promise.all([
+                Inquiry.find({ createdAt: { $gte: sevenDaysAgo } })
+                    .select('createdAt name type')
+                    .sort({ createdAt: -1 })
+                    .lean<{ _id: { toString(): string }; createdAt: Date; name: string; type: string }[]>(),
+                LogisticsQuote.find({ createdAt: { $gte: sevenDaysAgo } })
+                    .select('createdAt organization name total_pieces quote_number')
+                    .sort({ createdAt: -1 })
+                    .lean<
+                        {
+                            _id: { toString(): string };
+                            createdAt: Date;
+                            organization: string;
+                            name: string;
+                            total_pieces: number;
+                            quote_number: string;
+                        }[]
+                    >(),
+                Artwork.find({ createdAt: { $gte: sevenDaysAgo } })
+                    .select('createdAt title status')
+                    .sort({ createdAt: -1 })
+                    .lean<{ _id: { toString(): string }; createdAt: Date; title: string; status: string }[]>(),
+                User.find({ status: 'pending' })
+                    .select('createdAt name')
+                    .sort({ createdAt: -1 })
+                    .limit(5)
+                    .lean<{ _id: { toString(): string }; createdAt: Date; name: string }[]>(),
+                Artwork.countDocuments({ createdAt: { $gte: thisMonthStart } }),
+                Artwork.countDocuments({ createdAt: { $gte: lastMonthStart, $lt: thisMonthStart } }),
+            ]);
+
+        const dayLabels = ['일', '월', '화', '수', '목', '금', '토'];
+        const dailyMap = new Map<string, { name: string; inquiries: number; artworks: number }>();
+
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date(now);
+            d.setDate(now.getDate() - i);
+            const key = d.toISOString().slice(0, 10);
+            dailyMap.set(key, {
+                name: `${d.getMonth() + 1}/${d.getDate()}(${dayLabels[d.getDay()]})`,
+                inquiries: 0,
+                artworks: 0,
+            });
+        }
+
+        for (const inq of recentInquiries) {
+            const key = new Date(inq.createdAt).toISOString().slice(0, 10);
+            const bucket = dailyMap.get(key);
+            if (bucket) bucket.inquiries += 1;
+        }
+        for (const logi of recentLogistics) {
+            const key = new Date(logi.createdAt).toISOString().slice(0, 10);
+            const bucket = dailyMap.get(key);
+            if (bucket) bucket.inquiries += 1;
+        }
+        for (const art of recentArtworks) {
+            const key = new Date(art.createdAt).toISOString().slice(0, 10);
+            const bucket = dailyMap.get(key);
+            if (bucket) bucket.artworks += 1;
+        }
+
+        const activities: {
+            id: string;
+            kind: 'artwork' | 'inquiry' | 'partner' | 'logistics';
+            text: string;
+            createdAt: string;
+        }[] = [
+            ...recentLogistics.slice(0, 3).map((l) => ({
+                id: `logi-${l._id.toString()}`,
+                kind: 'logistics' as const,
+                text: `[아트물류] ${l.organization} (${l.name}) 견적 접수 · ${l.total_pieces}점`,
+                createdAt: new Date(l.createdAt).toISOString(),
+            })),
+            ...recentArtworks.slice(0, 3).map((a) => ({
+                id: `art-${a._id.toString()}`,
+                kind: 'artwork' as const,
+                text: `작품 "${a.title}" 등록 (${a.status === 'approved' ? '승인' : a.status === 'pending' ? '심사 대기' : '반려'})`,
+                createdAt: new Date(a.createdAt).toISOString(),
+            })),
+            ...recentInquiries.slice(0, 3).map((inq) => ({
+                id: `inq-${inq._id.toString()}`,
+                kind: 'inquiry' as const,
+                text: `${inq.name}님의 ${inq.type === 'purchase' ? '구매' : inq.type === 'rental' ? '렌탈' : '일반'} 문의 접수`,
+                createdAt: new Date(inq.createdAt).toISOString(),
+            })),
+            ...recentPartners.slice(0, 2).map((p) => ({
+                id: `partner-${p._id.toString()}`,
+                kind: 'partner' as const,
+                text: `${p.name}님의 파트너 입점 신청 대기`,
+                createdAt: new Date(p.createdAt).toISOString(),
+            })),
+        ]
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+            .slice(0, 6);
+
+        const growthRate =
+            lastMonthArtworks > 0
+                ? Math.round(((thisMonthArtworks - lastMonthArtworks) / lastMonthArtworks) * 100)
+                : thisMonthArtworks > 0
+                ? 100
+                : 0;
+
+        return {
+            success: true,
+            dailyTrends: Array.from(dailyMap.values()),
+            activities,
+            growthRate,
+            thisMonthArtworks,
+        };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
     }
 }

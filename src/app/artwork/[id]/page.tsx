@@ -9,10 +9,13 @@ import ArtworkImageViewer from "@/components/gallery/ArtworkImageViewer";
 import ShareButtons from "@/components/artwork/ShareButtons";
 import ArtworkQRCode from "@/components/artwork/ArtworkQRCode";
 import TaxBenefits from "@/components/artwork/TaxBenefits";
+import { isValidObjectId } from "@/lib/auth-guards";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import React from 'react';
 
 interface Props {
-    params: { id: string };
+    params: Promise<{ id: string }>;
 }
 
 // 1. 동적 SEO 메타데이터
@@ -21,22 +24,35 @@ export async function generateMetadata(
     parent: ResolvingMetadata
 ): Promise<Metadata> {
     const { id } = await params;
+    if (!isValidObjectId(id)) return { title: '작품을 찾을 수 없습니다' };
+
     const conn = await dbConnect();
     if (!conn) return { title: 'Arts Factory' };
 
-    const artwork = await Artwork.findById(id).populate('artist_id', 'name');
+    const artwork = await Artwork.findOne({ _id: id, status: 'approved' })
+        .populate('artist_id', 'name')
+        .lean<{
+            title: string;
+            description?: string;
+            firebase_image_url: string;
+            artist_id?: { name?: string } | null;
+        } | null>();
 
     if (!artwork) {
-        return { title: '작품을 찾을 수 없습니다 | Arts Factory' };
+        return { title: '작품을 찾을 수 없습니다' };
     }
 
+    const artistName = artwork.artist_id?.name || 'Arts Factory Artist';
     const previousImages = (await parent).openGraph?.images || [];
 
     return {
-        title: `${artwork.title} - ${artwork.artist_id.name} | Arts Factory`,
+        title: `${artwork.title} - ${artistName}`,
         description: artwork.description,
+        alternates: {
+            canonical: `/artwork/${id}`,
+        },
         openGraph: {
-            title: artwork.title,
+            title: `${artwork.title} - ${artistName}`,
             description: artwork.description,
             images: [artwork.firebase_image_url, ...previousImages],
             type: 'article',
@@ -46,6 +62,8 @@ export async function generateMetadata(
 
 export default async function ArtworkPage({ params }: Props) {
     const { id } = await params;
+    if (!isValidObjectId(id)) notFound();
+
     const conn = await dbConnect();
     if (!conn) return (
         <div className="min-h-screen flex items-center justify-center">
@@ -53,9 +71,41 @@ export default async function ArtworkPage({ params }: Props) {
         </div>
     );
 
-    const artwork = await Artwork.findById(id).populate('artist_id', 'name');
+    const artwork = await Artwork.findById(id).populate('artist_id', 'name').lean<{
+        _id: { toString(): string };
+        title: string;
+        description?: string;
+        year?: string;
+        category: string;
+        style?: string;
+        subject?: string;
+        space?: string;
+        size?: string;
+        width?: number;
+        height?: number;
+        ho?: number;
+        material?: string;
+        season?: string;
+        price: number;
+        rental_price: number;
+        firebase_image_url: string;
+        status: string;
+        rental_status?: string;
+        artist_id?: { _id?: { toString(): string }; name?: string } | null;
+    } | null>();
 
     if (!artwork) notFound();
+
+    if (artwork.status !== 'approved') {
+        const session = await getServerSession(authOptions);
+        const isAdmin = session?.user?.role === 'admin';
+        const isOwner = artwork.artist_id?._id?.toString() === session?.user?.id;
+        if (!isAdmin && !isOwner) {
+            notFound();
+        }
+    }
+
+    const artistName = artwork.artist_id?.name || '작가 미상';
 
     return (
         <main className="min-h-screen bg-white pt-20 pb-20 px-6 lg:px-12">
@@ -92,7 +142,7 @@ export default async function ArtworkPage({ params }: Props) {
                             {artwork.year && <span className="text-gray-900 font-medium">{artwork.year}</span>}
                         </div>
                         <p className="text-xl text-gray-900 font-medium tracking-widest uppercase mb-4">
-                            {artwork.artist_id.name}
+                            {artistName}
                         </p>
                         <div className="flex flex-wrap gap-2">
                             <span className="text-xs px-2.5 py-1 bg-black text-white font-black uppercase tracking-tighter">
@@ -207,7 +257,7 @@ export default async function ArtworkPage({ params }: Props) {
                                 artwork={{
                                     id: id,
                                     title: artwork.title,
-                                    artist: artwork.artist_id.name
+                                    artist: artistName
                                 }}
                             />
                         ) : (

@@ -9,11 +9,18 @@ interface UploadOptions {
     onProgress?: (progress: number) => void;
 }
 
-/**
- * Converts a TIFF File to a standard PNG File using UTIF.
- * @param tiffFile The original TIFF File
- * @returns A Promise that resolves to a new PNG File
- */
+const ALLOWED_FOLDERS = new Set(['artworks', 'magazine', 'profiles', 'notices', 'signatures', 'avatars']);
+const ALLOWED_MIME_TYPES = new Set([
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'image/tiff',
+]);
+const ALLOWED_EXT_REGEX = /\.(jpe?g|png|webp|gif|tiff?)$/i;
+const MAX_RAW_FILE_BYTES = 30 * 1024 * 1024; // 30MB raw input limit
+
 async function convertTiffToPngFile(tiffFile: File): Promise<File> {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -21,27 +28,33 @@ async function convertTiffToPngFile(tiffFile: File): Promise<File> {
             try {
                 const buffer = reader.result as ArrayBuffer;
                 const ifds = UTIF.decode(buffer);
+                if (!ifds || ifds.length === 0) {
+                    reject(new Error('유효하지 않은 TIFF 이미지입니다.'));
+                    return;
+                }
                 UTIF.decodeImage(buffer, ifds[0]);
-
                 const rgba = UTIF.toRGBA8(ifds[0]);
 
-                // Create a canvas to draw the image
                 const canvas = document.createElement('canvas');
                 canvas.width = ifds[0].width;
                 canvas.height = ifds[0].height;
                 const ctx = canvas.getContext('2d');
-                if (!ctx) throw new Error('Failed to get 2d context');
+                if (!ctx) {
+                    reject(new Error('Failed to get 2d context'));
+                    return;
+                }
 
                 const imageData = ctx.createImageData(canvas.width, canvas.height);
                 imageData.data.set(new Uint8ClampedArray(rgba.buffer));
                 ctx.putImageData(imageData, 0, 0);
 
-                // Convert canvas to Blob then File
                 canvas.toBlob((blob) => {
-                    if (!blob) throw new Error('Canvas to Blob conversion failed');
-                    // Create a new File object with a .png extension
-                    const originalNameWithoutExt = tiffFile.name.substring(0, tiffFile.name.lastIndexOf('.'));
-                    const nameBase = originalNameWithoutExt.length > 0 ? originalNameWithoutExt : tiffFile.name;
+                    if (!blob) {
+                        reject(new Error('Canvas to Blob conversion failed'));
+                        return;
+                    }
+                    const dotIdx = tiffFile.name.lastIndexOf('.');
+                    const nameBase = dotIdx > 0 ? tiffFile.name.substring(0, dotIdx) : tiffFile.name;
                     const newFile = new File([blob], `${nameBase}.png`, { type: 'image/png' });
                     resolve(newFile);
                 }, 'image/png');
@@ -49,19 +62,11 @@ async function convertTiffToPngFile(tiffFile: File): Promise<File> {
                 reject(error);
             }
         };
-        reader.onerror = reject;
+        reader.onerror = () => reject(reader.error || new Error('파일 읽기에 실패했습니다.'));
         reader.readAsArrayBuffer(tiffFile);
     });
 }
 
-/**
- * Compresses an image to WebP format and uploads it to Firebase Storage.
- * Includes automatic conversion of TIFF files before compression.
- * @param file The original image file from input
- * @param folder The folder path in storage (e.g., 'artworks', 'magazine', 'profiles')
- * @param options Compression and progress options
- * @returns Object containing the download URL and the storage path
- */
 export async function uploadImageAsWebP(
     file: File,
     folder: string,
@@ -73,16 +78,32 @@ export async function uploadImageAsWebP(
         onProgress
     } = options;
 
+    const cleanFolder = folder.replace(/^\/+|\/+$/g, '').split('/')[0];
+    if (!ALLOWED_FOLDERS.has(cleanFolder)) {
+        throw new Error(`허용되지 않은 업로드 폴더입니다: ${folder}`);
+    }
+
+    if (file.size > MAX_RAW_FILE_BYTES) {
+        throw new Error('파일 크기는 30MB를 초과할 수 없습니다.');
+    }
+
+    const isAllowedMime = file.type ? ALLOWED_MIME_TYPES.has(file.type.toLowerCase()) : false;
+    const isAllowedExt = ALLOWED_EXT_REGEX.test(file.name);
+    if (!isAllowedMime && !isAllowedExt) {
+        throw new Error('지원하지 않는 이미지 형식입니다. (JPG, PNG, WebP, GIF, TIFF만 가능)');
+    }
+
     try {
         let fileToCompress = file;
-        const isTiff = file.type === 'image/tiff' || file.name.toLowerCase().endsWith('.tif') || file.name.toLowerCase().endsWith('.tiff');
+        const isTiff =
+            file.type === 'image/tiff' ||
+            file.name.toLowerCase().endsWith('.tif') ||
+            file.name.toLowerCase().endsWith('.tiff');
 
         if (isTiff) {
-            console.log("Converting TIFF file to PNG before compression...");
             fileToCompress = await convertTiffToPngFile(file);
         }
 
-        // 1. Image Compression & WebP Conversion
         const compressionOptions = {
             maxSizeMB,
             maxWidthOrHeight,
@@ -92,12 +113,11 @@ export async function uploadImageAsWebP(
 
         const compressedFile = await imageCompression(fileToCompress, compressionOptions);
 
-        // 2. Prepare Storage Path
-        const fileName = fileToCompress.name.split('.')[0].replace(/[^a-z0-9]/gi, '_').toLowerCase();
-        const storagePath = `${folder}/${Date.now()}_${fileName}.webp`;
+        const baseName = fileToCompress.name.split('.')[0].replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 40) || 'image';
+        const randomSuffix = Math.random().toString(36).substring(2, 8);
+        const storagePath = `${cleanFolder}/${Date.now()}_${randomSuffix}_${baseName}.webp`;
         const storageRef = ref(storage, storagePath);
 
-        // 3. Upload to Firebase
         const uploadTask = uploadBytesResumable(storageRef, compressedFile);
 
         return new Promise<{ downloadURL: string; storagePath: string }>((resolve, reject) => {
@@ -112,8 +132,12 @@ export async function uploadImageAsWebP(
                     reject(error);
                 },
                 async () => {
-                    const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-                    resolve({ downloadURL, storagePath });
+                    try {
+                        const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
+                        resolve({ downloadURL, storagePath });
+                    } catch (err) {
+                        reject(err);
+                    }
                 }
             );
         });

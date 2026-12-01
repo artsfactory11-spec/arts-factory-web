@@ -53,8 +53,8 @@ export default function NoticeDetailView({ notice, onBack }: NoticeDetailViewPro
                     </div>
                 )}
 
-                <div className="prose prose-lg max-w-none">
-                    <p className="text-xl text-gray-600 leading-relaxed whitespace-pre-wrap font-medium font-serif italic">
+                <div className="max-w-none space-y-6">
+                    <p className="text-lg sm:text-xl text-gray-700 leading-loose whitespace-pre-wrap font-normal">
                         {notice.content}
                     </p>
                 </div>

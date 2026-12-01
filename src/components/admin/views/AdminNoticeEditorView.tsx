@@ -6,6 +6,7 @@ import { upsertNotice } from '@/app/actions/notice';
 import { uploadImageAsWebP } from '@/lib/upload';
 import Image from 'next/image';
 import { IBaseNotice } from '@/models/Notice';
+import { useToast } from '@/components/common/UIProvider';
 
 interface AdminNoticeEditorViewProps {
     initialData?: Partial<IBaseNotice>;
@@ -14,6 +15,7 @@ interface AdminNoticeEditorViewProps {
 }
 
 export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }: AdminNoticeEditorViewProps) {
+    const toast = useToast();
     const [formData, setFormData] = useState({
         _id: initialData?._id || null,
         title: initialData?.title || '',
@@ -33,7 +35,7 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
         if (!files || files.length === 0) return;
 
         if (formData.images.length + files.length > 10) {
-            alert('최대 10장까지만 업로드할 수 있습니다.');
+            toast.error('최대 10장까지만 업로드할 수 있습니다.');
             return;
         }
 
@@ -47,7 +49,7 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                 images: [...prev.images, ...results.map(r => ({ url: r.downloadURL, path: r.storagePath }))]
             }));
         } catch {
-            alert('이미지 업로드에 실패했습니다.');
+            toast.error('이미지 업로드에 실패했습니다.');
         } finally {
             setUploading(false);
         }
@@ -63,7 +65,7 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!formData.title || !formData.content || !formData.startDate || !formData.endDate) {
-            alert('필수 항목을 모두 입력해주세요.');
+            toast.error('필수 항목을 모두 입력해주세요.');
             return;
         }
 
@@ -79,9 +81,10 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
             images: formData.images,
         });
         if (res.success) {
+            toast.success('공지사항이 저장되었습니다.');
             onSuccess();
         } else {
-            alert(res.error || '저장에 실패했습니다.');
+            toast.error(res.error || '저장에 실패했습니다.');
         }
         setLoading(false);
     };
@@ -118,8 +121,9 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                 <div className="lg:col-span-2 space-y-8">
                     <div className="bg-white rounded-[40px] p-10 border border-gray-100 shadow-sm space-y-8">
                         <div className="space-y-4">
-                            <label className="text-xs font-black uppercase tracking-[0.2em] text-gray-600 ml-1">Notice Title</label>
+                            <label htmlFor="notice-title" className="text-xs font-black uppercase tracking-[0.2em] text-gray-600 ml-1">Notice Title</label>
                             <input
+                                id="notice-title"
                                 type="text"
                                 placeholder="Enter notice title"
                                 value={formData.title}
@@ -129,8 +133,9 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                         </div>
 
                         <div className="space-y-4">
-                            <label className="text-xs font-black uppercase tracking-[0.2em] text-gray-600 ml-1">Content Detail</label>
+                            <label htmlFor="notice-content" className="text-xs font-black uppercase tracking-[0.2em] text-gray-600 ml-1">Content Detail</label>
                             <textarea
+                                id="notice-content"
                                 placeholder="Enter notice description..."
                                 rows={10}
                                 value={formData.content}
@@ -190,42 +195,49 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
 
                         <div className="space-y-6">
                             <div className="space-y-3">
-                                <label className="text-xs font-black uppercase tracking-widest text-gray-700 ml-1">Start Date</label>
+                                <label htmlFor="notice-start-date" className="text-xs font-black uppercase tracking-widest text-gray-300 ml-1">Start Date</label>
                                 <input
+                                    id="notice-start-date"
                                     type="date"
                                     title="시작 날짜"
                                     value={formData.startDate}
                                     onChange={(e) => setFormData(prev => ({ ...prev, startDate: e.target.value }))}
-                                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-xs font-bold focus:ring-1 focus:ring-accent transition-all outline-none"
+                                    className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-xs font-bold text-white focus:ring-1 focus:ring-accent transition-all outline-none"
                                 />
                             </div>
                             <div className="space-y-3">
-                                <label className="text-xs font-black uppercase tracking-widest text-gray-700 ml-1">End Date</label>
+                                <label htmlFor="notice-end-date" className="text-xs font-black uppercase tracking-widest text-gray-300 ml-1">End Date</label>
                                 <input
+                                    id="notice-end-date"
                                     type="date"
                                     title="종료 날짜"
                                     value={formData.endDate}
                                     onChange={(e) => setFormData(prev => ({ ...prev, endDate: e.target.value }))}
-                                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-xs font-bold focus:ring-1 focus:ring-accent transition-all outline-none"
+                                    className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-xs font-bold text-white focus:ring-1 focus:ring-accent transition-all outline-none"
                                 />
                             </div>
-                            <div className="pt-4 border-t border-white/5 space-y-4">
+                            <div className="pt-4 border-t border-white/10 space-y-4">
                                 <div className="flex items-center justify-between">
-                                    <span className="text-xs font-black uppercase tracking-widest text-gray-600">Exposure Priority</span>
+                                    <label htmlFor="notice-priority" className="text-xs font-black uppercase tracking-widest text-gray-300">Exposure Priority</label>
                                     <input
+                                        id="notice-priority"
                                         type="number"
                                         title="노출 우선순위"
                                         value={formData.priority}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, priority: parseInt(e.target.value) }))}
-                                        className="w-20 px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-right text-xs font-black outline-none"
+                                        onChange={(e) => {
+                                            const parsed = parseInt(e.target.value, 10);
+                                            setFormData(prev => ({ ...prev, priority: Number.isNaN(parsed) ? 0 : parsed }));
+                                        }}
+                                        className="w-20 px-3 py-2 bg-white/10 border border-white/20 rounded-lg text-right text-xs font-black text-white outline-none"
                                     />
                                 </div>
                                 <div className="flex items-center justify-between">
-                                    <span className="text-xs font-black uppercase tracking-widest text-gray-600">Notice Status</span>
+                                    <span className="text-xs font-black uppercase tracking-widest text-gray-300">Notice Status</span>
                                     <button
+                                        type="button"
                                         onClick={() => setFormData(prev => ({ ...prev, isActive: !prev.isActive }))}
                                         title={formData.isActive ? '비활성화하기' : '활성화하기'}
-                                        className={`w-12 h-6 rounded-full relative transition-colors duration-300 ${formData.isActive ? 'bg-accent' : 'bg-white/10'}`}
+                                        className={`w-12 h-6 rounded-full relative transition-colors duration-300 ${formData.isActive ? 'bg-accent' : 'bg-white/20'}`}
                                     >
                                         <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all duration-300 ${formData.isActive ? 'right-1' : 'left-1'}`} />
                                     </button>

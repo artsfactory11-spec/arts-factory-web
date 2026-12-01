@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     Check,
     X,
@@ -15,18 +15,26 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import * as XLSX from 'xlsx';
 import { updateArtworkStatus, updateArtworkRentalStatus, toggleArtworkCurated } from '@/app/actions/admin';
 import { deleteArtwork } from '@/app/actions/artwork';
 import { storage } from '@/lib/firebase';
 import { ref, deleteObject } from 'firebase/storage';
+import { useConfirm, useToast } from '@/components/common/UIProvider';
 
-interface IAdminArtwork {
+export interface IAdminArtwork {
     _id: string;
     title: string;
+    description?: string;
     firebase_image_url: string;
     firebase_storage_path?: string;
     category: string;
+    style?: string;
+    subject?: string;
+    season?: string;
+    space?: string;
+    width?: number | string;
+    height?: number | string;
+    ho?: number | string;
     artist_id?: {
         _id: string;
         name: string;
@@ -48,7 +56,12 @@ interface AdminArtworkListViewProps {
 }
 
 const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewProps) => {
+    const toast = useToast();
+    const confirm = useConfirm();
     const [artworks, setArtworks] = useState<IAdminArtwork[]>(initialArtworks);
+    useEffect(() => {
+        setArtworks(initialArtworks);
+    }, [initialArtworks]);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
     const [loadingId, setLoadingId] = useState<string | null>(null);
@@ -73,18 +86,21 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
     };
 
     const handleUpdateRentalStatus = async (id: string, rental_status: 'available' | 'processing' | 'rented' | 'unavailable') => {
-        // Optimistic update
+        const previous = artworks.find(a => a._id === id)?.rental_status;
         setArtworks(prev => prev.map(art => art._id === id ? { ...art, rental_status } : art));
 
         try {
             const res = await updateArtworkRentalStatus(id, rental_status);
             if (!res.success) {
-                // Revert on failure
-                alert('렌탈 상태 변경에 실패했습니다.');
-                // In a real app, we would revert the state here by refetching or keeping previous state
+                setArtworks(prev => prev.map(art => art._id === id ? { ...art, rental_status: previous } : art));
+                toast.error(res.error || '렌탈 상태 변경에 실패했습니다.');
+            } else {
+                toast.success('렌탈 상태가 변경되었습니다.');
             }
         } catch (error) {
             console.error(error);
+            setArtworks(prev => prev.map(art => art._id === id ? { ...art, rental_status: previous } : art));
+            toast.error('렌탈 상태 변경 중 오류가 발생했습니다.');
         }
     };
 
@@ -96,53 +112,90 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
     };
 
     const handleDelete = async (artwork: IAdminArtwork) => {
-        if (!confirm('정말로 이 작품을 삭제하시겠습니까? 관련 이미지 파일도 함께 삭제됩니다.')) return;
+        const ok = await confirm({
+            title: '작품 삭제',
+            message: '정말로 이 작품을 삭제하시겠습니까? 관련 이미지 파일도 함께 삭제됩니다.',
+            confirmText: '삭제',
+            danger: true,
+        });
+        if (!ok) return;
 
         setLoadingId(artwork._id);
         try {
-            // 1. Delete image from Firebase Storage if path exists
             if (artwork.firebase_storage_path) {
                 try {
                     const storageRef = ref(storage, artwork.firebase_storage_path);
                     await deleteObject(storageRef);
                 } catch (error) {
                     console.error("Firebase image deletion failed:", error);
-                    // Continue even if image deletion fails (it might have been deleted manually)
                 }
             }
 
-            // 2. Delete from DB
             const res = await deleteArtwork(artwork._id);
             if (res.success) {
                 setArtworks(prev => prev.filter(art => art._id !== artwork._id));
+                toast.success('작품이 삭제되었습니다.');
             } else {
-                alert('작품 삭제에 실패했습니다: ' + res.error);
+                toast.error('작품 삭제에 실패했습니다: ' + res.error);
             }
         } finally {
             setLoadingId(null);
         }
     };
 
-    const exportToExcel = () => {
-        const exportData = filteredArtworks.map(art => ({
-            '작품명': art.title,
-            '작가': art.artist_id?.name || '미정',
-            '카테고리': art.category,
-            '호수': art.size || '-',
-            '제작연도': art.year || '-',
-            '재료': art.material || '-',
-            '판매가': art.price,
-            '월렌탈료': art.rental_price,
-            '렌탈상태': art.rental_status || 'available',
-            '상태': art.status === 'approved' ? '승인' : art.status === 'rejected' ? '거절' : '대기',
-            '추천여부': art.isCurated ? 'Y' : 'N',
-            '등록일': new Date(art.createdAt).toLocaleDateString()
-        }));
+    const exportToExcel = async () => {
+        try {
+            const ExcelJS = (await import('exceljs')).default;
+            const workbook = new ExcelJS.Workbook();
+            const worksheet = workbook.addWorksheet('작품목록');
 
-        const worksheet = XLSX.utils.json_to_sheet(exportData);
-        const workbook = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(workbook, worksheet, "작품목록");
-        XLSX.writeFile(workbook, `ArtsFactory_Admin_Artworks_${new Date().toISOString().split('T')[0]}.xlsx`);
+            worksheet.columns = [
+                { header: '작품명', key: 'title', width: 24 },
+                { header: '작가', key: 'artist', width: 16 },
+                { header: '카테고리', key: 'category', width: 16 },
+                { header: '호수', key: 'size', width: 12 },
+                { header: '제작연도', key: 'year', width: 10 },
+                { header: '재료', key: 'material', width: 20 },
+                { header: '판매가', key: 'price', width: 14 },
+                { header: '월렌탈료', key: 'rental_price', width: 14 },
+                { header: '렌탈상태', key: 'rental_status', width: 12 },
+                { header: '상태', key: 'status', width: 10 },
+                { header: '추천여부', key: 'isCurated', width: 10 },
+                { header: '등록일', key: 'createdAt', width: 14 },
+            ];
+
+            filteredArtworks.forEach((art) => {
+                worksheet.addRow({
+                    title: art.title,
+                    artist: art.artist_id?.name || '미정',
+                    category: art.category,
+                    size: art.size || '-',
+                    year: art.year || '-',
+                    material: art.material || '-',
+                    price: art.price,
+                    rental_price: art.rental_price,
+                    rental_status: art.rental_status || 'available',
+                    status: art.status === 'approved' ? '승인' : art.status === 'rejected' ? '거절' : '대기',
+                    isCurated: art.isCurated ? 'Y' : 'N',
+                    createdAt: new Date(art.createdAt).toLocaleDateString('ko-KR'),
+                });
+            });
+
+            const buffer = await workbook.xlsx.writeBuffer();
+            const blob = new Blob([buffer], {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `ArtsFactory_Admin_Artworks_${new Date().toISOString().split('T')[0]}.xlsx`;
+            a.click();
+            URL.revokeObjectURL(url);
+            toast.success('엑셀 파일이 다운로드되었습니다.');
+        } catch (err) {
+            console.error('Excel export failed:', err);
+            toast.error('엑셀 내보내기에 실패했습니다.');
+        }
     };
 
     return (
@@ -296,7 +349,7 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
                                             >
                                                 {loadingId === art._id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                                             </button>
-                                            <Link href={`/gallery/${art._id}`} target="_blank" className="p-2 bg-gray-50 text-gray-600 rounded-lg hover:bg-black hover:text-white transition-all shadow-sm" title="작품 상세 페이지 방문">
+                                            <Link href={`/artwork/${art._id}`} target="_blank" className="p-2 bg-gray-50 text-gray-600 rounded-lg hover:bg-black hover:text-white transition-all shadow-sm" title="작품 상세 페이지 방문">
                                                 <ExternalLink className="w-4 h-4" />
                                             </Link>
                                         </div>

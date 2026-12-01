@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Search, Camera, Package, Truck, Compass, CheckCircle2 } from 'lucide-react';
+import { Search, Camera, Package, Truck, Compass } from 'lucide-react';
 
 const steps = [
     {

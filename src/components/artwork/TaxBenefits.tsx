@@ -56,9 +56,9 @@ export default function TaxBenefits() {
                             {/* 라벨 (실제 지불 66%) */}
                             <div className="absolute bottom-0 right-0 translate-x-4 translate-y-4">
                                 <div className="bg-[#1e3a8a] p-3 rounded-2xl shadow-lg border border-white/10">
-                                    <span className="block text-xs font-black text-white/50 mb-1">실제 지불 비중</span>
+                                    <span className="block text-xs font-black text-white/90 mb-1">실제 지불 비중</span>
                                     <span className="text-2xl font-black text-white leading-none">66%</span>
-                                    <p className="text-xs text-white/40 mt-1 leading-tight font-medium">지방세, 부가세, 법인세가<br />포함된 부담 영역입니다.</p>
+                                    <p className="text-xs text-white/90 mt-1 leading-tight font-medium">지방세·부가세·법인세 절세 후<br />실제 부담 비중입니다.</p>
                                 </div>
                             </div>
                         </div>
@@ -150,10 +150,10 @@ export default function TaxBenefits() {
 
                             {/* 라벨 (실제 지불 49%) */}
                             <div className="absolute bottom-0 left-0 -translate-x-4 translate-y-4">
-                                <div className="bg-[#d97706] p-3 rounded-2xl shadow-lg border border-white/10">
-                                    <span className="block text-xs font-black text-white/50 mb-1">실제 지불 비중</span>
+                                <div className="bg-[#9a3412] p-3 rounded-2xl shadow-lg border border-white/10">
+                                    <span className="block text-xs font-black text-white/90 mb-1">실제 지불 비중</span>
                                     <span className="text-2xl font-black text-white leading-none">49%</span>
-                                    <p className="text-xs text-white/40 mt-1 leading-tight font-medium">지방세, 부가세, 소득세를<br />제외한 지불 비중입니다.</p>
+                                    <p className="text-xs text-white/90 mt-1 leading-tight font-medium">지방세·부가세·소득세 절세 후<br />실제 부담 비중입니다.</p>
                                 </div>
                             </div>
                         </div>

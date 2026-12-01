@@ -1,9 +1,8 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { Calculator, ArrowRight, Shield, Award, CheckCircle2 } from 'lucide-react';
+import { Calculator, ArrowRight, Shield } from 'lucide-react';
 
 export default function LogisticsHero() {
     return (
@@ -61,7 +60,7 @@ export default function LogisticsHero() {
                             <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
                         </a>
                         <a
-                            href="#quote-form"
+                            href="#calculator"
                             className="px-8 py-4 bg-white text-[#121212] hover:bg-gray-100 rounded-full text-sm font-bold tracking-wider border border-[#121212]/15 transition-all duration-300 shadow-sm"
                         >
                             공식 비교견적서 신청

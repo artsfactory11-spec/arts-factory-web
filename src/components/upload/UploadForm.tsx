@@ -1,74 +1,110 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { storage } from '@/lib/firebase';
-import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
-import { createArtwork } from '@/app/actions/artwork';
-import { Upload, Image as ImageIcon, Loader2, CheckCircle2, ChevronDown } from 'lucide-react';
+import { createArtwork, updateArtwork } from '@/app/actions/artwork';
+import { uploadImageAsWebP } from '@/lib/upload';
+import {
+    ARTWORK_CATEGORIES,
+    ARTWORK_STYLES,
+    ARTWORK_SUBJECTS,
+    ARTWORK_SPACES,
+    formatPriceInput,
+    parsePriceInput,
+} from '@/lib/artwork-form';
+import { Upload, Image as ImageIcon, Loader2, CheckCircle2, ChevronDown, ArrowLeft } from 'lucide-react';
 import imageCompression from 'browser-image-compression';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 
-export default function UploadForm({ artistId }: { artistId: string }) {
+export interface PartnerArtworkEditData {
+    _id: string;
+    title: string;
+    description?: string;
+    category?: string;
+    style?: string;
+    subject?: string;
+    season?: string;
+    space?: string;
+    size?: string;
+    width?: number;
+    height?: number;
+    ho?: number;
+    year?: string;
+    material?: string;
+    price?: number;
+    rental_price?: number;
+    firebase_image_url: string;
+    firebase_storage_path?: string;
+}
+
+interface UploadFormProps {
+    artistId: string;
+    initialData?: PartnerArtworkEditData | null;
+    onSuccess?: () => void;
+    onCancel?: () => void;
+}
+
+export default function UploadForm({ artistId, initialData, onSuccess, onCancel }: UploadFormProps) {
+    const isEdit = Boolean(initialData?._id);
+
     const [file, setFile] = useState<File | null>(null);
-    const [preview, setPreview] = useState<string | null>(null);
+    const [preview, setPreview] = useState<string | null>(initialData?.firebase_image_url || null);
+    const [isObjectUrl, setIsObjectUrl] = useState(false);
     const [isPreviewLoading, setIsPreviewLoading] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [progress, setProgress] = useState(0);
     const [status, setStatus] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
+    const [errorMessage, setErrorMessage] = useState('');
 
     const [formData, setFormData] = useState({
-        title: '',
-        description: '',
-        category: '회화',
-        style: '추상',
-        subject: '풍경',
-        season: '사계절',
-        space: '거실용',
-        size: '',
-        width: '',
-        height: '',
-        ho: '',
-        year: '',
-        material: '',
-        price: '',
-        rental_price: '',
+        title: initialData?.title || '',
+        description: initialData?.description || '',
+        category: initialData?.category || '회화',
+        style: initialData?.style || '추상',
+        subject: initialData?.subject || '풍경',
+        season: initialData?.season || '사계절',
+        space: initialData?.space || '거실용',
+        size: initialData?.size || '',
+        width: initialData?.width ? String(initialData.width) : '',
+        height: initialData?.height ? String(initialData.height) : '',
+        ho: initialData?.ho ? String(initialData.ho) : '',
+        year: initialData?.year || '',
+        material: initialData?.material || '',
+        price: initialData?.price ? Number(initialData.price).toLocaleString() : '',
+        rental_price: initialData?.rental_price ? Number(initialData.rental_price).toLocaleString() : '',
     });
 
-    // 메모리 누수 방지를 위한 프리뷰 URL 해제
+    // 메모리 누수 방지를 위한 로컬 ObjectURL 해제
     useEffect(() => {
         return () => {
-            if (preview) URL.revokeObjectURL(preview);
+            if (isObjectUrl && preview) URL.revokeObjectURL(preview);
         };
-    }, [preview]);
+    }, [preview, isObjectUrl]);
 
     const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
             const selectedFile = e.target.files[0];
             setFile(selectedFile);
             setIsPreviewLoading(true);
-            setPreview(null); // 새로운 파일 선택 시 초기화
+            setErrorMessage('');
 
-            // 기존 프리뷰 URL 해제
-            if (preview) URL.revokeObjectURL(preview);
+            if (isObjectUrl && preview) URL.revokeObjectURL(preview);
+            setPreview(null);
+            setIsObjectUrl(false);
 
             try {
-                // 특정 파일 형식(TIFF 등)은 브라우저에서 직접 압축이 실패할 수 있음
-                // 1. 먼저 최적화를 시도하여 미리보기를 생성
-                const previewOptions = {
+                const previewBlob = await imageCompression(selectedFile, {
                     maxSizeMB: 0.5,
                     maxWidthOrHeight: 800,
                     useWebWorker: true,
-                };
-
-                const previewBlob = await imageCompression(selectedFile, previewOptions);
+                });
                 const objectUrl = URL.createObjectURL(previewBlob);
                 setPreview(objectUrl);
+                setIsObjectUrl(true);
             } catch {
-                // 2. 압축 실패 시(TIFF 등) 원본 주소로 시도하여 브라우저 자체 렌더링에 의존
-                console.warn("Preview compression failed, falling back to raw file URL for:", selectedFile.name);
-                const rawObjectUrl = URL.createObjectURL(selectedFile);
-                setPreview(rawObjectUrl);
+                // TIFF 등 브라우저 직접 압축 불가 포맷은 업로드 시 UTIF로 안전 변환됨
+                setPreview(null);
+                setIsObjectUrl(false);
             } finally {
                 setIsPreviewLoading(false);
             }
@@ -78,13 +114,8 @@ export default function UploadForm({ artistId }: { artistId: string }) {
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
 
-        // 판매가 및 렌탈료 포맷팅 처리
         if (name === 'price' || name === 'rental_price') {
-            // 숫자만 추출
-            const numericValue = value.replace(/[^0-9]/g, '');
-            // 천단위 콤마 추가
-            const formattedValue = numericValue ? Number(numericValue).toLocaleString() : '';
-            setFormData(prev => ({ ...prev, [name]: formattedValue }));
+            setFormData(prev => ({ ...prev, [name]: formatPriceInput(value) }));
         } else {
             setFormData(prev => ({ ...prev, [name]: value }));
         }
@@ -92,95 +123,104 @@ export default function UploadForm({ artistId }: { artistId: string }) {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!file) return;
+        if (!isEdit && !file) return;
 
         setUploading(true);
         setStatus('uploading');
+        setErrorMessage('');
 
         try {
-            // 1. 클라이언트 사이드 이미지 압축 및 WebP 변환
-            const options = {
-                maxSizeMB: 1,
-                maxWidthOrHeight: 1920,
-                useWebWorker: true,
-                fileType: 'image/webp' as const, // WebP 형식으로 변환
+            let downloadURL = initialData?.firebase_image_url || '';
+            let storagePath = initialData?.firebase_storage_path || '';
+
+            if (file) {
+                const uploaded = await uploadImageAsWebP(file, 'artworks', {
+                    maxSizeMB: 1,
+                    maxWidthOrHeight: 1920,
+                    onProgress: (p) => setProgress(p),
+                });
+                downloadURL = uploaded.downloadURL;
+                storagePath = uploaded.storagePath;
+            }
+
+            const payload = {
+                ...formData,
+                artist_id: artistId,
+                firebase_image_url: downloadURL,
+                firebase_storage_path: storagePath,
+                price: parsePriceInput(formData.price),
+                rental_price: parsePriceInput(formData.rental_price),
+                width: Number(formData.width) || 0,
+                height: Number(formData.height) || 0,
+                ho: Number(formData.ho) || 0,
             };
-            const compressedFile = await imageCompression(file, options);
 
-            // 2. Firebase Storage 업로드 (.webp 확장자 강제)
-            const fileName = file.name.split('.')[0];
-            const storagePath = `artworks/${Date.now()}_${fileName}.webp`;
-            const storageRef = ref(storage, storagePath);
-            const uploadTask = uploadBytesResumable(storageRef, compressedFile);
+            const result = isEdit && initialData?._id
+                ? await updateArtwork(initialData._id, payload)
+                : await createArtwork(payload);
 
-            uploadTask.on('state_changed',
-                (snapshot) => {
-                    const p = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-                    setProgress(p);
-                },
-                (error) => {
-                    console.error("Firebase upload error:", error);
-                    setStatus('error');
-                    setUploading(false);
-                },
-                async () => {
-                    // 3. 다운로드 URL 가져오기
-                    const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-
-                    // 4. MongoDB에 저장 (Server Action)
-                    const result = await createArtwork({
-                        ...formData,
-                        artist_id: artistId,
-                        firebase_image_url: downloadURL,
-                        firebase_storage_path: storagePath,
-                        price: Number(String(formData.price || '0').split(',').join('')),
-                        rental_price: Number(String(formData.rental_price || '0').split(',').join('')),
-                        width: Number(formData.width) || 0,
-                        height: Number(formData.height) || 0,
-                        ho: Number(formData.ho) || 0,
+            if (result.success) {
+                setStatus('success');
+                if (!isEdit) {
+                    setFile(null);
+                    setPreview(null);
+                    setIsObjectUrl(false);
+                    setFormData({
+                        title: '',
+                        description: '',
+                        category: '회화',
+                        style: '추상',
+                        subject: '풍경',
+                        season: '사계절',
+                        space: '거실용',
+                        size: '',
+                        width: '',
+                        height: '',
+                        ho: '',
+                        year: '',
+                        material: '',
+                        price: '',
+                        rental_price: '',
                     });
-
-
-                    if (result.success) {
-                        setStatus('success');
-                        setFile(null);
-                        setPreview(null);
-                        setFormData({
-                            title: '',
-                            description: '',
-                            category: '회화',
-                            style: '추상',
-                            subject: '풍경',
-                            season: '사계절',
-                            space: '거실용',
-                            size: '',
-                            width: '',
-                            height: '',
-                            ho: '',
-                            year: '',
-                            material: '',
-                            price: '',
-                            rental_price: '',
-                        });
-                    } else {
-                        setStatus('error');
-                    }
-                    setUploading(false);
                 }
-            );
-        } catch (error) {
+                if (onSuccess) {
+                    setTimeout(() => onSuccess(), 600);
+                }
+            } else {
+                setStatus('error');
+                setErrorMessage(result.error || '작품 저장에 실패했습니다.');
+            }
+        } catch (error: unknown) {
             console.error("Submission error:", error);
             setStatus('error');
+            setErrorMessage(error instanceof Error ? error.message : '업로드 중 오류가 발생했습니다.');
+        } finally {
             setUploading(false);
         }
     };
 
+    const hasImage = Boolean(file || preview);
+
     return (
-        <div className="max-w-2xl mx-auto p-6 bg-white rounded-xl shadow-lg border border-gray-100 mt-10">
-            <h2 className="text-3xl font-bold mb-8 text-black tracking-tight border-b pb-4">새 작품 등록</h2>
+        <div className="max-w-2xl mx-auto p-6 bg-white rounded-xl shadow-lg border border-gray-100 mt-4">
+            <div className="flex items-center justify-between mb-8 border-b pb-4">
+                <h2 className="text-2xl sm:text-3xl font-bold text-black tracking-tight">
+                    {isEdit ? '작품 정보 수정' : '새 작품 등록'}
+                </h2>
+                {onCancel && (
+                    <button
+                        type="button"
+                        onClick={onCancel}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors"
+                    >
+                        <ArrowLeft className="w-4 h-4" />
+                        목록으로
+                    </button>
+                )}
+            </div>
 
             <form onSubmit={handleSubmit} className="space-y-8">
-                {/* 파일 업로드 영역 - 미리보기 분할 레이아웃 */}
+                {/* 파일 업로드 영역 */}
                 <div className="relative border-2 border-dashed border-gray-300 rounded-xl p-6 min-h-[220px] transition-all bg-gray-50/80 group flex items-center justify-center">
                     <input
                         id="artwork-file-input"
@@ -192,28 +232,35 @@ export default function UploadForm({ artistId }: { artistId: string }) {
                         disabled={uploading}
                     />
 
-                    {file ? (
+                    {hasImage ? (
                         <div className="flex flex-col md:flex-row items-center justify-between w-full h-full gap-8 p-2">
-                            {/* 좌측: 파일 정보 (명칭 등) */}
                             <div className="flex-1 text-left space-y-3 z-10">
                                 <div className="flex items-center gap-2 text-black mb-1">
                                     <div className="p-2 bg-black rounded-lg">
                                         <ImageIcon className="w-5 h-5 text-white" />
                                     </div>
-                                    <span className="font-bold text-lg tracking-tight">선택된 작품 정보</span>
+                                    <span className="font-bold text-lg tracking-tight">
+                                        {file ? '선택된 작품 이미지' : '현재 등록된 이미지'}
+                                    </span>
                                 </div>
                                 <div className="space-y-1">
-                                    <p className="font-semibold text-gray-900 break-all leading-tight">{file.name}</p>
-                                    <p className="text-xs sm:text-sm text-blue-600 font-medium">자동 최적화 (WebP) 시스템 적용 중</p>
+                                    <p className="font-semibold text-gray-900 break-all leading-tight">
+                                        {file ? file.name : initialData?.title}
+                                    </p>
+                                    <p className="text-xs sm:text-sm text-blue-700 font-medium">
+                                        {file ? '자동 WebP 최적화 (TIFF 변환 포함) 적용' : '이미지를 변경하려면 클릭하여 새 파일을 선택하세요'}
+                                    </p>
                                 </div>
                                 <div className="pt-2">
-                                    <button className="text-xs sm:text-sm px-3 py-1.5 border border-black text-black font-bold uppercase tracking-widest hover:bg-black hover:text-white transition-colors duration-300">
+                                    <button
+                                        type="button"
+                                        className="text-xs sm:text-sm px-3 py-1.5 border border-black text-black font-bold uppercase tracking-widest hover:bg-black hover:text-white transition-colors duration-300"
+                                    >
                                         파일 변경하기
                                     </button>
                                 </div>
                             </div>
 
-                            {/* 우측: 작품 미리보기 확인 */}
                             <div className="relative w-full md:w-48 aspect-square rounded-lg overflow-hidden border-2 border-white shadow-xl ring-1 ring-black/5 flex-shrink-0 bg-white flex items-center justify-center">
                                 {isPreviewLoading ? (
                                     <div className="flex flex-col items-center gap-2">
@@ -228,7 +275,8 @@ export default function UploadForm({ artistId }: { artistId: string }) {
                                             fill
                                             className="object-cover transition-transform duration-500 group-hover:scale-105"
                                             onError={() => setPreview(null)}
-                                            unoptimized
+                                            unoptimized={isObjectUrl}
+                                            sizes="192px"
                                         />
                                         <div className="absolute inset-0 bg-black/5 pointer-events-none" />
                                         <div className="absolute bottom-1 right-1 bg-black/60 backdrop-blur-sm text-xs text-white px-1.5 py-0.5 rounded italic">
@@ -241,8 +289,8 @@ export default function UploadForm({ artistId }: { artistId: string }) {
                                             <ImageIcon className="w-6 h-6 text-gray-500" />
                                         </div>
                                         <div className="space-y-1">
-                                            <p className="text-xs text-gray-700 font-bold leading-tight">미리보기 미지원 포맷</p>
-                                            <p className="text-xs text-gray-600 leading-tight">TIFF 등 전문 포맷은<br />등록 후 갤러리에서 확인 가능합니다</p>
+                                            <p className="text-xs text-gray-700 font-bold leading-tight">TIFF 등 전문 포맷</p>
+                                            <p className="text-xs text-gray-600 leading-tight">등록 시 자동으로 WebP 변환됩니다</p>
                                         </div>
                                     </div>
                                 )}
@@ -253,7 +301,7 @@ export default function UploadForm({ artistId }: { artistId: string }) {
                             <Upload className="w-14 h-14 mb-3 text-gray-600 group-hover:text-black transition-colors" />
                             <p className="text-lg font-bold text-gray-900 tracking-tight">이미지 업로드</p>
                             <p className="text-sm text-gray-600 mt-1">이곳을 클릭하여 작품 파일을 선택하세요</p>
-                            <p className="text-xs text-gray-500 mt-3 font-light italic">장기 보존과 로딩 속도를 위해 자동으로 WebP 변환이 수행됩니다</p>
+                            <p className="text-xs text-gray-500 mt-3 font-light italic">장기 보존과 로딩 속도를 위해 자동으로 WebP 변환이 수행됩니다 (TIFF 지원)</p>
                         </div>
                     )}
                 </div>
@@ -278,7 +326,6 @@ export default function UploadForm({ artistId }: { artistId: string }) {
                 </AnimatePresence>
 
                 <div className="space-y-6">
-                    {/* 작품 기본 정보 */}
                     <div className="space-y-2.5">
                         <label htmlFor="artwork-title" className="text-sm font-bold text-gray-900 ml-1">작품명</label>
                         <input
@@ -293,7 +340,6 @@ export default function UploadForm({ artistId }: { artistId: string }) {
                         />
                     </div>
 
-                    {/* 4단계 세부 카테고리 분류 */}
                     <div className="bg-gray-50/50 p-6 rounded-2xl border border-gray-100 space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="space-y-2.5">
@@ -306,8 +352,7 @@ export default function UploadForm({ artistId }: { artistId: string }) {
                                         onChange={handleInputChange}
                                         className="w-full p-3.5 border-2 border-gray-200 rounded-lg focus:border-black text-black font-medium outline-none transition-all bg-white appearance-none cursor-pointer pr-10"
                                     >
-                                        <option>회화</option><option>판화 및 에디션</option><option>드로잉 및 스케치</option>
-                                        <option>사진</option><option>조각 및 설치</option><option>디지털 아트</option><option>기타</option>
+                                        {ARTWORK_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
                                     </select>
                                     <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600 pointer-events-none" />
                                 </div>
@@ -322,8 +367,7 @@ export default function UploadForm({ artistId }: { artistId: string }) {
                                         onChange={handleInputChange}
                                         className="w-full p-3.5 border-2 border-gray-200 rounded-lg focus:border-black text-black font-medium outline-none transition-all bg-white appearance-none cursor-pointer pr-10"
                                     >
-                                        <option>추상</option><option>구상/재현</option><option>팝 아트</option>
-                                        <option>미니멀리즘</option><option>인상주의</option><option>초현실주의</option><option>기타</option>
+                                        {ARTWORK_STYLES.map((s) => <option key={s}>{s}</option>)}
                                     </select>
                                     <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600 pointer-events-none" />
                                 </div>
@@ -338,8 +382,7 @@ export default function UploadForm({ artistId }: { artistId: string }) {
                                         onChange={handleInputChange}
                                         className="w-full p-3.5 border-2 border-gray-200 rounded-lg focus:border-black text-black font-medium outline-none transition-all bg-white appearance-none cursor-pointer pr-10"
                                     >
-                                        <option>풍경</option><option>인물</option><option>정물</option>
-                                        <option>동물</option><option>기하학</option><option>일상/사회</option><option>기타</option>
+                                        {ARTWORK_SUBJECTS.map((s) => <option key={s}>{s}</option>)}
                                     </select>
                                     <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600 pointer-events-none" />
                                 </div>
@@ -354,7 +397,7 @@ export default function UploadForm({ artistId }: { artistId: string }) {
                                         onChange={handleInputChange}
                                         className="w-full p-3.5 border-2 border-gray-200 rounded-lg focus:border-black text-black font-medium outline-none transition-all bg-white appearance-none cursor-pointer pr-10"
                                     >
-                                        <option>거실용</option><option>침실용</option><option>아이방</option><option>사무실/카페</option>
+                                        {ARTWORK_SPACES.map((s) => <option key={s}>{s}</option>)}
                                     </select>
                                     <ChevronDown className="absolute right-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-600 pointer-events-none" />
                                 </div>
@@ -362,20 +405,19 @@ export default function UploadForm({ artistId }: { artistId: string }) {
                         </div>
                     </div>
 
-                    {/* 규격 정보 */}
                     <div className="bg-blue-50/20 p-6 rounded-2xl border border-blue-100/50 space-y-6">
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             <div className="space-y-2.5">
                                 <label htmlFor="artwork-width" className="text-sm font-bold text-gray-900 ml-1">가로 (cm)</label>
-                                <input type="number" id="artwork-width" name="width" value={formData.width} onChange={handleInputChange} className="w-full p-3.5 border-2 border-gray-200 rounded-lg focus:border-black text-black font-medium placeholder:text-gray-500 outline-none transition-all bg-white" placeholder="예: 53" />
+                                <input type="number" step="any" min="0" id="artwork-width" name="width" value={formData.width} onChange={handleInputChange} className="w-full p-3.5 border-2 border-gray-200 rounded-lg focus:border-black text-black font-medium placeholder:text-gray-500 outline-none transition-all bg-white" placeholder="예: 53" />
                             </div>
                             <div className="space-y-2.5">
                                 <label htmlFor="artwork-height" className="text-sm font-bold text-gray-900 ml-1">세로 (cm)</label>
-                                <input type="number" id="artwork-height" name="height" value={formData.height} onChange={handleInputChange} className="w-full p-3.5 border-2 border-gray-200 rounded-lg focus:border-black text-black font-medium placeholder:text-gray-500 outline-none transition-all bg-white" placeholder="예: 45.5" />
+                                <input type="number" step="any" min="0" id="artwork-height" name="height" value={formData.height} onChange={handleInputChange} className="w-full p-3.5 border-2 border-gray-200 rounded-lg focus:border-black text-black font-medium placeholder:text-gray-500 outline-none transition-all bg-white" placeholder="예: 45.5" />
                             </div>
                             <div className="space-y-2.5">
                                 <label htmlFor="artwork-ho" className="text-sm font-bold text-gray-900 ml-1">호수 (호)</label>
-                                <input type="number" id="artwork-ho" name="ho" value={formData.ho} onChange={handleInputChange} className="w-full p-3.5 border-2 border-gray-200 rounded-lg focus:border-black text-black font-medium placeholder:text-gray-500 outline-none transition-all bg-white" placeholder="예: 10" />
+                                <input type="number" step="any" min="0" id="artwork-ho" name="ho" value={formData.ho} onChange={handleInputChange} className="w-full p-3.5 border-2 border-gray-200 rounded-lg focus:border-black text-black font-medium placeholder:text-gray-500 outline-none transition-all bg-white" placeholder="예: 10" />
                             </div>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -409,35 +451,33 @@ export default function UploadForm({ artistId }: { artistId: string }) {
 
                 <button
                     type="submit"
-                    disabled={uploading || !file}
+                    disabled={uploading || (!isEdit && !file)}
                     className="w-full py-5 bg-black text-white rounded-xl font-bold text-lg hover:bg-gray-800 active:scale-[0.98] transition-all disabled:bg-gray-200 disabled:cursor-not-allowed flex items-center justify-center gap-3 shadow-xl hover:shadow-black/20"
                 >
                     {uploading ? (
                         <>
                             <Loader2 className="w-6 h-6 animate-spin" />
-                            공간에 예술을 채우는 중...
+                            {isEdit ? '작품 정보를 저장하는 중...' : '공간에 예술을 채우는 중...'}
                         </>
                     ) : status === 'success' ? (
                         <>
                             <CheckCircle2 className="w-6 h-6 text-green-400" />
-                            등록이 완료되었습니다!
+                            {isEdit ? '수정이 완료되었습니다!' : '등록이 완료되었습니다!'}
                         </>
                     ) : (
                         <>
                             <Upload className="w-5 h-5" />
-                            작품 등록하기
+                            {isEdit ? '작품 정보 저장하기' : '작품 등록하기'}
                         </>
                     )}
                 </button>
 
-                {
-                    status === 'error' && (
-                        <p className="text-red-500 text-sm text-center font-medium animate-bounce">
-                            업로드 중 오류가 발생했습니다. 네트워크를 확인하고 다시 시도해 주세요.
-                        </p>
-                    )
-                }
-            </form >
-        </div >
+                {status === 'error' && (
+                    <p role="alert" className="text-red-600 text-sm text-center font-medium">
+                        {errorMessage || '업로드 중 오류가 발생했습니다. 네트워크를 확인하고 다시 시도해 주세요.'}
+                    </p>
+                )}
+            </form>
+        </div>
     );
 }

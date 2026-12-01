@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ChevronDown, HelpCircle, PhoneCall, Mail } from 'lucide-react';
+import { ChevronDown, PhoneCall, Mail } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const faqs = [
@@ -55,6 +55,7 @@ export default function LogisticsFAQ() {
                             >
                                 <button
                                     type="button"
+                                    aria-expanded={isOpen}
                                     onClick={() => setOpenIndex(isOpen ? null : idx)}
                                     className="w-full p-6 text-left flex items-center justify-between gap-4"
                                 >
@@ -93,16 +94,16 @@ export default function LogisticsFAQ() {
                 {/* Direct Contact Banner */}
                 <div className="mt-16 p-8 rounded-3xl bg-white border border-[#121212]/10 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6">
                     <div>
-                        <h4 className="text-lg font-bold text-[#121212]">
+                        <h3 className="text-lg font-bold text-[#121212]">
                             추가적인 특수 전시 및 장기 프로젝트 문의
-                        </h4>
+                        </h3>
                         <p className="text-xs sm:text-sm text-gray-600 mt-1">
                             전국 순회전, 국제 비엔날레, 대규모 소장품 수장고 이전 상담을 전문 큐레이터가 직접 응대합니다.
                         </p>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                         <a
-                            href="tel:02-000-0000"
+                            href="tel:062-224-0801"
                             className="px-5 py-3 rounded-full bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold transition-colors flex items-center gap-2"
                         >
                             <PhoneCall className="w-3.5 h-3.5" />

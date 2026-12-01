@@ -1,0 +1,595 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+    AlertTriangle,
+    Calendar,
+    Download,
+    RefreshCw,
+    Search,
+    Sliders,
+    TrendingUp,
+    Truck,
+    Clock,
+    CheckCircle2,
+    FileSpreadsheet,
+} from 'lucide-react';
+import { getAdminLogisticsQuotes } from '@/app/actions/logistics';
+import { REGION_LABELS, TRIP_TYPE_LABELS } from '@/lib/logistics-pricing';
+import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
+import { useToast } from '@/components/common/UIProvider';
+import AdminLogisticsDetailPanel, {
+    LOGISTICS_STATUS_META,
+    SerializedLogisticsQuote,
+} from './AdminLogisticsDetailPanel';
+import AdminLogisticsConfigTab from './AdminLogisticsConfigTab';
+
+interface LogisticsSummary {
+    pending: number;
+    reviewing: number;
+    confirmed: number;
+    monthlyRevenue: number;
+    total: number;
+}
+
+export default function AdminLogisticsView() {
+    const toast = useToast();
+    const [activeTab, setActiveTab] = useState<'quotes' | 'schedule' | 'config'>('quotes');
+    const [quotes, setQuotes] = useState<SerializedLogisticsQuote[]>([]);
+    const [summary, setSummary] = useState<LogisticsSummary>({
+        pending: 0,
+        reviewing: 0,
+        confirmed: 0,
+        monthlyRevenue: 0,
+        total: 0,
+    });
+    const [legacyCount, setLegacyCount] = useState(0);
+    const [loading, setLoading] = useState(true);
+    const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
+
+    const [searchQuery, setSearchQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState<'all' | LogisticsQuoteStatus>('all');
+    const [surveyOnly, setSurveyOnly] = useState(false);
+
+    const loadQuotes = useCallback(async () => {
+        setLoading(true);
+        const res = await getAdminLogisticsQuotes();
+        if (res.success) {
+            setQuotes(res.quotes || []);
+            if (res.summary) setSummary(res.summary);
+            setLegacyCount(res.legacyCount ?? 0);
+        } else {
+            toast.error(res.error || '물류 견적 목록을 불러오지 못했습니다.');
+        }
+        setLoading(false);
+    }, [toast]);
+
+    useEffect(() => {
+        let active = true;
+        getAdminLogisticsQuotes().then((res) => {
+            if (!active) return;
+            if (res.success) {
+                setQuotes(res.quotes || []);
+                if (res.summary) setSummary(res.summary);
+                setLegacyCount(res.legacyCount ?? 0);
+            }
+            setLoading(false);
+        });
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    const selectedQuote = useMemo(
+        () => quotes.find((q) => q._id === selectedQuoteId) ?? null,
+        [quotes, selectedQuoteId]
+    );
+
+    const filteredQuotes = useMemo(() => {
+        const kw = searchQuery.trim().toLowerCase();
+        return quotes.filter((q) => {
+            if (statusFilter !== 'all' && q.status !== statusFilter) return false;
+            if (surveyOnly && !q.requires_site_survey) return false;
+            if (!kw) return true;
+            return (
+                q.quote_number.toLowerCase().includes(kw) ||
+                q.organization.toLowerCase().includes(kw) ||
+                q.name.toLowerCase().includes(kw) ||
+                q.phone.toLowerCase().includes(kw) ||
+                q.email.toLowerCase().includes(kw) ||
+                q.artworks.some((a) => a.title.toLowerCase().includes(kw))
+            );
+        });
+    }, [quotes, searchQuery, statusFilter, surveyOnly]);
+
+    const scheduledQuotes = useMemo(() => {
+        return quotes
+            .filter((q) => ['quoted', 'confirmed', 'in_transit', 'completed'].includes(q.status))
+            .map((q) => ({
+                ...q,
+                effectiveDate: q.dispatch?.confirmed_date || q.desired_schedule_date || '',
+            }))
+            .sort((a, b) => {
+                if (!a.effectiveDate && !b.effectiveDate) return 0;
+                if (!a.effectiveDate) return 1;
+                if (!b.effectiveDate) return -1;
+                return a.effectiveDate.localeCompare(b.effectiveDate);
+            });
+    }, [quotes]);
+
+    const handleQuoteUpdated = (updated: SerializedLogisticsQuote) => {
+        setQuotes((prev) => prev.map((q) => (q._id === updated._id ? updated : q)));
+        // Recompute summary quickly
+        setQuotes((current) => {
+            const now = new Date();
+            const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+            let pending = 0;
+            let reviewing = 0;
+            let confirmed = 0;
+            let monthlyRevenue = 0;
+            for (const q of current) {
+                if (q.status === 'pending') pending += 1;
+                if (q.status === 'reviewing' || q.status === 'quoted') reviewing += 1;
+                if (q.status === 'confirmed' || q.status === 'in_transit') confirmed += 1;
+                if (
+                    ['confirmed', 'in_transit', 'completed'].includes(q.status) &&
+                    new Date(q.createdAt) >= startOfMonth
+                ) {
+                    monthlyRevenue += Number(q.final_quote?.totalWithVat ?? q.estimated_quote?.totalWithVat ?? 0);
+                }
+            }
+            setSummary({ pending, reviewing, confirmed, monthlyRevenue, total: current.length });
+            return current;
+        });
+    };
+
+    const handleQuoteDeleted = (id: string) => {
+        setSelectedQuoteId(null);
+        setQuotes((prev) => prev.filter((q) => q._id !== id));
+        loadQuotes();
+    };
+
+    const handleExportExcel = async () => {
+        if (filteredQuotes.length === 0) {
+            toast.error('내보낼 물류 견적 데이터가 없습니다.');
+            return;
+        }
+        try {
+            const ExcelJS = (await import('exceljs')).default;
+            const wb = new ExcelJS.Workbook();
+            const ws = wb.addWorksheet('아트물류 견적 내역');
+
+            ws.columns = [
+                { header: '견적번호', key: 'quote_number', width: 22 },
+                { header: '진행상태', key: 'status', width: 14 },
+                { header: '기관/기업명', key: 'organization', width: 22 },
+                { header: '담당자', key: 'name', width: 12 },
+                { header: '연락처', key: 'phone', width: 16 },
+                { header: '이메일', key: 'email', width: 24 },
+                { header: '운송구간', key: 'route', width: 28 },
+                { header: '운송유형', key: 'trip_type', width: 14 },
+                { header: '작품수량', key: 'total_pieces', width: 10 },
+                { header: '현장실사', key: 'survey', width: 10 },
+                { header: '예상견적(VAT포함)', key: 'estimated', width: 18 },
+                { header: '확정견적(VAT포함)', key: 'final', width: 18 },
+                { header: '확정배차일', key: 'dispatch_date', width: 14 },
+                { header: '배정차량/팀', key: 'dispatch_info', width: 26 },
+                { header: '접수일시', key: 'createdAt', width: 20 },
+            ];
+
+            filteredQuotes.forEach((q) => {
+                ws.addRow({
+                    quote_number: q.quote_number,
+                    status: LOGISTICS_STATUS_META[q.status]?.label || q.status,
+                    organization: q.organization,
+                    name: q.name,
+                    phone: q.phone,
+                    email: q.email,
+                    route: `${REGION_LABELS[q.origin_region]} → ${REGION_LABELS[q.dest_region]}`,
+                    trip_type: TRIP_TYPE_LABELS[q.trip_type],
+                    total_pieces: q.total_pieces,
+                    survey: q.requires_site_survey ? '필요' : '일반',
+                    estimated: q.estimated_quote.totalWithVat,
+                    final: q.final_quote ? q.final_quote.totalWithVat : '',
+                    dispatch_date: q.dispatch?.confirmed_date || q.desired_schedule_date || '',
+                    dispatch_info: [q.dispatch?.vehicle_info, q.dispatch?.handler_team].filter(Boolean).join(' / '),
+                    createdAt: new Date(q.createdAt).toLocaleString('ko-KR'),
+                });
+            });
+
+            const buffer = await wb.xlsx.writeBuffer();
+            const blob = new Blob([buffer], {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `artsfactory-logistics-${new Date().toISOString().slice(0, 10)}.xlsx`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            toast.success('아트물류 견적 내역 엑셀 파일을 다운로드했습니다.');
+        } catch (err) {
+            console.error(err);
+            toast.error('엑셀 파일 생성 중 오류가 발생했습니다.');
+        }
+    };
+
+    if (selectedQuote) {
+        return (
+            <AdminLogisticsDetailPanel
+                quote={selectedQuote}
+                onBack={() => setSelectedQuoteId(null)}
+                onQuoteUpdated={handleQuoteUpdated}
+                onQuoteDeleted={handleQuoteDeleted}
+            />
+        );
+    }
+
+    return (
+        <div className="space-y-8 animate-in fade-in duration-500">
+            {/* Header & Sub-Tabs */}
+            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <span className="text-xs font-black tracking-[0.25em] text-[#C5A059] uppercase block mb-1">
+                            Art Logistics Operations
+                        </span>
+                        <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-black">
+                            아트물류 견적 · 배차 · 단가 관리
+                        </h2>
+                        <p className="text-xs sm:text-sm text-gray-600 mt-1">
+                            실시간 물류 견적 접수를 확인하고, 확정 견적 산출·배차 확정·공식 답변 발송 및 단가표를 통합 관리합니다.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={loadQuotes}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-black hover:text-white text-gray-800 text-xs font-bold transition-colors"
+                    >
+                        <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                        새로고침
+                    </button>
+                </div>
+
+                <div role="tablist" aria-label="아트물류 관리 탭" className="flex flex-wrap gap-2 border-t border-gray-100 pt-5">
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'quotes'}
+                        onClick={() => setActiveTab('quotes')}
+                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                            activeTab === 'quotes'
+                                ? 'bg-black text-white shadow-sm'
+                                : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
+                        }`}
+                    >
+                        <FileSpreadsheet className="w-4 h-4" />
+                        견적 문의 · 배차 관리 ({quotes.length})
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'schedule'}
+                        onClick={() => setActiveTab('schedule')}
+                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                            activeTab === 'schedule'
+                                ? 'bg-black text-white shadow-sm'
+                                : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
+                        }`}
+                    >
+                        <Calendar className="w-4 h-4" />
+                        배차 일정 타임라인 ({scheduledQuotes.length})
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'config'}
+                        onClick={() => setActiveTab('config')}
+                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                            activeTab === 'config'
+                                ? 'bg-black text-white shadow-sm'
+                                : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
+                        }`}
+                    >
+                        <Sliders className="w-4 h-4" />
+                        물류 단가표 설정
+                    </button>
+                </div>
+            </div>
+
+            {activeTab === 'config' ? (
+                <AdminLogisticsConfigTab />
+            ) : activeTab === 'schedule' ? (
+                <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5">
+                    <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+                        <div>
+                            <h3 className="text-base font-black text-black">배차 및 운송 예정 타임라인</h3>
+                            <p className="text-xs text-gray-600 mt-1">
+                                견적 발송·배차 확정·운송 중 건을 날짜순으로 정렬하여 일정 중복을 한눈에 확인합니다.
+                            </p>
+                        </div>
+                    </div>
+
+                    {scheduledQuotes.length === 0 ? (
+                        <div className="py-16 text-center text-sm text-gray-500">
+                            예정된 배차 일정이 없습니다.
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            {scheduledQuotes.map((q) => (
+                                <button
+                                    key={q._id}
+                                    type="button"
+                                    onClick={() => setSelectedQuoteId(q._id)}
+                                    className="w-full text-left p-5 rounded-2xl border border-gray-200 hover:border-black hover:shadow-sm transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                                >
+                                    <div className="flex items-start gap-4">
+                                        <div className="px-3.5 py-2 rounded-xl bg-[#F4F1EE] text-center min-w-[105px]">
+                                            <span className="text-[11px] font-bold text-gray-600 block">
+                                                {q.dispatch?.confirmed_date ? '확정 일정' : '희망 일정'}
+                                            </span>
+                                            <span className="text-xs font-mono font-black text-black">
+                                                {q.effectiveDate || '미정'}
+                                            </span>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span
+                                                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${LOGISTICS_STATUS_META[q.status].badgeClass}`}
+                                                >
+                                                    {LOGISTICS_STATUS_META[q.status].label}
+                                                </span>
+                                                <span className="font-mono text-xs text-gray-500">{q.quote_number}</span>
+                                                <span className="font-bold text-sm text-black">{q.organization}</span>
+                                            </div>
+                                            <p className="text-xs text-gray-700">
+                                                {REGION_LABELS[q.origin_region]} ➔ {REGION_LABELS[q.dest_region]} ·{' '}
+                                                {q.total_pieces}점 ·{' '}
+                                                {q.dispatch?.vehicle_info ||
+                                                    q.final_quote?.recommendedTruck ||
+                                                    q.estimated_quote.recommendedTruck}
+                                                {q.dispatch?.handler_team ? ` (${q.dispatch.handler_team})` : ''}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="text-right shrink-0">
+                                        <span className="text-xs text-gray-500 block">
+                                            {q.final_quote ? '확정 금액' : '예상 금액'}
+                                        </span>
+                                        <span className="font-mono font-black text-sm text-black">
+                                            ₩{(q.final_quote?.totalWithVat ?? q.estimated_quote.totalWithVat).toLocaleString()}
+                                        </span>
+                                    </div>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            ) : (
+                <>
+                    {/* KPI Summary Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                        <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm">
+                            <div className="flex items-center justify-between mb-3">
+                                <span className="text-xs font-bold text-gray-600">신규 접수 대기</span>
+                                <Clock className="w-5 h-5 text-amber-500" />
+                            </div>
+                            <p className="text-3xl font-black text-black">{summary.pending}건</p>
+                        </div>
+                        <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm">
+                            <div className="flex items-center justify-between mb-3">
+                                <span className="text-xs font-bold text-gray-600">검토 · 견적 발송</span>
+                                <Truck className="w-5 h-5 text-indigo-500" />
+                            </div>
+                            <p className="text-3xl font-black text-black">{summary.reviewing}건</p>
+                        </div>
+                        <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm">
+                            <div className="flex items-center justify-between mb-3">
+                                <span className="text-xs font-bold text-gray-600">배차 확정 · 운송 중</span>
+                                <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                            </div>
+                            <p className="text-3xl font-black text-black">{summary.confirmed}건</p>
+                        </div>
+                        <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm">
+                            <div className="flex items-center justify-between mb-3">
+                                <span className="text-xs font-bold text-gray-600">이번 달 확정 물류 매출</span>
+                                <TrendingUp className="w-5 h-5 text-[#C5A059]" />
+                            </div>
+                            <p className="text-2xl font-black font-mono text-black">
+                                ₩{summary.monthlyRevenue.toLocaleString()}
+                            </p>
+                        </div>
+                    </div>
+
+                    {legacyCount > 0 && (
+                        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center gap-2.5">
+                            <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+                            <span>
+                                기존 <strong>B2B 문의 내역</strong> 탭에 개편 이전 접수된 아트물류 문의{' '}
+                                <strong>{legacyCount}건</strong>이 보관되어 있습니다. 신규 접수 건은 모두 이 화면에 자동 기록됩니다.
+                            </span>
+                        </div>
+                    )}
+
+                    {/* Filter & Export Toolbar */}
+                    <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[260px]">
+                            <div className="relative flex-1 min-w-[220px] max-w-md">
+                                <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                                <input
+                                    type="text"
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="견적번호, 기관명, 담당자, 작품명 검색..."
+                                    aria-label="물류 견적 검색"
+                                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                                />
+                            </div>
+
+                            <select
+                                value={statusFilter}
+                                onChange={(e) => setStatusFilter(e.target.value as 'all' | LogisticsQuoteStatus)}
+                                aria-label="진행 상태 필터"
+                                className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm font-bold text-gray-800 bg-white focus:outline-none focus:ring-1 focus:ring-black"
+                            >
+                                <option value="all">전체 상태</option>
+                                {Object.entries(LOGISTICS_STATUS_META).map(([key, meta]) => (
+                                    <option key={key} value={key}>
+                                        {meta.label}
+                                    </option>
+                                ))}
+                            </select>
+
+                            <button
+                                type="button"
+                                onClick={() => setSurveyOnly((v) => !v)}
+                                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold border transition-colors ${
+                                    surveyOnly
+                                        ? 'bg-amber-600 text-white border-amber-600'
+                                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                                }`}
+                            >
+                                <AlertTriangle className="w-3.5 h-3.5" />
+                                현장실사 필요만
+                            </button>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={handleExportExcel}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F4F1EE] hover:bg-[#e5dfd8] text-[#121212] text-xs font-bold transition-colors"
+                        >
+                            <Download className="w-4 h-4 text-[#C5A059]" />
+                            엑셀 다운로드
+                        </button>
+                    </div>
+
+                    {/* Quotes Table */}
+                    <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+                        {loading ? (
+                            <div className="p-16 text-center text-sm text-gray-500">
+                                아트물류 견적 내역을 불러오는 중...
+                            </div>
+                        ) : filteredQuotes.length === 0 ? (
+                            <div className="p-16 text-center space-y-2">
+                                <Truck className="w-10 h-10 text-gray-300 mx-auto" />
+                                <p className="text-sm font-bold text-gray-700">조회된 물류 견적 요청이 없습니다.</p>
+                                <p className="text-xs text-gray-500">
+                                    고객이 `/logistics` 페이지에서 견적 상담을 신청하면 이곳에 실시간으로 등록됩니다.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left text-xs sm:text-sm">
+                                    <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-600 font-bold">
+                                        <tr>
+                                            <th className="p-4">견적번호 / 접수일</th>
+                                            <th className="p-4">기관 · 담당자</th>
+                                            <th className="p-4">운송 구간 / 유형</th>
+                                            <th className="p-4">작품 / 차량</th>
+                                            <th className="p-4 text-right">견적 금액 (VAT포함)</th>
+                                            <th className="p-4 text-center">상태</th>
+                                            <th className="p-4 text-right">관리</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {filteredQuotes.map((q) => {
+                                            const meta = LOGISTICS_STATUS_META[q.status];
+                                            const displayTotal =
+                                                q.final_quote?.totalWithVat ?? q.estimated_quote.totalWithVat;
+                                            return (
+                                                <tr
+                                                    key={q._id}
+                                                    onClick={() => setSelectedQuoteId(q._id)}
+                                                    className="hover:bg-gray-50/80 cursor-pointer transition-colors"
+                                                >
+                                                    <td className="p-4">
+                                                        <div className="font-mono text-xs font-black text-black">
+                                                            {q.quote_number}
+                                                        </div>
+                                                        <div className="text-[11px] text-gray-500 mt-0.5">
+                                                            {new Date(q.createdAt).toLocaleDateString('ko-KR')}
+                                                        </div>
+                                                    </td>
+                                                    <td className="p-4">
+                                                        <div className="font-bold text-black flex items-center gap-1.5">
+                                                            {q.organization}
+                                                            {q.requires_site_survey && (
+                                                                <span
+                                                                    title="현장 실사 필요"
+                                                                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-black"
+                                                                >
+                                                                    실사
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-xs text-gray-600 mt-0.5">
+                                                            {q.name} · {q.phone}
+                                                        </div>
+                                                    </td>
+                                                    <td className="p-4">
+                                                        <div className="font-medium text-gray-900 text-xs">
+                                                            {REGION_LABELS[q.origin_region]} ➔ {REGION_LABELS[q.dest_region]}
+                                                        </div>
+                                                        <div className="text-[11px] text-gray-500 mt-0.5">
+                                                            {TRIP_TYPE_LABELS[q.trip_type]}
+                                                            {(q.dispatch?.confirmed_date || q.desired_schedule_date) &&
+                                                                ` · ${q.dispatch?.confirmed_date || q.desired_schedule_date}`}
+                                                        </div>
+                                                    </td>
+                                                    <td className="p-4">
+                                                        <div className="text-xs font-bold text-gray-800">
+                                                            총 {q.total_pieces}점
+                                                        </div>
+                                                        <div className="text-[11px] text-gray-500 mt-0.5 truncate max-w-[170px]">
+                                                            {q.final_quote?.recommendedTruck ||
+                                                                q.estimated_quote.recommendedTruck}
+                                                        </div>
+                                                    </td>
+                                                    <td className="p-4 text-right font-mono">
+                                                        <div className="font-black text-black">
+                                                            ₩{displayTotal.toLocaleString()}
+                                                        </div>
+                                                        <div className="text-[11px] text-gray-500">
+                                                            {q.final_quote ? '확정 견적' : '자동 산출'}
+                                                        </div>
+                                                    </td>
+                                                    <td className="p-4 text-center">
+                                                        <span
+                                                            className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}
+                                                        >
+                                                            {meta.label}
+                                                        </span>
+                                                        {q.admin_reply && (
+                                                            <span className="block text-[10px] text-emerald-700 font-bold mt-1">
+                                                                답변완료
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="p-4 text-right">
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setSelectedQuoteId(q._id);
+                                                            }}
+                                                            className="px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors"
+                                                        >
+                                                            상세·답변
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}

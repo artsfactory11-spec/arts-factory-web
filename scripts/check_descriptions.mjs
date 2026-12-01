@@ -35,7 +35,9 @@ async function checkDescriptions() {
 
         // Check if models are already compiled
         const Artwork = mongoose.models.Artwork || mongoose.model('Artwork', artworkSchema);
-        const User = mongoose.models.User || mongoose.model('User', userSchema);
+        if (!mongoose.models.User) {
+            mongoose.model('User', userSchema);
+        }
 
         // Find artworks where description is empty, null, or missing
         const artworksMissingDescription = await Artwork.find({

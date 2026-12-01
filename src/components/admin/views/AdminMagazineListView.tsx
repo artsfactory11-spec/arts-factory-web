@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
+import Image from 'next/image';
 import {
     Plus,
     Search,
-    MoreHorizontal,
     Edit2,
     Trash2,
     Eye,
@@ -16,37 +16,68 @@ import {
 } from 'lucide-react';
 import { getAllMagazinesAdmin, deleteMagazine } from '@/app/actions/magazine';
 import { toggleMagazineFeatured } from '@/app/actions/admin';
+import { storage } from '@/lib/firebase';
+import { ref, deleteObject } from 'firebase/storage';
+import { useConfirm, useToast } from '@/components/common/UIProvider';
+import type { IMagazine } from './AdminMagazineEditorView';
+
+interface MagazineListItem extends IMagazine {
+    _id: string;
+    view_count?: number;
+    isFeatured?: boolean;
+    createdAt: string | Date;
+}
 
 interface AdminMagazineListViewProps {
-    onEdit: (magazine: any) => void;
+    onEdit: (magazine: MagazineListItem) => void;
     onCreate: () => void;
 }
 
 export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazineListViewProps) {
-    const [magazines, setMagazines] = useState([]);
+    const toast = useToast();
+    const confirm = useConfirm();
+    const [magazines, setMagazines] = useState<MagazineListItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [loadingId, setLoadingId] = useState<string | null>(null);
 
-    useEffect(() => {
-        fetchMagazines();
-    }, []);
-
     const fetchMagazines = async () => {
         setLoading(true);
         const res = await getAllMagazinesAdmin();
-        if (res.success) {
-            setMagazines(res.magazines);
+        if (res.success && Array.isArray(res.magazines)) {
+            setMagazines(res.magazines as MagazineListItem[]);
         }
         setLoading(false);
     };
 
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            fetchMagazines();
+        }, 0);
+        return () => clearTimeout(timer);
+    }, []);
+
     const handleDelete = async (id: string) => {
-        if (confirm('정말로 이 기사를 삭제하시겠습니까?')) {
-            const res = await deleteMagazine(id);
-            if (res.success) {
-                fetchMagazines();
+        const ok = await confirm({
+            title: '기사 삭제',
+            message: '정말로 이 기사를 삭제하시겠습니까?',
+            confirmText: '삭제',
+            danger: true,
+        });
+        if (!ok) return;
+        const res = await deleteMagazine(id);
+        if (res.success) {
+            if (res.storagePath) {
+                try {
+                    await deleteObject(ref(storage, res.storagePath));
+                } catch (err) {
+                    console.warn('Magazine storage cleanup skipped:', err);
+                }
             }
+            toast.success('매거진 기사가 삭제되었습니다.');
+            fetchMagazines();
+        } else {
+            toast.error(res.error || '삭제에 실패했습니다.');
         }
     };
 
@@ -55,18 +86,22 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
         try {
             const res = await toggleMagazineFeatured(id, isFeatured);
             if (res.success) {
-                setMagazines((prev: any) => prev.map((m: any) =>
-                    m._id === id ? { ...m, isFeatured } : m
-                ));
+                setMagazines((prev) =>
+                    prev.map((m) => (m._id === id ? { ...m, isFeatured } : m))
+                );
+                toast.success(isFeatured ? '홈 추천 기사로 지정되었습니다.' : '홈 추천이 해제되었습니다.');
+            } else {
+                toast.error(res.error || '추천 상태 변경에 실패했습니다.');
             }
         } finally {
             setLoadingId(null);
         }
     };
 
-    const filteredMagazines = magazines.filter((m: any) =>
-        m.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        m.category.toLowerCase().includes(searchTerm.toLowerCase())
+    const filteredMagazines = magazines.filter(
+        (m) =>
+            m.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            m.category.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
     return (
@@ -83,6 +118,7 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
                     />
                 </div>
                 <button
+                    type="button"
                     onClick={onCreate}
                     className="flex items-center gap-2 px-6 py-3 bg-black text-white rounded-xl text-sm font-bold hover:bg-gray-800 transition-all shadow-lg shadow-black/5 active:scale-95"
                 >
@@ -104,12 +140,20 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50">
-                            {filteredMagazines.map((mag: any) => (
+                            {filteredMagazines.map((mag) => (
                                 <tr key={mag._id} className="hover:bg-gray-50/30 transition-colors group">
                                     <td className="px-8 py-5">
                                         <div className="flex items-center gap-4">
-                                            <div className="w-16 h-12 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0">
-                                                <img src={mag.thumbnail_url} alt="" className="w-full h-full object-cover" />
+                                            <div className="relative w-16 h-12 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0">
+                                                {mag.thumbnail_url && (
+                                                    <Image
+                                                        src={mag.thumbnail_url}
+                                                        alt={mag.title}
+                                                        fill
+                                                        sizes="64px"
+                                                        className="object-cover"
+                                                    />
+                                                )}
                                             </div>
                                             <div>
                                                 <p className="font-bold text-gray-900 text-sm line-clamp-1">{mag.title}</p>
@@ -135,13 +179,16 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
                                     </td>
                                     <td className="px-6 py-5 text-center">
                                         <button
+                                            type="button"
                                             onClick={() => handleToggleFeatured(mag._id, !mag.isFeatured)}
                                             disabled={loadingId === mag._id}
-                                            className={`p-2 rounded-xl transition-all shadow-sm mx-auto flex items-center justify-center ${mag.isFeatured
-                                                    ? 'bg-yellow-50 text-yellow-400 border border-yellow-100'
+                                            className={`p-2 rounded-xl transition-all shadow-sm mx-auto flex items-center justify-center ${
+                                                mag.isFeatured
+                                                    ? 'bg-yellow-50 text-yellow-500 border border-yellow-100'
                                                     : 'bg-gray-50 text-gray-500 border border-gray-100 hover:text-gray-700 hover:bg-gray-100'
-                                                }`}
+                                            }`}
                                             title="홈페이지 추천 기사 노출"
+                                            aria-label="홈페이지 추천 기사 토글"
                                         >
                                             {loadingId === mag._id ? (
                                                 <Loader2 className="w-5 h-5 animate-spin text-gray-600" />
@@ -153,7 +200,7 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
                                     <td className="px-6 py-5">
                                         <div className="flex items-center gap-2">
                                             {mag.is_published ? (
-                                                <span className="flex items-center gap-1.5 text-xs font-black text-green-500 uppercase tracking-widest">
+                                                <span className="flex items-center gap-1.5 text-xs font-black text-green-600 uppercase tracking-widest">
                                                     <CheckCircle2 className="w-3 h-3" /> 공개 중
                                                 </span>
                                             ) : (
@@ -164,18 +211,22 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
                                         </div>
                                     </td>
                                     <td className="px-6 py-5 text-right">
-                                        <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                                        <div className="flex items-center justify-end gap-2 sm:opacity-0 sm:group-hover:opacity-100 transition-all">
                                             <button
+                                                type="button"
                                                 onClick={() => onEdit(mag)}
                                                 className="p-2 bg-gray-50 text-gray-600 rounded-lg hover:bg-black hover:text-white transition-all shadow-sm"
                                                 title="수정"
+                                                aria-label="기사 수정"
                                             >
                                                 <Edit2 className="w-4 h-4" />
                                             </button>
                                             <button
+                                                type="button"
                                                 onClick={() => handleDelete(mag._id)}
                                                 className="p-2 bg-red-50 text-red-500 rounded-lg hover:bg-red-500 hover:text-white transition-all shadow-sm"
                                                 title="삭제"
+                                                aria-label="기사 삭제"
                                             >
                                                 <Trash2 className="w-4 h-4" />
                                             </button>

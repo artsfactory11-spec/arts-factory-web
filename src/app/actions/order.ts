@@ -1,20 +1,20 @@
 'use server';
 
-import dbConnect from "@/lib/mongodb";
+import mongoose from "mongoose";
 import Order from "@/models/Order";
 import Artwork from "@/models/Artwork";
 import Subscription from "@/models/Subscription";
 import User from "@/models/User";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/route";
+import Settings from "@/models/Settings";
 import { revalidatePath } from "next/cache";
-
-// Bank Configuration (Can be moved to DB or Env later)
-const BANK_INFO = {
-    bankName: "Shinhan Bank",
-    accountNumber: "110-123-456789",
-    accountHolder: "Arts Factory Co., Ltd."
-};
+import {
+    requireSession,
+    requireAdmin,
+    isValidObjectId,
+    asCleanString,
+    getErrorMessage,
+} from "@/lib/auth-guards";
+import { notifyAdmins } from "@/lib/notifications";
 
 interface CreateOrderParams {
     items: {
@@ -33,162 +33,388 @@ interface CreateOrderParams {
     save_address?: boolean;
 }
 
+async function resolveBankInfo() {
+    const settings = await Settings.findOne({})
+        .select('bankName accountNumber accountHolder')
+        .lean<{ bankName?: string; accountNumber?: string; accountHolder?: string } | null>();
+
+    return {
+        bankName: settings?.bankName || 'IBK기업은행',
+        accountNumber: settings?.accountNumber || '187-082975-01-013',
+        accountHolder: settings?.accountHolder || '(예술공장)',
+    };
+}
+
+function addDaysSafe(baseDate: Date, days: number): Date {
+    const result = new Date(baseDate.getTime());
+    result.setDate(result.getDate() + days);
+    return result;
+}
+
 export async function createOrder(params: CreateOrderParams) {
     try {
-        await dbConnect();
-        const session = await getServerSession(authOptions);
-
-        if (!session || !session.user) {
-            return { success: false, error: "Authentication required" };
+        const auth = await requireSession();
+        if (!auth.ok) {
+            return { success: false, error: auth.error };
         }
 
-        const user = await User.findOne({ email: session.user.email });
-        if (!user) {
-            return { success: false, error: "User not found" };
+        if (!Array.isArray(params.items) || params.items.length === 0) {
+            return { success: false, error: "주문할 작품이 없습니다." };
         }
 
-        // Validate items
-        if (!params.items || params.items.length === 0) {
-            return { success: false, error: "No items in order" };
+        const depositorName = asCleanString(params.depositor_name, 100);
+        const recipient = asCleanString(params.shipping_address?.recipient, 100);
+        const phone = asCleanString(params.shipping_address?.phone, 40);
+        const address = asCleanString(params.shipping_address?.address, 300);
+        const detailAddress = asCleanString(params.shipping_address?.detailAddress, 200) ?? '';
+        const zipCode = asCleanString(params.shipping_address?.zipCode, 20);
+
+        if (!depositorName || !recipient || !phone || !address || !zipCode) {
+            return { success: false, error: "입금자명과 배송지 필수 항목을 모두 입력해 주세요." };
         }
 
+        // 중복 작품 ID 차단 및 유효성 검증
+        const seenIds = new Set<string>();
+        for (const item of params.items) {
+            if (!isValidObjectId(item.artwork_id)) {
+                return { success: false, error: "유효하지 않은 작품 ID가 포함되어 있습니다." };
+            }
+            if (item.type !== 'purchase' && item.type !== 'rental') {
+                return { success: false, error: "유효하지 않은 주문 유형입니다." };
+            }
+            if (seenIds.has(item.artwork_id)) {
+                return { success: false, error: "동일한 작품이 중복으로 포함되어 있습니다." };
+            }
+            seenIds.add(item.artwork_id);
+        }
+
+        // N+1 방지: 단일 배치 쿼리로 작품 조회 (작가명 포함해 주문 스냅샷 저장)
+        const artworks = await Artwork.find({ _id: { $in: Array.from(seenIds) } })
+            .populate('artist_id', 'name')
+            .lean<{
+                _id: { toString(): string };
+                title: string;
+                firebase_image_url?: string;
+                artist_id?: { name?: string } | null;
+                status: string;
+                rental_status?: string;
+                price: number;
+                rental_price: number;
+            }[]>();
+
+        const artworkMap = new Map(artworks.map((art) => [art._id.toString(), art]));
+        const verifiedItems: {
+            artwork_id: string;
+            price: number;
+            type: 'purchase' | 'rental';
+            rental_months?: number;
+            artwork_snapshot: { title: string; artist_name: string; image_url: string };
+        }[] = [];
         let total_amount = 0;
 
-        // Verify artworks and calculate total
         for (const item of params.items) {
-            const artwork = await Artwork.findById(item.artwork_id);
+            const artwork = artworkMap.get(item.artwork_id);
             if (!artwork) {
-                return { success: false, error: `Artwork not found: ${item.artwork_id}` };
+                return { success: false, error: "존재하지 않는 작품입니다." };
             }
             if (artwork.status !== 'approved') {
-                return { success: false, error: `Artwork not available: ${artwork.title}` };
+                return { success: false, error: `주문 불가능한 작품입니다: ${artwork.title}` };
+            }
+            if (artwork.rental_status && artwork.rental_status !== 'available') {
+                return { success: false, error: `현재 대여 중이거나 예약된 작품입니다: ${artwork.title}` };
             }
 
-            // Check availability (Simple check - can be enhanced)
-            // If purchase, check if sold. If rental, check if currently rented.
-            // For now, allow order creation, admin will verify availability on deposit confirm.
+            const authoritativePrice =
+                item.type === 'purchase' ? Number(artwork.price) : Number(artwork.rental_price);
 
-            total_amount += item.price;
+            if (!Number.isFinite(authoritativePrice) || authoritativePrice <= 0) {
+                return { success: false, error: `가격이 설정되지 않은 작품입니다: ${artwork.title}` };
+            }
+
+            verifiedItems.push({
+                artwork_id: item.artwork_id,
+                price: authoritativePrice,
+                type: item.type,
+                rental_months: item.type === 'rental' ? 3 : undefined,
+                artwork_snapshot: {
+                    title: artwork.title,
+                    artist_name: artwork.artist_id?.name || '작가 미상',
+                    image_url: artwork.firebase_image_url || '',
+                },
+            });
+            total_amount += authoritativePrice;
         }
 
-        // Create Order
+        const bankInfo = await resolveBankInfo();
+        const orderNumber = `AF-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+
+        const artworkIds = verifiedItems.map((i) => i.artwork_id);
+        const reserveResult = await Artwork.updateMany(
+            {
+                _id: { $in: artworkIds },
+                status: 'approved',
+                $or: [{ rental_status: 'available' }, { rental_status: { $exists: false } }],
+            },
+            { $set: { rental_status: 'processing' } }
+        );
+
+        if (reserveResult.modifiedCount !== artworkIds.length) {
+            await Artwork.updateMany(
+                { _id: { $in: artworkIds }, rental_status: 'processing' },
+                { $set: { rental_status: 'available' } }
+            );
+            return { success: false, error: "다른 고객이 방금 주문을 진행한 작품이 포함되어 있습니다." };
+        }
+
         const order = await Order.create({
-            user_id: user._id,
-            items: params.items,
+            order_number: orderNumber,
+            user_id: auth.user.id,
+            items: verifiedItems,
             total_amount,
             payment_method: 'bank_transfer',
-            depositor_name: params.depositor_name,
+            depositor_name: depositorName,
             status: 'pending_deposit',
-            shipping_address: params.shipping_address,
-            bank_info: BANK_INFO
+            shipping_address: {
+                recipient,
+                phone,
+                address,
+                detailAddress,
+                zipCode,
+            },
+            bank_info: bankInfo,
         });
 
-        // Save address to user profile if requested
         if (params.save_address) {
-            user.address = params.shipping_address.address;
-            user.detailAddress = params.shipping_address.detailAddress;
-            user.zipCode = params.shipping_address.zipCode;
-            user.phone = params.shipping_address.phone;
-            await user.save();
+            await User.findByIdAndUpdate(auth.user.id, {
+                $set: { address, detailAddress, zipCode, phone },
+            });
         }
+
+        await notifyAdmins({
+            type: 'order',
+            title: '신규 주문이 접수되었습니다.',
+            message: `${depositorName}님이 총 ${total_amount.toLocaleString()}원 주문을 신청했습니다.`,
+            link: '/admin',
+        });
+
+        revalidatePath('/admin');
+        revalidatePath('/mypage');
+        revalidatePath('/gallery');
 
         return {
             success: true,
             orderId: order._id.toString(),
-            bankInfo: BANK_INFO
+            totalAmount: total_amount,
+            bankInfo,
         };
-
-    } catch (error) {
+    } catch (error: unknown) {
         console.error("Create Order Error:", error);
-        return { success: false, error: "Failed to create order" };
+        return { success: false, error: getErrorMessage(error, "주문 생성에 실패했습니다.") };
     }
 }
 
 export async function confirmDeposit(orderId: string) {
     try {
-        await dbConnect();
-        const session = await getServerSession(authOptions);
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
 
-        if (!session || !session.user) {
-            return { success: false, error: "Unauthorized" };
+        if (!isValidObjectId(orderId)) {
+            return { success: false, error: "유효하지 않은 주문 ID입니다." };
         }
 
-        // Admin check
-        const admin = await User.findOne({ email: session.user.email });
-        if (!admin || admin.role !== 'admin') {
-            return { success: false, error: "Admin access required" };
-        }
+        const now = new Date();
+        const nextPaymentDue = addDaysSafe(now, 30);
+        const contractEndDate = addDaysSafe(now, 90);
 
-        const order = await Order.findById(orderId);
-        if (!order) {
-            return { success: false, error: "Order not found" };
-        }
+        const applyConfirmation = async (session?: mongoose.ClientSession) => {
+            const opt = session ? { session } : {};
+            const order = await Order.findOneAndUpdate(
+                { _id: orderId, status: 'pending_deposit' },
+                { $set: { status: 'paid', paid_at: now, confirmed_by: auth.user.id } },
+                { new: true, ...opt }
+            );
+            if (!order) {
+                throw new Error("NOT_PENDING");
+            }
 
-        if (order.status !== 'pending_deposit') {
-            return { success: false, error: "Order is not pending deposit" };
-        }
+            for (const item of order.items) {
+                if (item.type === 'rental') {
+                    await Subscription.create(
+                        [
+                            {
+                                user_id: order.user_id,
+                                artwork_id: item.artwork_id,
+                                order_id: order._id,
+                                status: 'active',
+                                billing_cycle: 'monthly',
+                                start_date: now,
+                                end_date: contractEndDate,
+                                next_payment_due: nextPaymentDue,
+                                monthly_fee: item.price,
+                                deposit_history: [
+                                    {
+                                        date: now,
+                                        amount: item.price,
+                                        confirmed_by: auth.user.email,
+                                        note: "초기 입금 확인 완료",
+                                    },
+                                ],
+                            },
+                        ],
+                        opt
+                    );
+                    await Artwork.findByIdAndUpdate(
+                        item.artwork_id,
+                        { $set: { rental_status: 'rented' } },
+                        opt
+                    );
+                } else {
+                    await Artwork.findByIdAndUpdate(
+                        item.artwork_id,
+                        { $set: { rental_status: 'sold' } },
+                        opt
+                    );
+                }
+            }
+        };
 
-        // Update Order Status
-        order.status = 'paid';
-        await order.save();
-
-        // Process Subscriptions for Rental Items
-        const rentalItems = order.items.filter((item: any) => item.type === 'rental');
-
-        for (const item of rentalItems) {
-            // Calculate rental period (Default 1 month)
-            const startDate = new Date();
-            const endDate = new Date();
-            endDate.setMonth(endDate.getMonth() + 1);
-
-            await Subscription.create({
-                user_id: order.user_id,
-                artwork_id: item.artwork_id,
-                order_id: order._id,
-                status: 'active',
-                billing_cycle: 'monthly',
-                start_date: startDate,
-                end_date: endDate,
-                next_payment_due: endDate,
-                monthly_fee: item.price,
-                deposit_history: [{
-                    date: new Date(),
-                    amount: item.price,
-                    confirmed_by: admin.email,
-                    note: "Initial Deposit Confirmed"
-                }]
+        // MongoDB Replica Set(Atlas) 환경에서는 트랜잭션 실행, 미지원 단독 인스턴스에서는 원자적 폴백
+        const dbSession = await mongoose.startSession();
+        try {
+            await dbSession.withTransaction(async () => {
+                await applyConfirmation(dbSession);
             });
+        } catch (txErr: unknown) {
+            const msg = txErr instanceof Error ? txErr.message : String(txErr);
+            if (msg === "NOT_PENDING") {
+                return { success: false, error: "입금 대기 상태의 주문을 찾을 수 없습니다." };
+            }
+            if (msg.includes("Transaction numbers are only allowed")) {
+                await applyConfirmation();
+            } else {
+                throw txErr;
+            }
+        } finally {
+            await dbSession.endSession();
         }
 
-        revalidatePath('/admin/orders');
+        revalidatePath('/admin');
+        revalidatePath('/mypage');
+        revalidatePath('/gallery');
+        revalidatePath('/');
         return { success: true };
-
-    } catch (error) {
+    } catch (error: unknown) {
         console.error("Confirm Deposit Error:", error);
-        return { success: false, error: "Failed to confirm deposit" };
+        return { success: false, error: getErrorMessage(error, "입금 확인 처리에 실패했습니다.") };
+    }
+}
+
+export async function updateOrderStatus(
+    orderId: string,
+    status: 'pending_deposit' | 'paid' | 'shipping' | 'completed' | 'cancelled'
+) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (!isValidObjectId(orderId)) {
+            return { success: false, error: "유효하지 않은 주문 ID입니다." };
+        }
+        if (!['pending_deposit', 'paid', 'shipping', 'completed', 'cancelled'].includes(status)) {
+            return { success: false, error: "유효하지 않은 주문 상태입니다." };
+        }
+
+        const updateSet: Record<string, unknown> = { status };
+        if (status === 'shipping') updateSet.shipped_at = new Date();
+        if (status === 'completed') updateSet.delivered_at = new Date();
+
+        const order = await Order.findByIdAndUpdate(
+            orderId,
+            { $set: updateSet },
+            { new: true, runValidators: true }
+        );
+        if (!order) return { success: false, error: "주문을 찾을 수 없습니다." };
+
+        // 주문 취소 시 선점되었던 작품 상태 복구
+        if (status === 'cancelled') {
+            const artworkIds = order.items.map((item: { artwork_id: unknown }) => item.artwork_id);
+            await Artwork.updateMany(
+                { _id: { $in: artworkIds }, rental_status: { $in: ['processing', 'rented', 'sold'] } },
+                { $set: { rental_status: 'available' } }
+            );
+            await Subscription.updateMany(
+                { order_id: order._id, status: 'active' },
+                { $set: { status: 'cancelled' } }
+            );
+        }
+
+        revalidatePath('/admin');
+        revalidatePath('/mypage');
+        revalidatePath('/gallery');
+        return { success: true };
+    } catch (error: unknown) {
+        console.error("Update Order Status Error:", error);
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+export async function updateOrderTracking(
+    orderId: string,
+    data: { tracking_carrier?: string; tracking_number?: string; cancellation_reason?: string }
+) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (!isValidObjectId(orderId)) {
+            return { success: false, error: "유효하지 않은 주문 ID입니다." };
+        }
+
+        const updateSet: Record<string, unknown> = {};
+        if (data.tracking_carrier !== undefined) {
+            updateSet.tracking_carrier = asCleanString(data.tracking_carrier, 100) || '';
+        }
+        if (data.tracking_number !== undefined) {
+            updateSet.tracking_number = asCleanString(data.tracking_number, 100) || '';
+            if (updateSet.tracking_number) {
+                updateSet.shipped_at = new Date();
+            }
+        }
+        if (data.cancellation_reason !== undefined) {
+            updateSet.cancellation_reason = asCleanString(data.cancellation_reason, 500) || '';
+        }
+
+        const order = await Order.findByIdAndUpdate(
+            orderId,
+            { $set: updateSet },
+            { new: true, runValidators: true }
+        );
+        if (!order) return { success: false, error: "주문을 찾을 수 없습니다." };
+
+        revalidatePath('/admin');
+        revalidatePath('/mypage');
+        return { success: true };
+    } catch (error: unknown) {
+        console.error("Update Order Tracking Error:", error);
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
 export async function getAdminOrders() {
     try {
-        await dbConnect();
-        const session = await getServerSession(authOptions);
-
-        if (!session || !session.user) return { success: false, error: "Unauthorized" };
-
-        // Admin check
-        const admin = await User.findOne({ email: session.user.email });
-        if (!admin || admin.role !== 'admin') return { success: false, error: "Forbidden" };
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error, orders: [] };
 
         const orders = await Order.find({})
             .populate('user_id', 'name email')
             .populate('items.artwork_id', 'title')
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 })
+            .limit(300)
+            .lean();
 
         return { success: true, orders: JSON.parse(JSON.stringify(orders)) };
-
-    } catch (error) {
+    } catch (error: unknown) {
         console.error("Get Admin Orders Error:", error);
-        return { success: false, error: "Failed to fetch orders" };
+        return { success: false, error: getErrorMessage(error, "주문 목록 조회에 실패했습니다."), orders: [] };
     }
 }

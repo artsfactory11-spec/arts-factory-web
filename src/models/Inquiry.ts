@@ -14,14 +14,17 @@ export interface IInquiry extends Document {
 }
 
 const InquirySchema: Schema = new Schema({
-    name: { type: String, required: true },
-    email: { type: String, required: true },
-    phone: { type: String, required: true },
+    name: { type: String, required: true, trim: true },
+    email: { type: String, required: true, trim: true, lowercase: true },
+    phone: { type: String, required: true, trim: true },
     organization: { type: String },
     type: { type: String, enum: ['purchase', 'rental', 'general'], required: true },
     artwork_id: { type: Schema.Types.ObjectId, ref: 'Artwork' },
     message: { type: String },
     status: { type: String, enum: ['pending', 'contacted', 'completed'], default: 'pending' },
 }, { timestamps: true });
+
+InquirySchema.index({ status: 1, createdAt: -1 });
+InquirySchema.index({ artwork_id: 1 });
 
 export default mongoose.models.Inquiry || mongoose.model<IInquiry>('Inquiry', InquirySchema);

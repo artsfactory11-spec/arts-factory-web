@@ -1,5 +1,5 @@
-@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css');
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600;700&family=Noto+Serif+KR:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Noto+Serif+KR:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 
 @theme {
@@ -46,6 +46,8 @@
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
+    word-break: keep-all;
+    overflow-wrap: break-word;
     @apply antialiased selection:bg-black/10;
   }
 
@@ -79,7 +81,7 @@
     pointer-events: none;
     z-index: 50;
     opacity: 0.04;
-    background-image: url("https://grainy-gradients.vercel.app/noise.svg");
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
     filter: contrast(150%) brightness(100%);
   }
 
@@ -103,6 +105,45 @@
     -webkit-mask-size: 100% 200%;
     mask-size: 100% 200%;
     transition: mask-position 1s ease-out;
+  }
+
+  /* Native CSS replacement for tailwindcss-animate utilities */
+  @keyframes af-enter {
+    from {
+      opacity: var(--af-enter-opacity, 1);
+      transform: translate3d(0, var(--af-enter-translate-y, 0), 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  .animate-in {
+    animation-name: af-enter;
+    animation-duration: 500ms;
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    animation-fill-mode: both;
+  }
+
+  .fade-in {
+    --af-enter-opacity: 0;
+  }
+
+  .slide-in-from-bottom-2 {
+    --af-enter-translate-y: 0.5rem;
+  }
+
+  .slide-in-from-bottom-3 {
+    --af-enter-translate-y: 0.75rem;
+  }
+
+  .slide-in-from-bottom-4 {
+    --af-enter-translate-y: 1rem;
+  }
+
+  .slide-in-from-top-2 {
+    --af-enter-translate-y: -0.5rem;
   }
 }
 

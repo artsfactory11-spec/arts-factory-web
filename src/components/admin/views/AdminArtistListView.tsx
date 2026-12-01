@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     Search,
     Mail,
@@ -18,6 +18,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { toggleArtistSpotlight, updatePartnerStatus, deleteArtist } from '@/app/actions/admin';
 import { Check, X, Trash2 } from 'lucide-react';
+import { useConfirm, useToast } from '@/components/common/UIProvider';
 
 export interface IArtist {
     _id: string;
@@ -47,7 +48,12 @@ interface AdminArtistListViewProps {
 }
 
 const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListViewProps) => {
+    const toast = useToast();
+    const confirm = useConfirm();
     const [users, setUsers] = useState(initialUsers);
+    useEffect(() => {
+        setUsers(initialUsers);
+    }, [initialUsers]);
     const [searchTerm, setSearchTerm] = useState('');
     const [loadingId, setLoadingId] = useState<string | null>(null);
 
@@ -78,15 +84,22 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
     };
 
     const handleDelete = async (user: IArtist) => {
-        if (!confirm(`'${user.name}' 작가를 정말로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`)) return;
+        const ok = await confirm({
+            title: '작가 삭제',
+            message: `'${user.name}' 작가를 정말로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.`,
+            confirmText: '삭제',
+            danger: true,
+        });
+        if (!ok) return;
 
         setLoadingId(user._id);
         try {
             const res = await deleteArtist(user._id);
             if (res.success) {
                 setUsers(prev => prev.filter(u => u._id !== user._id));
+                toast.success('작가가 삭제되었습니다.');
             } else {
-                alert('작가 삭제에 실패했습니다: ' + res.error);
+                toast.error('작가 삭제에 실패했습니다: ' + res.error);
             }
         } finally {
             setLoadingId(null);

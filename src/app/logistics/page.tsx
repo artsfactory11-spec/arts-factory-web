@@ -4,8 +4,9 @@ import TrustBadges from '@/components/logistics/TrustBadges';
 import LogisticsCalculator from '@/components/logistics/LogisticsCalculator';
 import LogisticsSOP from '@/components/logistics/LogisticsSOP';
 import LogisticsFAQ from '@/components/logistics/LogisticsFAQ';
+import { fetchLogisticsConfig } from '@/lib/queries';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60;
 
 export const metadata: Metadata = {
     title: '미술품 전문 물류 & 설치 (Art Logistics) | Arts Factory',
@@ -17,7 +18,9 @@ export const metadata: Metadata = {
     },
 };
 
-export default function LogisticsPage() {
+export default async function LogisticsPage() {
+    const pricingConfig = await fetchLogisticsConfig();
+
     return (
         <main className="min-h-screen bg-[#F4F1EE] text-[#121212] selection:bg-[#C5A059] selection:text-white">
             {/* 1. 히어로 섹션 */}
@@ -27,7 +30,7 @@ export default function LogisticsPage() {
             <TrustBadges />
 
             {/* 3. 실시간 아트 물류 자동 견적 계산기 (#calculator) */}
-            <LogisticsCalculator />
+            <LogisticsCalculator pricingConfig={pricingConfig} />
 
             {/* 4. 운송 표준 프로세스 (SOP 5단계) */}
             <LogisticsSOP />

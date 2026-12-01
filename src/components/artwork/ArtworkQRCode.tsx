@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import QRCode from 'react-qr-code';
 import { QrCode, Download, Check, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface ArtworkQRCodeProps {
     artworkId: string;
@@ -17,6 +18,9 @@ export default function ArtworkQRCode({ artworkId, title, artistName, price }: A
     const [isDownloading, setIsDownloading] = useState(false);
     const qrRef = useRef<HTMLDivElement>(null);
 
+    const closeQr = useCallback(() => setIsOpen(false), []);
+    const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, closeQr);
+
     const shareUrl = typeof window !== 'undefined' 
         ? `${window.location.origin}/artwork/${artworkId}` 
         : '';
@@ -26,7 +30,10 @@ export default function ArtworkQRCode({ artworkId, title, artistName, price }: A
         setIsDownloading(true);
 
         const svg = qrRef.current.querySelector('svg');
-        if (!svg) return;
+        if (!svg) {
+            setIsDownloading(false);
+            return;
+        }
 
         const svgData = new XMLSerializer().serializeToString(svg);
         const canvas = document.createElement('canvas');
@@ -47,8 +54,9 @@ export default function ArtworkQRCode({ artworkId, title, artistName, price }: A
                 ctx.fillStyle = '#000000';
                 ctx.font = '900 54px sans-serif'; // 크기 키움 (32px -> 54px)
                 ctx.textAlign = 'center';
-                ctx.letterSpacing = '12px'; // 간격 넓힘
+                ctx.letterSpacing = '12px';
                 ctx.fillText('ARTS FACTORY', canvas.width / 2, 120);
+                ctx.letterSpacing = '0px'; // 한글 작품/작가명 자간 붕괴 방지
 
                 // 3. QR 코드 배치 (중앙 상단)
                 // QR 이미지를 600x600 크기로 중앙에 배치
@@ -126,6 +134,11 @@ export default function ArtworkQRCode({ artworkId, title, artistName, price }: A
 
                         {/* Modal */}
                         <motion.div
+                            ref={dialogRef}
+                            tabIndex={-1}
+                            role="dialog"
+                            aria-modal="true"
+                            aria-label={`${title} QR 코드`}
                             initial={{ opacity: 0, scale: 0.9, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 20 }}

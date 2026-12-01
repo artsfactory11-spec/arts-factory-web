@@ -12,6 +12,7 @@ import {
 import { uploadImageAsWebP } from '@/lib/upload';
 import { createMagazine, updateMagazine } from '@/app/actions/magazine';
 import Image from 'next/image';
+import { useToast } from '@/components/common/UIProvider';
 
 export interface IMagazine {
     _id?: string;
@@ -19,6 +20,7 @@ export interface IMagazine {
     content: string;
     category: string;
     thumbnail_url: string;
+    thumbnail_storage_path?: string;
     is_published: boolean;
     createdAt?: string | Date;
 }
@@ -30,6 +32,7 @@ interface AdminMagazineEditorViewProps {
 }
 
 export default function AdminMagazineEditorView({ initialData, onBack, onSuccess }: AdminMagazineEditorViewProps) {
+    const toast = useToast();
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
     const [thumbnailPreview, setThumbnailPreview] = useState<string | null>(initialData?.thumbnail_url || null);
@@ -40,6 +43,7 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
         content: initialData?.content || '',
         category: initialData?.category || 'Story',
         thumbnail_url: initialData?.thumbnail_url || '',
+        thumbnail_storage_path: initialData?.thumbnail_storage_path || '',
         is_published: initialData?.is_published ?? true,
     });
 
@@ -55,16 +59,20 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
 
         setLoading(true);
         try {
-            const { downloadURL } = await uploadImageAsWebP(file, 'magazine', {
+            const { downloadURL, storagePath } = await uploadImageAsWebP(file, 'magazine', {
                 maxSizeMB: 0.8,
                 maxWidthOrHeight: 1200
             });
 
             setThumbnailPreview(downloadURL);
-            setFormData(prev => ({ ...prev, thumbnail_url: downloadURL }));
+            setFormData(prev => ({
+                ...prev,
+                thumbnail_url: downloadURL,
+                thumbnail_storage_path: storagePath,
+            }));
         } catch (error) {
             console.error("Image upload failed:", error);
-            alert("이미지 업로드에 실패했습니다.");
+            toast.error("이미지 업로드에 실패했습니다.");
         } finally {
             setLoading(false);
         }
@@ -73,7 +81,7 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!formData.title || !formData.content || !formData.thumbnail_url) {
-            alert("제목, 내용, 썸네일은 필수 항목입니다.");
+            toast.error("제목, 내용, 썸네일은 필수 항목입니다.");
             return;
         }
 
@@ -85,13 +93,14 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
 
             if (res.success) {
                 setSuccess(true);
-                setTimeout(onSuccess, 1500);
+                toast.success(initialData ? '매거진 기사가 수정되었습니다.' : '매거진 기사가 등록되었습니다.');
+                setTimeout(onSuccess, 1000);
             } else {
-                alert(res.error || "매거진 등록에 실패했습니다.");
+                toast.error(res.error || "매거진 등록에 실패했습니다.");
             }
         } catch (error) {
             console.error("Failed to save magazine:", error);
-            alert("서버 오류가 발생했습니다.");
+            toast.error("서버 오류가 발생했습니다.");
         } finally {
             setLoading(false);
         }

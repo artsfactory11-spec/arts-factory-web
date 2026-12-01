@@ -1,19 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, Suspense } from 'react';
 import { signIn } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { seedAdmin } from '@/app/actions/auth-setup';
 
-export default function LoginPage() {
+function getSafeCallbackUrl(raw: string | null, fallback: string): string {
+    if (!raw) return fallback;
+    if (raw.startsWith('/') && !raw.startsWith('//')) return raw;
+    return fallback;
+}
+
+function PartnerLoginForm() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
-    const [seedMessage, setSeedMessage] = useState('');
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -30,121 +35,119 @@ export default function LoginPage() {
             if (res?.error) {
                 setError(res.error);
             } else {
-                // 로그인 성공 시 홈으로 이동 (필요시 역할별 분기 가능)
-                router.push('/');
+                const nextUrl = getSafeCallbackUrl(searchParams.get('callbackUrl'), '/partner');
+                router.push(nextUrl);
                 router.refresh();
             }
-        } catch (err) {
+        } catch {
             setError('로그인 중 오류가 발생했습니다.');
         } finally {
             setLoading(false);
         }
     };
 
-    const handleSeed = async () => {
-        setLoading(true);
-        const res = await seedAdmin();
-        if (res.success) {
-            setSeedMessage('Admin account ready (artrental)');
-            setEmail('artrental');
-        } else {
-            setError('System init failed: ' + res.error);
-        }
-        setLoading(false);
-    };
-
     return (
-        <main className="min-h-screen bg-white flex items-center justify-center p-6">
-            <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.8 }}
-                className="max-w-md w-full bg-white border border-gray-100 p-12 shadow-2xl"
-            >
-                <div className="text-center mb-12">
-                    <h1 className="text-4xl font-serif font-light italic text-black mb-4">Partner Login</h1>
-                    <p className="text-gray-600 text-xs font-black tracking-widest uppercase">
-                        Arts Factory Management
-                    </p>
+        <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6 }}
+            className="max-w-md w-full bg-white rounded-[32px] border border-gray-100 p-10 sm:p-12 shadow-2xl"
+        >
+            <div className="text-center mb-10">
+                <span className="text-xs font-black tracking-[0.25em] text-accent uppercase block mb-3">
+                    Partner Portal
+                </span>
+                <h1 className="text-4xl font-serif font-light italic text-charcoal mb-2">Partner Login</h1>
+                <p className="text-gray-600 text-xs font-bold tracking-widest uppercase">
+                    Arts Factory Artist Management
+                </p>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-8">
+                {error && (
+                    <div className="p-4 bg-red-50 text-red-600 text-xs font-semibold rounded-xl border border-red-100">
+                        {error}
+                    </div>
+                )}
+
+                <div className="space-y-6">
+                    <div className="group relative">
+                        <label
+                            htmlFor="partner-email"
+                            className="text-xs font-black tracking-widest text-gray-600 uppercase mb-2 block group-focus-within:text-black"
+                        >
+                            이메일
+                        </label>
+                        <input
+                            id="partner-email"
+                            required
+                            type="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            className="w-full bg-transparent border-b border-gray-200 py-3 text-base focus:outline-none focus:border-black transition-all"
+                            placeholder="artist@example.com"
+                        />
+                    </div>
+
+                    <div className="group relative">
+                        <label
+                            htmlFor="partner-password"
+                            className="text-xs font-black tracking-widest text-gray-600 uppercase mb-2 block group-focus-within:text-black"
+                        >
+                            비밀번호
+                        </label>
+                        <input
+                            id="partner-password"
+                            required
+                            type="password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            className="w-full bg-transparent border-b border-gray-200 py-3 text-base focus:outline-none focus:border-black transition-all"
+                            placeholder="••••••••"
+                        />
+                    </div>
                 </div>
 
-                <form onSubmit={handleSubmit} className="space-y-8">
-                    {error && (
-                        <div className="p-4 bg-red-50 text-red-500 text-xs font-semibold rounded-sm border border-red-100">
-                            {error}
-                        </div>
-                    )}
+                <div className="pt-4">
+                    <button
+                        disabled={loading}
+                        type="submit"
+                        className="w-full py-5 bg-charcoal text-white rounded-full text-xs sm:text-sm font-black tracking-[0.25em] uppercase hover:bg-accent transition-colors shadow-xl disabled:opacity-50"
+                    >
+                        {loading ? '인증 중...' : '파트너 로그인'}
+                    </button>
+                </div>
 
-                    <div className="space-y-6">
-                        <div className="group relative">
-                            <label className="text-xs font-black tracking-widest text-gray-600 uppercase mb-2 block group-focus-within:text-black">
-                                ID or Email
-                            </label>
-                            <input
-                                required
-                                type="text"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                className="w-full bg-transparent border-b border-gray-200 py-3 text-lg font-serif focus:outline-none focus:border-black transition-all"
-                                placeholder="artrental or email"
-                            />
-                        </div>
-
-                        <div className="group relative">
-                            <label className="text-xs font-black tracking-widest text-gray-600 uppercase mb-2 block group-focus-within:text-black">
-                                Password
-                            </label>
-                            <input
-                                required
-                                type="password"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                className="w-full bg-transparent border-b border-gray-200 py-3 text-lg font-serif focus:outline-none focus:border-black transition-all"
-                                placeholder="••••••••"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="pt-6">
-                        <button
-                            disabled={loading}
-                            type="submit"
-                            className="w-full py-6 bg-black text-white text-xs sm:text-sm font-black tracking-[0.25em] uppercase hover:bg-zinc-800 transition-colors shadow-xl"
+                <div className="text-center space-y-4 pt-6 border-t border-gray-100">
+                    <p className="text-xs text-gray-600 font-medium">
+                        아직 계정이 없으신가요?
+                    </p>
+                    <div className="flex flex-col gap-3">
+                        <Link
+                            href="/signup"
+                            className="inline-block text-xs font-black tracking-[0.2em] text-charcoal uppercase hover:text-accent transition-colors"
                         >
-                            {loading ? 'Authenticating...' : 'Sign In'}
-                        </button>
-
-                        {/* Hidden/Temporary Seed Trigger */}
-                        <button
-                            type="button"
-                            onClick={handleSeed}
-                            className="w-full mt-4 py-2 border border-dashed border-gray-200 text-xs font-black tracking-widest text-gray-500 uppercase hover:text-gray-700 hover:border-gray-400 transition-all"
+                            일반 회원가입
+                        </Link>
+                        <Link
+                            href="/partner/join"
+                            className="inline-block text-xs font-black tracking-[0.2em] text-accent uppercase hover:underline underline-offset-4 transition-all"
                         >
-                            {seedMessage || "Initialize Management Account"}
-                        </button>
+                            작가(파트너) 신청하기
+                        </Link>
                     </div>
+                </div>
+            </form>
+        </motion.div>
+    );
+}
 
-                    <div className="text-center space-y-4 pt-6">
-                        <p className="text-xs text-gray-600 font-medium uppercase tracking-tight">
-                            아직 계정이 없으신가요?
-                        </p>
-                        <div className="flex flex-col gap-4">
-                            <Link
-                                href="/signup"
-                                className="inline-block text-xs font-black tracking-[0.2em] text-charcoal uppercase border-b border-charcoal/20 hover:border-charcoal transition-all"
-                            >
-                                일반 회원가입
-                            </Link>
-                            <Link
-                                href="/partner/join"
-                                className="inline-block text-xs font-black tracking-[0.2em] text-accent uppercase border-b border-accent/20 hover:border-accent transition-all"
-                            >
-                                작가(파트너) 신청하기
-                            </Link>
-                        </div>
-                    </div>
-                </form>
-            </motion.div>
+export default function PartnerLoginPage() {
+    return (
+        <main className="min-h-screen bg-surface grain flex items-center justify-center p-6">
+            <Suspense fallback={<div className="text-sm text-gray-500">로딩 중...</div>}>
+                <PartnerLoginForm />
+            </Suspense>
         </main>
     );
 }

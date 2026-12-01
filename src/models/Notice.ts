@@ -21,7 +21,7 @@ export interface INotice extends Omit<IBaseNotice, '_id'>, Document {
 }
 
 const NoticeSchema: Schema = new Schema({
-    title: { type: String, required: true },
+    title: { type: String, required: true, trim: true },
     content: { type: String, required: true },
     images: [{
         url: { type: String, required: true },
@@ -33,7 +33,7 @@ const NoticeSchema: Schema = new Schema({
     priority: { type: Number, default: 0 },
 }, { timestamps: true });
 
-// 기간 내 활성화된 공지사항을 찾는 인덱스
-NoticeSchema.index({ startDate: 1, endDate: 1, isActive: 1 });
+// ESR 규칙 준수: Equality(isActive) → Sort(priority) → Range(startDate, endDate)
+NoticeSchema.index({ isActive: 1, priority: -1, startDate: 1, endDate: 1 });
 
 export default mongoose.models.Notice || mongoose.model<INotice>('Notice', NoticeSchema);

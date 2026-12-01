@@ -1,15 +1,15 @@
-export const dynamic = 'force-dynamic';
+export const revalidate = 60;
 
-import { getMagazineById } from "@/app/actions/magazine";
+import { fetchPublishedMagazineById } from "@/lib/queries";
 import Link from "next/link";
 import NextImage from "next/image";
-import { Clock, Eye, ChevronLeft, Calendar, User, Share2 } from "lucide-react";
+import { Clock, Eye, ChevronLeft, Calendar, User } from "lucide-react";
 import ShareButton from "@/components/magazine/ShareButton";
 import { Metadata, ResolvingMetadata } from "next";
 import MagazineEditorial from "@/components/magazine/MagazineEditorial";
 
 interface Props {
-    params: { id: string };
+    params: Promise<{ id: string }>;
 }
 
 export async function generateMetadata(
@@ -17,29 +17,29 @@ export async function generateMetadata(
     parent: ResolvingMetadata
 ): Promise<Metadata> {
     const { id } = await params;
-    const res = await getMagazineById(id);
-    if (!res.success || !res.magazine) return { title: 'Magazine | Arts Factory' };
+    const magazine = await fetchPublishedMagazineById(id, false);
+    if (!magazine) return { title: 'Magazine' };
 
-    const magazine = res.magazine;
     const previousImages = (await parent).openGraph?.images || [];
+    const plainDesc = magazine.content?.replace(/<[^>]*>?/gm, '').substring(0, 160);
 
     return {
-        title: `${magazine.title} | Arts Factory Magazine`,
-        description: magazine.content?.replace(/<[^>]*>?/gm, '').substring(0, 160),
+        title: `${magazine.title} | Magazine`,
+        description: plainDesc,
         openGraph: {
             title: magazine.title,
-            description: magazine.content?.replace(/<[^>]*>?/gm, '').substring(0, 160),
+            description: plainDesc,
             images: [magazine.thumbnail_url, ...previousImages],
             type: 'article',
         },
     };
 }
 
-export default async function MagazineDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MagazineDetailPage({ params }: Props) {
     const { id } = await params;
-    const res = await getMagazineById(id);
+    const magazine = await fetchPublishedMagazineById(id, true);
 
-    if (!res.success || !res.magazine) {
+    if (!magazine) {
         return (
             <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
                 <div className="w-20 h-20 bg-gray-50 rounded-3xl flex items-center justify-center mb-8 text-gray-400">
@@ -53,27 +53,27 @@ export default async function MagazineDetailPage({ params }: { params: Promise<{
         );
     }
 
-    const { magazine } = res;
-
     // 가상의 읽기 시간 계산 (본문 텍스트 기준)
     const wordCount = magazine.content?.replace(/<[^>]*>?/gm, '').split(/\s+/).length || 0;
-    const readTime = Math.ceil(wordCount / 200);
+    const readTime = Math.max(1, Math.ceil(wordCount / 200));
 
     return (
         <main className="min-h-screen bg-white">
-            {/* Minimal Navigation */}
-            <nav className="fixed top-0 left-0 right-0 z-50 px-6 lg:px-12 py-8 flex justify-between items-center bg-white/80 backdrop-blur-md border-b border-gray-50">
-                <Link href="/magazine" className="flex items-center gap-2 text-gray-600 hover:text-black transition-all font-black text-xs sm:text-sm tracking-widest uppercase group">
-                    <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" /> Back to Magazine
-                </Link>
-                <div className="flex gap-8 text-xs font-black tracking-widest uppercase text-gray-500">
-                    <Link href="/" className="hover:text-black transition-colors">Artworks</Link>
-                    <Link href="/artists" className="hover:text-black transition-colors">Artists</Link>
+            {/* Inline Sub-Navigation (avoids colliding with global Navbar) */}
+            <div className="max-w-7xl mx-auto px-6 lg:px-12 pt-8">
+                <div className="flex justify-between items-center py-4 border-b border-gray-100">
+                    <Link href="/magazine" className="flex items-center gap-2 text-gray-600 hover:text-black transition-all font-black text-xs sm:text-sm tracking-widest uppercase group">
+                        <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" /> Back to Magazine
+                    </Link>
+                    <div className="flex gap-8 text-xs font-black tracking-widest uppercase text-gray-500">
+                        <Link href="/gallery" className="hover:text-black transition-colors">Artworks</Link>
+                        <Link href="/artists" className="hover:text-black transition-colors">Artists</Link>
+                    </div>
                 </div>
-            </nav>
+            </div>
 
             {/* Article Header */}
-            <header className="pt-48 pb-24 px-6 lg:px-12">
+            <header className="pt-16 pb-20 px-6 lg:px-12">
                 <div className="max-w-4xl mx-auto">
                     <div className="flex flex-col items-center text-center space-y-8">
                         <div className="flex items-center gap-4">

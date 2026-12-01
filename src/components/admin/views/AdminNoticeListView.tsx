@@ -3,23 +3,33 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, Edit2, Trash2, Eye, EyeOff, Calendar } from 'lucide-react';
 import { getNotices, deleteNotice, toggleNoticeActive } from '@/app/actions/notice';
+import { storage } from '@/lib/firebase';
+import { ref, deleteObject } from 'firebase/storage';
 import Image from 'next/image';
+import type { IBaseNotice } from '@/models/Notice';
+import { useConfirm, useToast } from '@/components/common/UIProvider';
+
+interface NoticeListItem extends IBaseNotice {
+    _id: string;
+}
 
 interface AdminNoticeListViewProps {
-    onEdit: (notice: any) => void;
+    onEdit: (notice: NoticeListItem) => void;
     onCreate: () => void;
 }
 
 export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeListViewProps) {
-    const [notices, setNotices] = useState<any[]>([]);
+    const toast = useToast();
+    const confirm = useConfirm();
+    const [notices, setNotices] = useState<NoticeListItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
 
     const loadNotices = async () => {
         setLoading(true);
         const res = await getNotices();
-        if (res.success) {
-            setNotices(res.notices);
+        if (res.success && Array.isArray(res.notices)) {
+            setNotices(res.notices as NoticeListItem[]);
         }
         setLoading(false);
     };
@@ -32,11 +42,24 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
     }, []);
 
     const handleDelete = async (id: string) => {
-        if (confirm('정말 삭제하시겠습니까?')) {
-            const res = await deleteNotice(id);
-            if (res.success) {
-                setNotices(prev => prev.filter(n => n._id !== id));
+        const ok = await confirm({
+            title: '공지사항 삭제',
+            message: '정말 삭제하시겠습니까?',
+            confirmText: '삭제',
+            danger: true,
+        });
+        if (!ok) return;
+        const res = await deleteNotice(id);
+        if (res.success) {
+            if (Array.isArray(res.imagePaths) && res.imagePaths.length > 0) {
+                await Promise.allSettled(
+                    res.imagePaths.map((p) => deleteObject(ref(storage, p)))
+                );
             }
+            setNotices(prev => prev.filter(n => n._id !== id));
+            toast.success('공지사항이 삭제되었습니다.');
+        } else {
+            toast.error(res.error || '삭제에 실패했습니다.');
         }
     };
 
@@ -44,9 +67,11 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
         const res = await toggleNoticeActive(id, !currentStatus);
         if (res.success) {
             setNotices(prev => prev.map(n => n._id === id ? { ...n, isActive: !currentStatus } : n));
+            toast.success(!currentStatus ? '공지가 활성화되었습니다.' : '공지가 비활성화되었습니다.');
+        } else {
+            toast.error(res.error || '상태 변경에 실패했습니다.');
         }
     };
-
 
     const filteredNotices = notices.filter(n =>
         n.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -69,6 +94,7 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
                 </div>
 
                 <button
+                    type="button"
                     onClick={onCreate}
                     className="flex items-center gap-2 px-6 py-3 bg-black text-white rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-accent transition-all shadow-xl shadow-black/10 active:scale-95 shrink-0"
                 >
@@ -104,7 +130,7 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
                                     </td>
                                 </tr>
                             ) : (
-                                filteredNotices.map((n: any) => {
+                                filteredNotices.map((n) => {
                                     const now = new Date();
                                     const start = new Date(n.startDate);
                                     const end = new Date(n.endDate);
@@ -123,7 +149,7 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
                                             <td className="px-6 py-4">
                                                 <div className="w-12 h-12 rounded-lg bg-gray-100 overflow-hidden relative">
                                                     {n.images && n.images.length > 0 ? (
-                                                        <Image src={n.images[0].url} alt="" fill className="object-cover" />
+                                                        <Image src={n.images[0].url} alt={n.title} fill sizes="48px" className="object-cover" />
                                                     ) : (
                                                         <div className="w-full h-full flex items-center justify-center text-xs text-gray-600 font-bold uppercase p-1 text-center">No Img</div>
                                                     )}
@@ -151,23 +177,29 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
                                             <td className="px-6 py-4">
                                                 <div className="flex items-center justify-end gap-2">
                                                     <button
+                                                        type="button"
                                                         onClick={() => handleToggleActive(n._id, n.isActive)}
-                                                        className={`p-2 rounded-lg transition-colors ${n.isActive ? 'text-green-500 hover:bg-green-50' : 'text-gray-500 hover:bg-gray-50'}`}
+                                                        className={`p-2 rounded-lg transition-colors ${n.isActive ? 'text-green-600 hover:bg-green-50' : 'text-gray-500 hover:bg-gray-50'}`}
                                                         title={n.isActive ? '비활성화' : '활성화'}
+                                                        aria-label={n.isActive ? '공지 비활성화' : '공지 활성화'}
                                                     >
                                                         {n.isActive ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                                                     </button>
                                                     <button
+                                                        type="button"
                                                         onClick={() => onEdit(n)}
                                                         className="p-2 text-gray-600 hover:text-black hover:bg-gray-50 rounded-lg transition-colors"
                                                         title="수정"
+                                                        aria-label="공지 수정"
                                                     >
                                                         <Edit2 className="w-4 h-4" />
                                                     </button>
                                                     <button
+                                                        type="button"
                                                         onClick={() => handleDelete(n._id)}
                                                         className="p-2 text-gray-600 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
                                                         title="삭제"
+                                                        aria-label="공지 삭제"
                                                     >
                                                         <Trash2 className="w-4 h-4" />
                                                     </button>

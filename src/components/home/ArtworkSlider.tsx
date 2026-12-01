@@ -16,7 +16,12 @@ interface IArtwork {
     category: string;
     price: number;
     rental_price?: number;
-    rental_status?: 'available' | 'processing' | 'rented' | 'unavailable';
+    size?: string;
+    material?: string;
+    ho?: number;
+    width?: number;
+    height?: number;
+    rental_status?: 'available' | 'processing' | 'rented' | 'unavailable' | 'sold';
 }
 
 interface ArtworkSliderProps {
@@ -30,7 +35,7 @@ export default function ArtworkSlider({ artworks }: ArtworkSliderProps) {
     const totalPages = Math.ceil(artworks.length / itemsPerPage);
 
     useEffect(() => {
-        if (isPaused) return;
+        if (isPaused || totalPages <= 1) return;
 
         const timer = setInterval(() => {
             setCurrentIndex((prev) => (prev + 1) % totalPages);
@@ -39,16 +44,27 @@ export default function ArtworkSlider({ artworks }: ArtworkSliderProps) {
         return () => clearInterval(timer);
     }, [totalPages, isPaused]);
 
+    if (artworks.length === 0) {
+        return (
+            <div className="py-20 text-center text-gray-500">
+                등록된 작품이 없습니다.
+            </div>
+        );
+    }
+
+    const safeIndex = totalPages > 0 ? currentIndex % totalPages : 0;
     const currentArtworks = artworks.slice(
-        currentIndex * itemsPerPage,
-        (currentIndex + 1) * itemsPerPage
+        safeIndex * itemsPerPage,
+        (safeIndex + 1) * itemsPerPage
     );
 
     const handlePrev = () => {
+        if (totalPages <= 1) return;
         setCurrentIndex((prev) => (prev - 1 + totalPages) % totalPages);
     };
 
     const handleNext = () => {
+        if (totalPages <= 1) return;
         setCurrentIndex((prev) => (prev + 1) % totalPages);
     };
 
@@ -58,58 +74,69 @@ export default function ArtworkSlider({ artworks }: ArtworkSliderProps) {
             onMouseEnter={() => setIsPaused(true)}
             onMouseLeave={() => setIsPaused(false)}
         >
-            <div className="overflow-hidden min-h-[800px]">
+            <div className="overflow-hidden">
                 <AnimatePresence mode="wait">
                     <motion.div
-                        key={currentIndex}
-                        initial={{ x: 100, opacity: 0 }}
+                        key={safeIndex}
+                        initial={{ x: 60, opacity: 0 }}
                         animate={{ x: 0, opacity: 1 }}
-                        exit={{ x: -100, opacity: 0 }}
-                        transition={{ duration: 0.5, ease: "easeInOut" }}
-                        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-8 gap-y-16"
+                        exit={{ x: -60, opacity: 0 }}
+                        transition={{ duration: 0.45, ease: "easeInOut" }}
+                        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-8 gap-y-12"
                     >
                         {currentArtworks.map((art: IArtwork) => (
-                            <GalleryItem key={art._id} artwork={{
-                                ...art,
-                                artist_name: art.artist_id?.name || '작가 미상'
-                            }} />
+                            <GalleryItem
+                                key={art._id}
+                                artwork={{
+                                    ...art,
+                                    artist_name: art.artist_id?.name || '작가 미상'
+                                }}
+                            />
                         ))}
                     </motion.div>
                 </AnimatePresence>
             </div>
 
-            {/* 인디케이터 & 컨트롤 */}
-            <div className="flex items-center justify-center gap-6 mt-12">
-                <button
-                    onClick={handlePrev}
-                    title="이전 작품 목록"
-                    className="p-2 rounded-full hover:bg-gray-100 text-gray-600 hover:text-black transition-colors"
-                >
-                    <ChevronLeft className="w-5 h-5" />
-                </button>
+            {totalPages > 1 && (
+                <div className="flex items-center justify-center gap-6 mt-12">
+                    <button
+                        type="button"
+                        onClick={handlePrev}
+                        title="이전 작품 목록"
+                        aria-label="이전 작품 목록"
+                        className="p-2 rounded-full hover:bg-gray-100 text-gray-600 hover:text-black transition-colors"
+                    >
+                        <ChevronLeft className="w-5 h-5" />
+                    </button>
 
-                <div className="flex gap-2">
-                    {Array.from({ length: totalPages }).map((_, idx) => (
-                        <button
-                            key={idx}
-                            onClick={() => setCurrentIndex(idx)}
-                            title={`${idx + 1}페이지로 이동`}
-                            className={`h-1.5 rounded-full transition-all duration-300 ${idx === currentIndex
-                                ? 'w-8 bg-black'
-                                : 'w-1.5 bg-gray-200 hover:bg-gray-300'
+                    <div className="flex gap-2">
+                        {Array.from({ length: totalPages }).map((_, idx) => (
+                            <button
+                                type="button"
+                                key={idx}
+                                onClick={() => setCurrentIndex(idx)}
+                                title={`${idx + 1}페이지로 이동`}
+                                aria-label={`${idx + 1}페이지로 이동`}
+                                className={`h-2 rounded-full transition-all duration-300 ${
+                                    idx === safeIndex
+                                        ? 'w-8 bg-black'
+                                        : 'w-2 bg-gray-300 hover:bg-gray-400'
                                 }`}
-                        />
-                    ))}
-                </div>
+                            />
+                        ))}
+                    </div>
 
-                <button
-                    onClick={handleNext}
-                    title="다음 작품 목록"
-                    className="p-2 rounded-full hover:bg-gray-100 text-gray-600 hover:text-black transition-colors"
-                >
-                    <ChevronRight className="w-5 h-5" />
-                </button>
-            </div>
+                    <button
+                        type="button"
+                        onClick={handleNext}
+                        title="다음 작품 목록"
+                        aria-label="다음 작품 목록"
+                        className="p-2 rounded-full hover:bg-gray-100 text-gray-600 hover:text-black transition-colors"
+                    >
+                        <ChevronRight className="w-5 h-5" />
+                    </button>
+                </div>
+            )}
         </div>
     );
 }

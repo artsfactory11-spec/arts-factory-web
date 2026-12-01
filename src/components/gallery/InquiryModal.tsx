@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, CheckCircle2, Building2, User, Phone, Mail, MessageSquare } from 'lucide-react';
 import { createInquiry } from '@/app/actions/inquiry';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface InquiryModalProps {
     isOpen: boolean;
@@ -26,10 +27,26 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
         type: defaultType
     });
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const [errorMessage, setErrorMessage] = useState('');
+
+    // defaultType 또는 모달 오픈 변경 시 모달 유형 동기화 (구매/대여 전환 버그 수정)
+    const syncKey = `${isOpen}-${defaultType}`;
+    const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+    if (prevSyncKey !== syncKey) {
+        setPrevSyncKey(syncKey);
+        if (isOpen) {
+            setFormData((prev) => ({ ...prev, type: defaultType }));
+            setErrorMessage('');
+            if (status === 'error') setStatus('idle');
+        }
+    }
+
+    const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setStatus('submitting');
+        setErrorMessage('');
 
         const result = await createInquiry({
             ...formData,
@@ -46,7 +63,7 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
             }, 2500);
         } else {
             setStatus('error');
-            setTimeout(() => setStatus('idle'), 3000);
+            setErrorMessage(result.error || '문의 접수 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
         }
     };
 
@@ -65,13 +82,18 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
 
                     {/* Modal */}
                     <motion.div
-                        initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                        ref={dialogRef}
+                        tabIndex={-1}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="artwork-inquiry-title"
+                        initial={{ opacity: 0, scale: 0.95, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                        className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-xl bg-white rounded-[40px] shadow-2xl z-[9999] overflow-hidden"
+                        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                        className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-[32px] sm:rounded-[40px] shadow-2xl z-[9999]"
                     >
                         {status === 'success' ? (
-                            <div className="p-12 text-center flex flex-col items-center space-y-6">
+                            <div className="p-10 sm:p-12 text-center flex flex-col items-center space-y-6">
                                 <motion.div
                                     initial={{ scale: 0 }}
                                     animate={{ scale: 1 }}
@@ -89,18 +111,20 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
                         ) : (
                             <div className="relative">
                                 {/* Header */}
-                                <div className="bg-[#fafafa] px-10 py-12 border-b border-gray-100">
+                                <div className="bg-[#fafafa] px-6 sm:px-10 py-8 sm:py-10 border-b border-gray-100">
                                     <button
+                                        type="button"
                                         onClick={onClose}
                                         title="닫기"
-                                        className="absolute top-8 right-8 text-gray-600 hover:text-black transition-colors"
+                                        aria-label="닫기"
+                                        className="absolute top-6 right-6 sm:top-8 sm:right-8 text-gray-600 hover:text-black transition-colors p-1"
                                     >
                                         <X className="w-6 h-6" />
                                     </button>
-                                    <span className="text-xs font-bold tracking-[0.25em] text-gray-600 uppercase mb-4 block">
+                                    <span className="text-xs font-bold tracking-[0.25em] text-gray-600 uppercase mb-3 block">
                                         비즈니스 문의
                                     </span>
-                                    <h2 className="text-4xl font-black tracking-tighter text-black mb-2">
+                                    <h2 id="artwork-inquiry-title" className="text-3xl sm:text-4xl font-black tracking-tighter text-black mb-2">
                                         {formData.type === 'purchase' ? '작품 구매 문의' : '작품 대여 신청'}
                                     </h2>
                                     <p className="text-gray-600 font-light text-sm">
@@ -109,8 +133,14 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
                                 </div>
 
                                 {/* Form */}
-                                <form onSubmit={handleSubmit} className="p-10 space-y-6">
-                                    <div className="grid grid-cols-2 gap-4">
+                                <form onSubmit={handleSubmit} className="p-6 sm:p-10 space-y-5">
+                                    {status === 'error' && errorMessage && (
+                                        <div className="p-4 bg-red-50 border border-red-100 rounded-2xl text-xs font-semibold text-red-600">
+                                            {errorMessage}
+                                        </div>
+                                    )}
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div className="space-y-2">
                                             <label htmlFor="inquiry-name" className="text-xs sm:text-sm font-bold tracking-wider text-gray-700 uppercase ml-2">성함</label>
                                             <div className="relative">
@@ -122,7 +152,7 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
                                                     value={formData.name}
                                                     onChange={e => setFormData({ ...formData, name: e.target.value })}
                                                     placeholder="홍길동"
-                                                    className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
+                                                    className="w-full pl-12 pr-4 py-3.5 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
                                                 />
                                             </div>
                                         </div>
@@ -137,7 +167,7 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
                                                     value={formData.phone}
                                                     onChange={e => setFormData({ ...formData, phone: e.target.value })}
                                                     placeholder="010-0000-0000"
-                                                    className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
+                                                    className="w-full pl-12 pr-4 py-3.5 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
                                                 />
                                             </div>
                                         </div>
@@ -154,7 +184,7 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
                                                 value={formData.email}
                                                 onChange={e => setFormData({ ...formData, email: e.target.value })}
                                                 placeholder="example@company.com"
-                                                className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
+                                                className="w-full pl-12 pr-4 py-3.5 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
                                             />
                                         </div>
                                     </div>
@@ -168,8 +198,8 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
                                                 type="text"
                                                 value={formData.organization}
                                                 onChange={e => setFormData({ ...formData, organization: e.target.value })}
-                                                placeholder="그림아트 주식회사"
-                                                className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
+                                                placeholder="소속 기업 또는 기관명"
+                                                className="w-full pl-12 pr-4 py-3.5 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
                                             />
                                         </div>
                                     </div>
@@ -184,7 +214,7 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
                                                 value={formData.message}
                                                 onChange={e => setFormData({ ...formData, message: e.target.value })}
                                                 placeholder="상세 문의사항이 있으시면 적어주세요."
-                                                className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all resize-none"
+                                                className="w-full pl-12 pr-4 py-3.5 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all resize-none"
                                             />
                                         </div>
                                     </div>
@@ -192,7 +222,7 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
                                     <button
                                         disabled={status === 'submitting'}
                                         type="submit"
-                                        className="w-full py-5 bg-black text-white rounded-2xl font-black text-xs uppercase tracking-[0.3em] hover:bg-gray-800 disabled:bg-gray-200 transition-all flex items-center justify-center gap-2"
+                                        className="w-full py-4 sm:py-5 bg-black text-white rounded-2xl font-black text-xs uppercase tracking-[0.3em] hover:bg-gray-800 disabled:bg-gray-300 transition-all flex items-center justify-center gap-2"
                                     >
                                         {status === 'submitting' ? (
                                             <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />

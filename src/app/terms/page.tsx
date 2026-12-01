@@ -1,14 +1,21 @@
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+    title: '이용약관',
+    description: '아트팩토리(예술공장) 미술품 렌탈 및 서비스 이용약관입니다.',
+};
+
 export default function TermsPage() {
     return (
-        <main className="min-h-screen bg-white pt-40 pb-20 px-6 lg:px-12">
+        <main className="min-h-screen bg-white pt-24 pb-20 px-6 lg:px-12">
             <div className="max-w-4xl mx-auto">
                 <header className="mb-16 border-b border-gray-100 pb-12 text-center">
                     <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-4 block">Legal</span>
-                    <h1 className="text-5xl font-serif font-light tracking-tight italic">Terms of Service</h1>
-                    <p className="text-gray-600 mt-6 font-serif italic">예술공장 서비스 이용약관</p>
+                    <h1 className="text-4xl sm:text-5xl font-serif font-light tracking-tight italic">Terms of Service</h1>
+                    <p className="text-gray-600 mt-4 font-medium">예술공장 서비스 이용약관</p>
                 </header>
 
-                <div className="prose prose-gray max-w-none font-serif italic leading-relaxed text-gray-600 whitespace-pre-wrap text-lg">
+                <div className="max-w-none font-sans leading-relaxed text-gray-700 whitespace-pre-wrap text-base">
                     {`예술공장과 회원님과의 미술품 렌탈 서비스 이용약관
 
 이 약관은 "회원님"이 예술공장 웹사이트(이하 "사이트"라 한다)를 통해 미술품을 임차(이하 "렌탈"이라 한다)하고, 예술공장(이하 "회사"라 한다)는 이를 임대하며, 그에 수반되는 "회원님"과 "회사"간의 권리 및 의무에 관한 내용을 규정함을 목적으로 한다.
@@ -21,7 +28,8 @@ export default function TermsPage() {
 
 [제2조] 차임지급(렌탈료)
 
-① "회원님"은 "사이트"상에서 미술품 렌탈 의사를 밝힘과 동시에 첫 회 미술품의 차임(이하 "렌탈요금"라 한다)을 지급하여야 합니다.② 렌탈개시 후 발생되는 월 렌탈요금 지급의무는 매 30일 단위로 발생하는 것으로 하며, "회원님"이 자동 결제 서비스에 동의하여 첫 달 렌탈요금을 결제한 경우, 매달 지급일에 결제 승인이 이루어진다.
+① "회원님"은 "사이트"상에서 미술품 렌탈 의사를 밝힘과 동시에 첫 회 미술품의 차임(이하 "렌탈요금"라 한다)을 안내된 공식 계좌 이체 등 회사가 정한 결제 수단으로 지급하여야 합니다.
+② 렌탈개시 후 발생되는 월 렌탈요금 지급의무는 매 30일 단위로 발생하며, 계약 시 협의된 결제 방식(정기 계좌이체 또는 별도 결제 안내)에 따라 매달 약정 지급일에 납부가 이루어집니다.
 
 [제 3조] 미술작품 교환 및 렌탈요금 환불
 
@@ -43,8 +51,6 @@ export default function TermsPage() {
 ① "회원님"은 미술품 인도 기준 7일 이후에는 렌탈계약해지를 할 수 없다. 다만, 고객이 중도해지위약금을 부담하는 경우에는 그러하지 아니하다. 중도해지위약금은 잔여 계약기간 렌탈요금의 50%와 출장비로 한다. ② 중도해지 시, "회사"는 해지요청일 당월까지 납부된 렌탈요금을 "회원"에게 반납하지 아니한다.③ 중도해지 시, "회원님"은 지체 없이 미술품을 "회사"에게 반납하여야 합니다.④ 미술품의 도난, 분실 등의 사유로 인하여 더 이상 렌탈서비스 진행이 어려울 경우, "회사"는 "회원님"이 기 지급한 렌탈요금 중 잔여기간에 해당하는 부분을 반납하지 않으며, 계약은 당연히 해지된다.
 
 [제 8조] 계약의 강제 해지
-
-.
 
 "회원님"이 렌탈에 의해 제공된 미술품을 약정기간 중 제3자에게 매각, 대여하거나 담보목적으로 제공할 경우, "회사"는 최고 없이 계약을 해지할 수 있으며, 계약이 해지된 경우에 고객은 지체 없이 물건을 "회사"에게 반납하여야 한다.
 

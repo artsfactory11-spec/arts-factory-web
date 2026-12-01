@@ -1,7 +1,7 @@
-import { MetadataRoute } from 'next'
+import { MetadataRoute } from 'next';
 
 export default function robots(): MetadataRoute.Robots {
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://artsfactory.co.kr'
+    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://artsfactory.co.kr';
 
     return {
         rules: [
@@ -10,11 +10,17 @@ export default function robots(): MetadataRoute.Robots {
                 allow: '/',
                 disallow: [
                     '/admin/',
-                    '/partner/dashboard/',
+                    '/partner/',
+                    '/mypage',
+                    '/checkout',
+                    '/login',
+                    '/signup',
+                    '/gallery/wishlist',
+                    '/gallery/compare',
                     '/api/',
                 ],
             },
         ],
         sitemap: `${baseUrl}/sitemap.xml`,
-    }
+    };
 }

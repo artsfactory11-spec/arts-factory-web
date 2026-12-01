@@ -1,6 +1,6 @@
-export const dynamic = 'force-dynamic';
+export const revalidate = 60;
 
-import { getArtistProfileById } from "@/app/actions/user";
+import { fetchPublicArtistById } from "@/lib/queries";
 import { getArtworks } from "@/app/actions/gallery";
 import Link from "next/link";
 import NextImage from "next/image";
@@ -10,7 +10,7 @@ import { Metadata, ResolvingMetadata } from "next";
 import ArtistInquiryButton from "@/components/artist/ArtistInquiryButton";
 
 interface Props {
-    params: { id: string };
+    params: Promise<{ id: string }>;
 }
 
 export async function generateMetadata(
@@ -18,14 +18,13 @@ export async function generateMetadata(
     parent: ResolvingMetadata
 ): Promise<Metadata> {
     const { id } = await params;
-    const res = await getArtistProfileById(id);
-    if (!res.success || !res.artist) return { title: 'Artist | Arts Factory' };
+    const artist = await fetchPublicArtistById(id);
+    if (!artist) return { title: 'Artist' };
 
-    const artist = res.artist;
     const previousImages = (await parent).openGraph?.images || [];
 
     return {
-        title: `${artist.name} - ${artist.artist_specialty || 'Artist'} | Arts Factory`,
+        title: `${artist.name} - ${artist.artist_specialty || 'Artist'}`,
         description: artist.artist_bio?.substring(0, 160),
         openGraph: {
             title: artist.name,
@@ -34,17 +33,6 @@ export async function generateMetadata(
             type: 'profile',
         },
     };
-}
-
-interface IArtist {
-    name: string;
-    artist_specialty?: string;
-    artist_bio?: string;
-    avatar_url?: string;
-    signature_url?: string;
-    activity_region?: string;
-    activity_material?: string;
-    activity_exhibitions?: string;
 }
 
 interface IArtwork {
@@ -57,12 +45,14 @@ interface IArtwork {
     firebase_image_url: string;
 }
 
-export default async function ArtistPortfolioPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ArtistPortfolioPage({ params }: Props) {
     const { id } = await params;
-    const artistRes = await getArtistProfileById(id);
-    const artworkRes = await getArtworks({ filter: { artist_id: id }, limit: 100 });
+    const [artist, artworkRes] = await Promise.all([
+        fetchPublicArtistById(id),
+        getArtworks({ filter: { artist_id: id }, limit: 100 }),
+    ]);
 
-    if (!artistRes.success || !artistRes.artist) {
+    if (!artist) {
         return (
             <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
                 <h1 className="text-3xl font-black tracking-tighter mb-4 text-black text-center">작가를 찾을 수 없습니다</h1>
@@ -73,24 +63,25 @@ export default async function ArtistPortfolioPage({ params }: { params: Promise<
         );
     }
 
-    const artist: IArtist = artistRes.artist;
     const artworks: IArtwork[] = artworkRes.success ? artworkRes.artworks : [];
 
     return (
         <main className="min-h-screen bg-white">
-            {/* Minimal Navigation */}
-            <nav className="fixed top-0 left-0 right-0 z-50 px-6 lg:px-12 py-8 flex justify-between items-center bg-white/80 backdrop-blur-md border-b border-gray-50">
-                <Link href="/artists" className="flex items-center gap-2 text-gray-600 hover:text-black transition-all font-black text-xs sm:text-sm tracking-widest uppercase group">
-                    <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" /> Back to Artists
-                </Link>
-                <div className="flex gap-12 text-xs font-black tracking-widest uppercase text-gray-500">
-                    <Link href="/" className="hover:text-black transition-colors">Artworks</Link>
-                    <Link href="/magazine" className="hover:text-black transition-colors">Magazine</Link>
+            {/* Inline Sub-Navigation (avoids colliding with global Navbar) */}
+            <div className="max-w-7xl mx-auto px-6 lg:px-12 pt-8">
+                <div className="flex justify-between items-center py-4 border-b border-gray-100">
+                    <Link href="/artists" className="flex items-center gap-2 text-gray-600 hover:text-black transition-all font-black text-xs sm:text-sm tracking-widest uppercase group">
+                        <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" /> Back to Artists
+                    </Link>
+                    <div className="flex gap-8 text-xs font-black tracking-widest uppercase text-gray-500">
+                        <Link href="/gallery" className="hover:text-black transition-colors">Artworks</Link>
+                        <Link href="/magazine" className="hover:text-black transition-colors">Magazine</Link>
+                    </div>
                 </div>
-            </nav>
+            </div>
 
             {/* Hero Section */}
-            <header className="pt-48 pb-24 px-6 lg:px-12">
+            <header className="pt-16 pb-24 px-6 lg:px-12">
                 <div className="max-w-7xl mx-auto">
                     <div className="flex flex-col lg:flex-row gap-20 items-center lg:items-end">
                         <div className="w-64 h-64 lg:w-80 lg:h-80 rounded-[60px] overflow-hidden shadow-2xl shadow-black/5 bg-gray-50 border border-gray-100 flex-shrink-0 relative">
@@ -141,7 +132,13 @@ export default async function ArtistPortfolioPage({ params }: { params: Promise<
                         </div>
                         {artist.signature_url && (
                             <div className="pt-12">
-                                <img src={artist.signature_url} alt="Artist Signature" className="h-16 opacity-30 grayscale" />
+                                <NextImage
+                                    src={artist.signature_url}
+                                    alt="Artist Signature"
+                                    width={200}
+                                    height={64}
+                                    className="h-16 w-auto object-contain opacity-30 grayscale"
+                                />
                             </div>
                         )}
                     </div>

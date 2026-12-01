@@ -1,0 +1,1106 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+    ArrowLeft,
+    AlertTriangle,
+    Calendar,
+    CheckCircle2,
+    Clock,
+    Copy,
+    Mail,
+    Phone,
+    Printer,
+    Save,
+    Send,
+    Sparkles,
+    Trash2,
+    Truck,
+    Users,
+    X,
+} from 'lucide-react';
+import type {
+    ArtworkItem,
+    ElevatorType,
+    InstallationOption,
+    PackagingOption,
+    Region,
+    TripType,
+} from '@/lib/logistics-pricing';
+import {
+    ART_TYPE_LABELS,
+    ELEVATOR_LABELS,
+    INSTALLATION_LABELS,
+    PACKAGING_LABELS,
+    REGION_LABELS,
+    TRIP_TYPE_LABELS,
+} from '@/lib/logistics-pricing';
+import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
+import {
+    deleteLogisticsQuote,
+    saveLogisticsAdminReply,
+    updateLogisticsFinalQuote,
+    updateLogisticsQuoteStatus,
+} from '@/app/actions/logistics';
+import { getSettings } from '@/app/actions/settings';
+import { useConfirm, useToast } from '@/components/common/UIProvider';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
+import PrintableQuoteDocument from '@/components/logistics/PrintableQuoteDocument';
+
+export interface SerializedLogisticsBreakdown {
+    recommendedTruck: string;
+    handlersCount: number;
+    baseVehicleCost: number;
+    laborCost: number;
+    packagingCost: number;
+    installCost: number;
+    ladderCost: number;
+    insuranceCost: number;
+    extraAdjustment: number;
+    adjustmentNote?: string;
+    subtotal: number;
+    vat: number;
+    totalWithVat: number;
+    updatedBy?: string;
+    updatedAt?: string;
+}
+
+export interface SerializedLogisticsDispatch {
+    confirmed_date?: string;
+    vehicle_info?: string;
+    handler_team?: string;
+    dispatch_memo?: string;
+}
+
+export interface SerializedStatusHistory {
+    status: LogisticsQuoteStatus;
+    actor: string;
+    note?: string;
+    createdAt: string;
+}
+
+export interface SerializedLogisticsQuote {
+    _id: string;
+    quote_number: string;
+    user_id?: string;
+    organization: string;
+    name: string;
+    phone: string;
+    email: string;
+    desired_schedule_date?: string;
+    memo?: string;
+    trip_type: TripType;
+    origin_region: Region;
+    dest_region: Region;
+    origin_elevator: ElevatorType;
+    dest_elevator: ElevatorType;
+    ladder_truck: boolean;
+    packaging: PackagingOption;
+    installation: InstallationOption;
+    insurance_enabled: boolean;
+    requires_site_survey: boolean;
+    total_pieces: number;
+    total_value_krw: number;
+    artworks: ArtworkItem[];
+    estimated_quote: SerializedLogisticsBreakdown;
+    final_quote?: SerializedLogisticsBreakdown;
+    dispatch?: SerializedLogisticsDispatch;
+    admin_reply?: string;
+    internal_note?: string;
+    replied_at?: string;
+    replied_by?: string;
+    status: LogisticsQuoteStatus;
+    status_history: SerializedStatusHistory[];
+    createdAt: string;
+    updatedAt: string;
+}
+
+export const LOGISTICS_STATUS_META: Record<
+    LogisticsQuoteStatus,
+    { label: string; badgeClass: string; activeClass: string }
+> = {
+    pending: {
+        label: '접수 대기',
+        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+        activeClass: 'bg-amber-600 text-white border-amber-600',
+    },
+    reviewing: {
+        label: '검토·실사 중',
+        badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+        activeClass: 'bg-sky-600 text-white border-sky-600',
+    },
+    quoted: {
+        label: '확정 견적 발송',
+        badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+        activeClass: 'bg-indigo-600 text-white border-indigo-600',
+    },
+    confirmed: {
+        label: '배차 확정',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        activeClass: 'bg-emerald-600 text-white border-emerald-600',
+    },
+    in_transit: {
+        label: '운송·설치 중',
+        badgeClass: 'bg-purple-50 text-purple-700 border-purple-200',
+        activeClass: 'bg-purple-600 text-white border-purple-600',
+    },
+    completed: {
+        label: '작업 완료',
+        badgeClass: 'bg-gray-100 text-gray-800 border-gray-300',
+        activeClass: 'bg-black text-white border-black',
+    },
+    cancelled: {
+        label: '취소',
+        badgeClass: 'bg-red-50 text-red-700 border-red-200',
+        activeClass: 'bg-red-600 text-white border-red-600',
+    },
+};
+
+const ORDERED_STATUSES: LogisticsQuoteStatus[] = [
+    'pending',
+    'reviewing',
+    'quoted',
+    'confirmed',
+    'in_transit',
+    'completed',
+    'cancelled',
+];
+
+interface AdminLogisticsDetailPanelProps {
+    quote: SerializedLogisticsQuote;
+    onBack: () => void;
+    onQuoteUpdated: (updated: SerializedLogisticsQuote) => void;
+    onQuoteDeleted: (id: string) => void;
+}
+
+export default function AdminLogisticsDetailPanel({
+    quote,
+    onBack,
+    onQuoteUpdated,
+    onQuoteDeleted,
+}: AdminLogisticsDetailPanelProps) {
+    const toast = useToast();
+    const confirm = useConfirm();
+
+    const baseSource = quote.final_quote ?? quote.estimated_quote;
+
+    const [recommendedTruck, setRecommendedTruck] = useState(baseSource.recommendedTruck);
+    const [handlersCount, setHandlersCount] = useState(baseSource.handlersCount);
+    const [baseVehicleCost, setBaseVehicleCost] = useState(baseSource.baseVehicleCost);
+    const [laborCost, setLaborCost] = useState(baseSource.laborCost);
+    const [packagingCost, setPackagingCost] = useState(baseSource.packagingCost);
+    const [installCost, setInstallCost] = useState(baseSource.installCost);
+    const [ladderCost, setLadderCost] = useState(baseSource.ladderCost);
+    const [insuranceCost, setInsuranceCost] = useState(baseSource.insuranceCost);
+    const [extraAdjustment, setExtraAdjustment] = useState(baseSource.extraAdjustment ?? 0);
+    const [adjustmentNote, setAdjustmentNote] = useState(baseSource.adjustmentNote ?? '');
+
+    const [confirmedDate, setConfirmedDate] = useState(
+        quote.dispatch?.confirmed_date || quote.desired_schedule_date || ''
+    );
+    const [vehicleInfo, setVehicleInfo] = useState(quote.dispatch?.vehicle_info || '');
+    const [handlerTeam, setHandlerTeam] = useState(quote.dispatch?.handler_team || '');
+    const [dispatchMemo, setDispatchMemo] = useState(quote.dispatch?.dispatch_memo || '');
+
+    const [adminReply, setAdminReply] = useState(quote.admin_reply || '');
+    const [internalNote, setInternalNote] = useState(quote.internal_note || '');
+    const [markAsQuoted, setMarkAsQuoted] = useState(
+        quote.status === 'pending' || quote.status === 'reviewing'
+    );
+
+    const [savingStatus, setSavingStatus] = useState(false);
+    const [savingQuote, setSavingQuote] = useState(false);
+    const [savingReply, setSavingReply] = useState(false);
+    const [printOpen, setPrintOpen] = useState(false);
+    const [settings, setSettings] = useState<{
+        companyName?: string;
+        businessNumber?: string;
+        representative?: string;
+        address?: string;
+        phone?: string;
+        email?: string;
+    } | null>(null);
+
+    const printDialogRef = useFocusTrap<HTMLDivElement>(printOpen, () => setPrintOpen(false));
+
+    useEffect(() => {
+        let active = true;
+        getSettings()
+            .then((res) => {
+                if (active && res?.success && res.settings) {
+                    setSettings(res.settings);
+                }
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    const liveTotals = useMemo(() => {
+        const subtotal = Math.max(
+            0,
+            (Number(baseVehicleCost) || 0) +
+                (Number(laborCost) || 0) +
+                (Number(packagingCost) || 0) +
+                (Number(installCost) || 0) +
+                (Number(ladderCost) || 0) +
+                (Number(insuranceCost) || 0) +
+                (Number(extraAdjustment) || 0)
+        );
+        const vat = Math.round(subtotal * 0.1);
+        const totalWithVat = subtotal + vat;
+        const diffFromEstimated = totalWithVat - quote.estimated_quote.totalWithVat;
+        return { subtotal, vat, totalWithVat, diffFromEstimated };
+    }, [
+        baseVehicleCost,
+        laborCost,
+        packagingCost,
+        installCost,
+        ladderCost,
+        insuranceCost,
+        extraAdjustment,
+        quote.estimated_quote.totalWithVat,
+    ]);
+
+    const handleStatusChange = async (nextStatus: LogisticsQuoteStatus) => {
+        if (nextStatus === quote.status) return;
+        setSavingStatus(true);
+        const res = await updateLogisticsQuoteStatus(quote._id, nextStatus);
+        setSavingStatus(false);
+        if (res.success && res.quote) {
+            onQuoteUpdated(res.quote);
+            toast.success(`상태가 '${LOGISTICS_STATUS_META[nextStatus].label}'(으)로 변경되었습니다.`);
+        } else {
+            toast.error(res.error || '상태 변경에 실패했습니다.');
+        }
+    };
+
+    const handleSaveFinalQuote = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setSavingQuote(true);
+        const res = await updateLogisticsFinalQuote(quote._id, {
+            finalQuote: {
+                recommendedTruck,
+                handlersCount,
+                baseVehicleCost,
+                laborCost,
+                packagingCost,
+                installCost,
+                ladderCost,
+                insuranceCost,
+                extraAdjustment,
+                adjustmentNote,
+            },
+            dispatch: {
+                confirmed_date: confirmedDate,
+                vehicle_info: vehicleInfo,
+                handler_team: handlerTeam,
+                dispatch_memo: dispatchMemo,
+            },
+        });
+        setSavingQuote(false);
+        if (res.success && res.quote) {
+            onQuoteUpdated(res.quote);
+            toast.success('확정 견적 및 배차 정보가 DB에 저장되었습니다.');
+        } else {
+            toast.error(res.error || '확정 견적 저장에 실패했습니다.');
+        }
+    };
+
+    const handleGenerateReplyTemplate = () => {
+        const companyName = settings?.companyName || '(주)아츠팩토리';
+        const companyPhone = settings?.phone || '062-224-0801';
+        const scheduleText = confirmedDate || quote.desired_schedule_date || '협의 후 확정';
+        const surveyNotice = quote.requires_site_survey
+            ? '\n※ 대형·설치 미술품이 포함되어 있어 배차 전 현장 실측 일정을 별도 조율드리겠습니다.'
+            : '';
+        const adjustmentLine =
+            extraAdjustment !== 0
+                ? `\n- 조정 항목: ${extraAdjustment > 0 ? '+' : ''}₩${extraAdjustment.toLocaleString()} (${adjustmentNote || '현장 협의 반영'})`
+                : '';
+
+        const template = `안녕하세요, ${quote.organization} ${quote.name} 담당자님.
+${companyName} 아트물류 전담팀입니다.
+
+접수해주신 아트물류 견적 요청(${quote.quote_number})을 검토하여 아래와 같이 확정 견적을 안내드립니다.
+
+■ 운송 및 작업 개요
+- 운송 구간: ${REGION_LABELS[quote.origin_region]} ➔ ${REGION_LABELS[quote.dest_region]} (${TRIP_TYPE_LABELS[quote.trip_type]})
+- 대상 작품: 총 ${quote.total_pieces}점 (작품 평가액 합계 ₩${quote.total_value_krw.toLocaleString()})
+- 배정 차량 및 인력: ${recommendedTruck} / 전문 핸들러 ${handlersCount}인 1조
+- 예정 일정: ${scheduleText}${vehicleInfo ? `\n- 배정 차량 정보: ${vehicleInfo}` : ''}${handlerTeam ? `\n- 담당 팀: ${handlerTeam}` : ''}
+
+■ 확정 견적 금액
+- 공급가액: ₩${liveTotals.subtotal.toLocaleString()}
+- 부가가치세(10%): ₩${liveTotals.vat.toLocaleString()}
+- 총 확정 금액(VAT 포함): ₩${liveTotals.totalWithVat.toLocaleString()}${adjustmentLine}${surveyNotice}
+
+공식 비교견적서(PDF) 및 전자세금계산서 발행이 가능하며, 확정 진행을 원하시면 회신 또는 유선(${companyPhone})으로 연락 부탁드립니다.
+감사합니다.`;
+
+        setAdminReply(template);
+        toast.info('표준 확정 견적 답변 초안을 생성했습니다. 필요시 수정 후 저장해 주세요.');
+    };
+
+    const handleSaveReply = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setSavingReply(true);
+        const res = await saveLogisticsAdminReply(quote._id, {
+            admin_reply: adminReply,
+            internal_note: internalNote,
+            markAsQuoted,
+        });
+        setSavingReply(false);
+        if (res.success && res.quote) {
+            onQuoteUpdated(res.quote);
+            toast.success('답변 및 내부 메모가 DB에 저장되었습니다.');
+        } else {
+            toast.error(res.error || '답변 저장에 실패했습니다.');
+        }
+    };
+
+    const handleCopyReply = async () => {
+        if (!adminReply.trim()) {
+            toast.error('복사할 답변 내용이 없습니다.');
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(adminReply);
+            toast.success('답변 텍스트를 클립보드에 복사했습니다.');
+        } catch {
+            toast.error('클립보드 복사에 실패했습니다.');
+        }
+    };
+
+    const handleDelete = async () => {
+        const ok = await confirm({
+            title: '물류 견적 삭제',
+            message: `견적번호 ${quote.quote_number} (${quote.organization}) 내역을 영구 삭제하시겠습니까?`,
+            confirmText: '영구 삭제',
+            danger: true,
+        });
+        if (!ok) return;
+        const res = await deleteLogisticsQuote(quote._id);
+        if (res.success) {
+            toast.success('물류 견적이 삭제되었습니다.');
+            onQuoteDeleted(quote._id);
+        } else {
+            toast.error(res.error || '삭제에 실패했습니다.');
+        }
+    };
+
+    const mailtoHref = `mailto:${encodeURIComponent(quote.email)}?subject=${encodeURIComponent(
+        `[아츠팩토리 아트물류] 확정 견적서 안내 (${quote.quote_number})`
+    )}&body=${encodeURIComponent(adminReply || '')}`;
+
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    return (
+        <div className="space-y-8 animate-in fade-in duration-300">
+            {/* Top Action Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-gray-100 shadow-sm">
+                <div className="flex items-center gap-4">
+                    <button
+                        type="button"
+                        onClick={onBack}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-black hover:text-white text-gray-800 text-xs font-bold transition-colors"
+                    >
+                        <ArrowLeft className="w-4 h-4" />
+                        목록으로
+                    </button>
+                    <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-sm font-black text-black">{quote.quote_number}</span>
+                            <span
+                                className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${LOGISTICS_STATUS_META[quote.status].badgeClass}`}
+                            >
+                                {LOGISTICS_STATUS_META[quote.status].label}
+                            </span>
+                            {quote.requires_site_survey && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                    <AlertTriangle className="w-3.5 h-3.5" />
+                                    현장 실사 필요
+                                </span>
+                            )}
+                            {quote.final_quote && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    <CheckCircle2 className="w-3.5 h-3.5" />
+                                    확정 견적 저장됨
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-xs text-gray-600 mt-1">
+                            접수일: {new Date(quote.createdAt).toLocaleString('ko-KR')}
+                            {quote.replied_at && ` · 최근 답변: ${new Date(quote.replied_at).toLocaleString('ko-KR')}`}
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setPrintOpen(true)}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors"
+                    >
+                        <Printer className="w-4 h-4" />
+                        확정 견적서 인쇄 / PDF
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleDelete}
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-600 text-red-600 hover:text-white text-xs font-bold transition-colors"
+                    >
+                        <Trash2 className="w-4 h-4" />
+                        삭제
+                    </button>
+                </div>
+            </div>
+
+            {/* 7-Stage Status Workflow Bar */}
+            <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-3">
+                <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black uppercase tracking-widest text-gray-600">
+                        진행 상태 변경 (즉시 DB 반영)
+                    </h3>
+                    {savingStatus && <span className="text-xs font-bold text-[#C5A059]">저장 중...</span>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    {ORDERED_STATUSES.map((st) => {
+                        const meta = LOGISTICS_STATUS_META[st];
+                        const isActive = quote.status === st;
+                        return (
+                            <button
+                                key={st}
+                                type="button"
+                                disabled={savingStatus}
+                                onClick={() => handleStatusChange(st)}
+                                className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all ${
+                                    isActive
+                                        ? `${meta.activeClass} shadow-sm`
+                                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
+                                }`}
+                            >
+                                {meta.label}
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {/* Client & Route Summary */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+                    <h3 className="text-sm font-black text-black border-b border-gray-100 pb-3">
+                        신청 기관 및 담당자 정보
+                    </h3>
+                    <div className="grid grid-cols-2 gap-4 text-xs sm:text-sm">
+                        <div>
+                            <span className="text-xs text-gray-500 block">기관 / 기업명</span>
+                            <span className="font-bold text-black">{quote.organization}</span>
+                        </div>
+                        <div>
+                            <span className="text-xs text-gray-500 block">담당자</span>
+                            <span className="font-bold text-black">{quote.name}</span>
+                        </div>
+                        <div>
+                            <span className="text-xs text-gray-500 block">연락처</span>
+                            <a href={`tel:${quote.phone}`} className="font-bold text-black hover:underline">
+                                {quote.phone}
+                            </a>
+                        </div>
+                        <div>
+                            <span className="text-xs text-gray-500 block">이메일</span>
+                            <a href={`mailto:${quote.email}`} className="font-bold text-black hover:underline break-all">
+                                {quote.email}
+                            </a>
+                        </div>
+                        <div>
+                            <span className="text-xs text-gray-500 block">희망 운송일</span>
+                            <span className="font-bold text-black">{quote.desired_schedule_date || '협의 필요'}</span>
+                        </div>
+                        <div>
+                            <span className="text-xs text-gray-500 block">회원 연동</span>
+                            <span className="font-bold text-gray-700">
+                                {quote.user_id ? '로그인 회원 (알림 발송 가능)' : '비회원 접수'}
+                            </span>
+                        </div>
+                    </div>
+                    {quote.memo && (
+                        <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 text-xs text-gray-800 whitespace-pre-wrap">
+                            <span className="font-bold text-gray-600 block mb-1">고객 추가 요청사항</span>
+                            {quote.memo}
+                        </div>
+                    )}
+                </div>
+
+                <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+                    <h3 className="text-sm font-black text-black border-b border-gray-100 pb-3">
+                        운송 구간 및 선택 옵션
+                    </h3>
+                    <div className="grid grid-cols-2 gap-4 text-xs sm:text-sm">
+                        <div className="col-span-2 p-3.5 rounded-2xl bg-[#F4F1EE]/60 border border-gray-200">
+                            <span className="text-xs text-gray-600 block mb-1">운송 경로</span>
+                            <p className="font-bold text-black">
+                                {REGION_LABELS[quote.origin_region]} ({ELEVATOR_LABELS[quote.origin_elevator]}) ➔{' '}
+                                {REGION_LABELS[quote.dest_region]} ({ELEVATOR_LABELS[quote.dest_elevator]})
+                            </p>
+                        </div>
+                        <div>
+                            <span className="text-xs text-gray-500 block">운송 유형</span>
+                            <span className="font-bold text-black">{TRIP_TYPE_LABELS[quote.trip_type]}</span>
+                        </div>
+                        <div>
+                            <span className="text-xs text-gray-500 block">사다리차 장비</span>
+                            <span className="font-bold text-black">{quote.ladder_truck ? '필요 (포함)' : '미사용'}</span>
+                        </div>
+                        <div>
+                            <span className="text-xs text-gray-500 block">특수 포장</span>
+                            <span className="font-bold text-black">{PACKAGING_LABELS[quote.packaging]}</span>
+                        </div>
+                        <div>
+                            <span className="text-xs text-gray-500 block">전시장 설치</span>
+                            <span className="font-bold text-black">{INSTALLATION_LABELS[quote.installation]}</span>
+                        </div>
+                        <div>
+                            <span className="text-xs text-gray-500 block">동산물류 적하보험</span>
+                            <span className="font-bold text-black">
+                                {quote.insurance_enabled ? '가입 (평가액 특약)' : '미가입'}
+                            </span>
+                        </div>
+                        <div>
+                            <span className="text-xs text-gray-500 block">총 수량 / 평가액</span>
+                            <span className="font-bold text-black">
+                                {quote.total_pieces}점 · ₩{quote.total_value_krw.toLocaleString()}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Artwork Manifest Table */}
+            <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+                <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-black text-black">
+                        운송 대상 작품 명세 ({quote.artworks.length}개 품목 · 총 {quote.total_pieces}점)
+                    </h3>
+                    <span className="text-xs font-bold text-gray-600">
+                        평가액 합계: ₩{quote.total_value_krw.toLocaleString()}
+                    </span>
+                </div>
+                <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                    <table className="w-full text-xs text-left">
+                        <thead className="bg-gray-50 text-gray-600 font-bold border-b border-gray-200">
+                            <tr>
+                                <th className="p-3 text-center w-12">No.</th>
+                                <th className="p-3">작품명</th>
+                                <th className="p-3">유형</th>
+                                <th className="p-3">규격 / 실측 치수</th>
+                                <th className="p-3 text-center">수량</th>
+                                <th className="p-3 text-right">평가액</th>
+                                <th className="p-3">비고 / 특이사항</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100">
+                            {quote.artworks.map((a, idx) => (
+                                <tr key={a.id || idx} className="hover:bg-gray-50/70">
+                                    <td className="p-3 text-center text-gray-500 font-mono">{idx + 1}</td>
+                                    <td className="p-3 font-bold text-black">{a.title}</td>
+                                    <td className="p-3 text-gray-700">{ART_TYPE_LABELS[a.type] || a.type}</td>
+                                    <td className="p-3 font-mono text-gray-700">
+                                        {a.type === 'painting'
+                                            ? `${a.sizeTier}호 (${a.width || '-'}×${a.height || '-'}${a.depth ? `×${a.depth}` : ''}cm)`
+                                            : a.type === 'installation'
+                                            ? '현장 실측 필요'
+                                            : `${a.width || '-'}×${a.height || '-'}${a.depth ? `×${a.depth}` : ''}cm`}
+                                    </td>
+                                    <td className="p-3 text-center font-bold">{a.quantity}점</td>
+                                    <td className="p-3 text-right font-mono">
+                                        ₩{((a.declaredValue || 0) * 10000).toLocaleString()}
+                                    </td>
+                                    <td className="p-3 text-gray-600">
+                                        {a.weight ? `중량 ${a.weight}kg ` : ''}
+                                        {a.details || '-'}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {/* Final Quote Adjustment + Dispatch Form */}
+            <form
+                onSubmit={handleSaveFinalQuote}
+                className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6"
+            >
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-4">
+                    <div>
+                        <h3 className="text-base font-black text-black flex items-center gap-2">
+                            <Truck className="w-5 h-5 text-[#C5A059]" />
+                            확정 견적 조정 및 배차 정보 입력
+                        </h3>
+                        <p className="text-xs text-gray-600 mt-1">
+                            고객 자동 산출 견적(₩{quote.estimated_quote.totalWithVat.toLocaleString()})을 기준으로 실사·할인·추가비용을 반영하여 DB에 확정 저장합니다.
+                        </p>
+                    </div>
+                    <div className="text-right">
+                        <span className="text-xs text-gray-500 block">최종 확정 예상 총액 (VAT 포함)</span>
+                        <span className="text-2xl font-black font-mono text-black">
+                            ₩{liveTotals.totalWithVat.toLocaleString()}
+                        </span>
+                        {liveTotals.diffFromEstimated !== 0 && (
+                            <span
+                                className={`block text-xs font-bold ${
+                                    liveTotals.diffFromEstimated > 0 ? 'text-red-600' : 'text-emerald-600'
+                                }`}
+                            >
+                                (초기 견적 대비 {liveTotals.diffFromEstimated > 0 ? '+' : ''}
+                                ₩{liveTotals.diffFromEstimated.toLocaleString()})
+                            </span>
+                        )}
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="sm:col-span-2">
+                        <label htmlFor="fq-truck" className="text-xs font-bold text-gray-700 block mb-1">
+                            배정 차량 규격
+                        </label>
+                        <input
+                            id="fq-truck"
+                            type="text"
+                            value={recommendedTruck}
+                            onChange={(e) => setRecommendedTruck(e.target.value)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="fq-handlers" className="text-xs font-bold text-gray-700 block mb-1">
+                            투입 핸들러 인원 (명)
+                        </label>
+                        <input
+                            id="fq-handlers"
+                            type="number"
+                            min={1}
+                            max={20}
+                            value={handlersCount}
+                            onChange={(e) => setHandlersCount(Number(e.target.value) || 1)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="fq-vehicle-cost" className="text-xs font-bold text-gray-700 block mb-1">
+                            특수차량 운임 (원)
+                        </label>
+                        <input
+                            id="fq-vehicle-cost"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={baseVehicleCost}
+                            onChange={(e) => setBaseVehicleCost(Number(e.target.value) || 0)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+
+                    <div>
+                        <label htmlFor="fq-labor-cost" className="text-xs font-bold text-gray-700 block mb-1">
+                            전문 핸들러 인건비 (원)
+                        </label>
+                        <input
+                            id="fq-labor-cost"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={laborCost}
+                            onChange={(e) => setLaborCost(Number(e.target.value) || 0)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="fq-pkg-cost" className="text-xs font-bold text-gray-700 block mb-1">
+                            특수 포장비 (원)
+                        </label>
+                        <input
+                            id="fq-pkg-cost"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={packagingCost}
+                            onChange={(e) => setPackagingCost(Number(e.target.value) || 0)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="fq-inst-cost" className="text-xs font-bold text-gray-700 block mb-1">
+                            전시장 설치비 (원)
+                        </label>
+                        <input
+                            id="fq-inst-cost"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={installCost}
+                            onChange={(e) => setInstallCost(Number(e.target.value) || 0)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="fq-ladder-cost" className="text-xs font-bold text-gray-700 block mb-1">
+                            사다리차 장비비 (원)
+                        </label>
+                        <input
+                            id="fq-ladder-cost"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={ladderCost}
+                            onChange={(e) => setLadderCost(Number(e.target.value) || 0)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+
+                    <div>
+                        <label htmlFor="fq-ins-cost" className="text-xs font-bold text-gray-700 block mb-1">
+                            동산물류 적하보험료 (원)
+                        </label>
+                        <input
+                            id="fq-ins-cost"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={insuranceCost}
+                            onChange={(e) => setInsuranceCost(Number(e.target.value) || 0)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="fq-extra" className="text-xs font-bold text-gray-700 block mb-1">
+                            추가 조정 / 할인 (원, 음수=할인)
+                        </label>
+                        <input
+                            id="fq-extra"
+                            type="number"
+                            step={1000}
+                            value={extraAdjustment}
+                            onChange={(e) => setExtraAdjustment(Number(e.target.value) || 0)}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+                    <div className="sm:col-span-2">
+                        <label htmlFor="fq-extra-note" className="text-xs font-bold text-gray-700 block mb-1">
+                            조정 사유 (견적서 인쇄 반영)
+                        </label>
+                        <input
+                            id="fq-extra-note"
+                            type="text"
+                            value={adjustmentNote}
+                            onChange={(e) => setAdjustmentNote(e.target.value)}
+                            placeholder="예: 국공립 미술관 협력 할인 / 야간 작업 할증"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+                </div>
+
+                {/* Live totals summary strip */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-gray-50 border border-gray-200 text-xs">
+                    <div className="flex justify-between sm:block">
+                        <span className="text-gray-600 block">확정 공급가액</span>
+                        <span className="font-mono font-bold text-sm text-black">
+                            ₩{liveTotals.subtotal.toLocaleString()}
+                        </span>
+                    </div>
+                    <div className="flex justify-between sm:block">
+                        <span className="text-gray-600 block">부가가치세 (10%)</span>
+                        <span className="font-mono font-bold text-sm text-black">
+                            ₩{liveTotals.vat.toLocaleString()}
+                        </span>
+                    </div>
+                    <div className="flex justify-between sm:block">
+                        <span className="text-gray-600 block">확정 총 합계 (VAT 포함)</span>
+                        <span className="font-mono font-black text-base text-[#9e7c38]">
+                            ₩{liveTotals.totalWithVat.toLocaleString()}
+                        </span>
+                    </div>
+                </div>
+
+                {/* Dispatch assignment */}
+                <div className="pt-4 border-t border-gray-100 space-y-4">
+                    <h4 className="text-sm font-black text-black flex items-center gap-2">
+                        <Calendar className="w-4 h-4 text-[#C5A059]" />
+                        배차 및 투입 일정 정보
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label htmlFor="dp-date" className="text-xs font-bold text-gray-700 block mb-1">
+                                확정 운송일
+                            </label>
+                            <input
+                                id="dp-date"
+                                type="date"
+                                value={confirmedDate}
+                                onChange={(e) => setConfirmedDate(e.target.value)}
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="dp-vehicle" className="text-xs font-bold text-gray-700 block mb-1">
+                                배정 차량번호 / 기사님
+                            </label>
+                            <input
+                                id="dp-vehicle"
+                                type="text"
+                                value={vehicleInfo}
+                                onChange={(e) => setVehicleInfo(e.target.value)}
+                                placeholder="예: 2.5톤 무진동 81가1234 (김기사)"
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="dp-team" className="text-xs font-bold text-gray-700 block mb-1">
+                                투입 핸들러 팀
+                            </label>
+                            <input
+                                id="dp-team"
+                                type="text"
+                                value={handlerTeam}
+                                onChange={(e) => setHandlerTeam(e.target.value)}
+                                placeholder="예: 아트핸들러 A팀 (3인)"
+                                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                            />
+                        </div>
+                    </div>
+                    <div>
+                        <label htmlFor="dp-memo" className="text-xs font-bold text-gray-700 block mb-1">
+                            현장 배차 / 반입 유의사항
+                        </label>
+                        <input
+                            id="dp-memo"
+                            type="text"
+                            value={dispatchMemo}
+                            onChange={(e) => setDispatchMemo(e.target.value)}
+                            placeholder="예: 지하 1층 하역장 사전 차량등록 필요, 경비실 연락처..."
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+                </div>
+
+                <div className="flex justify-end">
+                    <button
+                        type="submit"
+                        disabled={savingQuote}
+                        className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs sm:text-sm font-bold transition-colors disabled:opacity-50"
+                    >
+                        <Save className="w-4 h-4" />
+                        {savingQuote ? '저장 중...' : '확정 견적 및 배차 정보 DB 저장'}
+                    </button>
+                </div>
+            </form>
+
+            {/* Admin Reply & Internal Note */}
+            <form
+                onSubmit={handleSaveReply}
+                className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5"
+            >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+                    <div>
+                        <h3 className="text-base font-black text-black flex items-center gap-2">
+                            <Send className="w-4 h-4 text-[#C5A059]" />
+                            관리자 공식 답변 작성 및 전달
+                        </h3>
+                        <p className="text-xs text-gray-600 mt-1">
+                            저장된 공식 답변은 DB에 기록되며, 로그인 회원의 마이페이지와 알림에도 자동 표시됩니다.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={handleGenerateReplyTemplate}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#F4F1EE] hover:bg-[#e7e1da] text-[#121212] text-xs font-bold transition-colors"
+                    >
+                        <Sparkles className="w-3.5 h-3.5 text-[#C5A059]" />
+                        표준 답변 초안 자동 생성
+                    </button>
+                </div>
+
+                <div>
+                    <label htmlFor="admin-reply-body" className="text-xs font-bold text-gray-700 block mb-1.5">
+                        고객 전달용 공식 답변
+                    </label>
+                    <textarea
+                        id="admin-reply-body"
+                        rows={10}
+                        value={adminReply}
+                        onChange={(e) => setAdminReply(e.target.value)}
+                        placeholder="확정 견적 금액, 배차 가능 일정, 현장 실사 안내 등을 작성해 주세요."
+                        className="w-full p-4 rounded-2xl border border-gray-200 text-sm leading-relaxed focus:outline-none focus:ring-1 focus:ring-black"
+                    />
+                </div>
+
+                <div>
+                    <label htmlFor="admin-internal-note" className="text-xs font-bold text-gray-700 block mb-1.5">
+                        관리자 내부 메모 (고객에게 노출되지 않음)
+                    </label>
+                    <textarea
+                        id="admin-internal-note"
+                        rows={3}
+                        value={internalNote}
+                        onChange={(e) => setInternalNote(e.target.value)}
+                        placeholder="내부 원가 메모, 협력 차량 업체 협의 내역 등"
+                        className="w-full p-3.5 rounded-2xl border border-gray-200 bg-gray-50/70 text-sm focus:outline-none focus:ring-1 focus:ring-black"
+                    />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={markAsQuoted}
+                            onChange={(e) => setMarkAsQuoted(e.target.checked)}
+                            className="w-4 h-4 rounded border-gray-300"
+                        />
+                        답변 저장 시 &apos;확정 견적 발송&apos; 상태로 자동 전환
+                    </label>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={handleCopyReply}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold transition-colors"
+                        >
+                            <Copy className="w-3.5 h-3.5" />
+                            답변 복사
+                        </button>
+                        <a
+                            href={mailtoHref}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold transition-colors"
+                        >
+                            <Mail className="w-3.5 h-3.5" />
+                            이메일 앱 열기
+                        </a>
+                        <a
+                            href={`tel:${quote.phone}`}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold transition-colors"
+                        >
+                            <Phone className="w-3.5 h-3.5" />
+                            전화 연결
+                        </a>
+                        <button
+                            type="submit"
+                            disabled={savingReply}
+                            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors disabled:opacity-50"
+                        >
+                            <Save className="w-4 h-4" />
+                            {savingReply ? '저장 중...' : '답변·메모 DB 저장'}
+                        </button>
+                    </div>
+                </div>
+            </form>
+
+            {/* Status & Audit History */}
+            <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+                <h3 className="text-sm font-black text-black flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-[#C5A059]" />
+                    처리 이력 타임라인 (DB 기록)
+                </h3>
+                {quote.status_history.length === 0 ? (
+                    <p className="text-xs text-gray-500">기록된 처리 이력이 없습니다.</p>
+                ) : (
+                    <ol className="space-y-3">
+                        {[...quote.status_history].reverse().map((entry, idx) => (
+                            <li
+                                key={`${entry.createdAt}-${idx}`}
+                                className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-gray-50 border border-gray-100 text-xs"
+                            >
+                                <div className="flex items-center gap-2.5">
+                                    <span
+                                        className={`px-2 py-0.5 rounded-full font-bold border ${
+                                            LOGISTICS_STATUS_META[entry.status]?.badgeClass ||
+                                            'bg-gray-100 text-gray-700 border-gray-200'
+                                        }`}
+                                    >
+                                        {LOGISTICS_STATUS_META[entry.status]?.label || entry.status}
+                                    </span>
+                                    <span className="font-bold text-black">{entry.note || '상태 변경'}</span>
+                                </div>
+                                <div className="flex items-center gap-3 text-gray-600">
+                                    <span className="inline-flex items-center gap-1 font-medium">
+                                        <Users className="w-3 h-3" />
+                                        {entry.actor}
+                                    </span>
+                                    <span className="font-mono">
+                                        {new Date(entry.createdAt).toLocaleString('ko-KR')}
+                                    </span>
+                                </div>
+                            </li>
+                        ))}
+                    </ol>
+                )}
+            </div>
+
+            {/* Print / PDF Modal */}
+            {printOpen && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+                    <div
+                        className="fixed inset-0 bg-black/60 backdrop-blur-sm print:hidden"
+                        onClick={() => setPrintOpen(false)}
+                    />
+                    <div
+                        ref={printDialogRef}
+                        tabIndex={-1}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="확정 견적서 인쇄 미리보기"
+                        className="relative z-10 w-full max-w-3xl bg-white rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+                    >
+                        <div className="bg-black text-white px-6 py-4 flex items-center justify-between shrink-0 print:hidden">
+                            <h3 className="text-sm font-bold">
+                                공식 {quote.final_quote ? '확정 ' : ''}견적서 인쇄 / PDF ({quote.quote_number})
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setPrintOpen(false)}
+                                aria-label="미리보기 닫기"
+                                className="p-1.5 rounded-full hover:bg-white/10 text-gray-300 hover:text-white"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+                        <div className="p-6 overflow-y-auto print:p-0 print:overflow-visible">
+                            <PrintableQuoteDocument
+                                quoteNo={quote.quote_number}
+                                todayStr={todayStr}
+                                isFinalized={Boolean(quote.final_quote)}
+                                organization={quote.organization}
+                                contactName={quote.name}
+                                settings={settings}
+                                quoteData={{
+                                    originRegion: REGION_LABELS[quote.origin_region],
+                                    destRegion: REGION_LABELS[quote.dest_region],
+                                    totalPieces: quote.total_pieces,
+                                    totalValueKRW: quote.total_value_krw,
+                                    recommendedTruck,
+                                    handlersCount,
+                                    baseVehicleCost,
+                                    laborCost,
+                                    packagingCost,
+                                    installCost,
+                                    ladderCost,
+                                    insuranceCost,
+                                    extraAdjustment,
+                                    adjustmentNote,
+                                    subtotal: liveTotals.subtotal,
+                                    vat: liveTotals.vat,
+                                    totalWithVat: liveTotals.totalWithVat,
+                                    artworks: quote.artworks,
+                                    packaging: quote.packaging,
+                                    installation: quote.installation,
+                                }}
+                            />
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}

@@ -11,8 +11,11 @@ const __dirname = path.dirname(__filename);
 // .env.local 로드
 dotenv.config({ path: path.resolve(__dirname, '../.env.local') });
 
-// 사용자 제공 고성능 API 키 (Pro 플랜)
-const GEMINI_API_KEY = 'AIzaSyBHJkk5l8yEuwbM8GxCOW2Lmtp4HaJ-yNM';
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+if (!GEMINI_API_KEY) {
+    console.error('GEMINI_API_KEY가 .env.local에 정의되지 않았습니다. (현재 Gemini API 비활성화 상태)');
+    process.exit(1);
+}
 const MONGODB_URI = process.env.MONGODB_URI;
 
 if (!MONGODB_URI) {

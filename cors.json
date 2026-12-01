@@ -1,7 +1,9 @@
 [
     {
         "origin": [
-            "*"
+            "https://artsfactory.co.kr",
+            "https://www.artsfactory.co.kr",
+            "http://localhost:3000"
         ],
         "method": [
             "GET",

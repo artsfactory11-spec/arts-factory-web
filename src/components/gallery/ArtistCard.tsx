@@ -2,7 +2,7 @@
 
 import React from 'react';
 import NextImage from 'next/image';
-import { Instagram, Youtube, Chrome, MapPin, Palette } from 'lucide-react';
+import { MapPin, Palette } from 'lucide-react';
 import Link from 'next/link';
 
 interface ArtistCardProps {
@@ -81,7 +81,13 @@ const ArtistCard = ({ artist }: ArtistCardProps) => {
                     </div>
 
                     {artist.signature_url ? (
-                        <img src={artist.signature_url} alt="Signature" className="h-6 object-contain opacity-40 group-hover:opacity-80 transition-opacity" />
+                        <NextImage
+                            src={artist.signature_url}
+                            alt="Signature"
+                            width={96}
+                            height={24}
+                            className="h-6 w-auto object-contain opacity-40 group-hover:opacity-80 transition-opacity"
+                        />
                     ) : (
                         <span className="text-xs text-gray-500 font-bold uppercase tracking-widest italic font-serif">Original Artist</span>
                     )}

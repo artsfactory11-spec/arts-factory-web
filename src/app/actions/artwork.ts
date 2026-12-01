@@ -1,9 +1,21 @@
-'use strict';
 'use server';
 
 import dbConnect from "@/lib/mongodb";
 import Artwork from "@/models/Artwork";
+import User from "@/models/User";
+import Subscription from "@/models/Subscription";
+import Order from "@/models/Order";
 import { revalidatePath } from "next/cache";
+import {
+    requirePartnerOrAdmin,
+    requireSession,
+    isValidObjectId,
+    escapeRegex,
+    asCleanString,
+    sanitizeSafeUrl,
+    parseNonNegativeNumber,
+    getErrorMessage,
+} from "@/lib/auth-guards";
 
 export async function createArtwork(data: {
     title: string;
@@ -28,35 +40,112 @@ export async function createArtwork(data: {
     status?: string;
 }) {
     try {
-        await dbConnect();
+        const auth = await requirePartnerOrAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        const title = asCleanString(data.title, 200);
+        const firebaseImageUrl = sanitizeSafeUrl(data.firebase_image_url);
+        const firebaseStoragePath = asCleanString(data.firebase_storage_path, 500);
+
+        if (!title) return { success: false, error: "작품 제목은 필수입니다." };
+        if (!firebaseImageUrl || !firebaseStoragePath) {
+            return { success: false, error: "작품 이미지가 필요합니다." };
+        }
+
+        const price = parseNonNegativeNumber(data.price) ?? 0;
+        const rentalPrice = parseNonNegativeNumber(data.rental_price) ?? 0;
+        const width = parseNonNegativeNumber(data.width);
+        const height = parseNonNegativeNumber(data.height);
+        const ho = parseNonNegativeNumber(data.ho);
+
+        // 파트너는 본인 명의로만 등록 가능, 관리자만 타 작가 지정 및 즉시 승인 가능
+        const targetArtistId =
+            auth.user.role === 'admin' && isValidObjectId(data.artist_id)
+                ? data.artist_id
+                : auth.user.id;
+
+        const targetStatus =
+            auth.user.role === 'admin' &&
+            data.status &&
+            ['pending', 'approved', 'rejected'].includes(data.status)
+                ? data.status
+                : 'pending';
+
+        let computedSize = asCleanString(data.size, 100);
+        if (!computedSize && (ho || (width && height))) {
+            const parts: string[] = [];
+            if (ho) parts.push(`${ho}호`);
+            if (width && height) parts.push(`(${width} x ${height}cm)`);
+            computedSize = parts.join(' ');
+        }
 
         const artwork = await Artwork.create({
-            ...data,
-            status: data.status || 'pending',
-            isCurated: false
+            title,
+            description: asCleanString(data.description, 5000) ?? '',
+            artist_id: targetArtistId,
+            category: asCleanString(data.category, 100) ?? '회화',
+            style: asCleanString(data.style, 100),
+            subject: asCleanString(data.subject, 100),
+            season: asCleanString(data.season, 100),
+            space: asCleanString(data.space, 100),
+            size: computedSize,
+            width,
+            height,
+            ho,
+            year: asCleanString(data.year, 20),
+            material: asCleanString(data.material, 200),
+            price,
+            rental_price: rentalPrice,
+            firebase_image_url: firebaseImageUrl,
+            firebase_storage_path: firebaseStoragePath,
+            vr_url: sanitizeSafeUrl(data.vr_url),
+            status: targetStatus,
+            isCurated: false,
         });
 
         revalidatePath('/');
+        revalidatePath('/gallery');
         revalidatePath('/partner');
+        revalidatePath('/admin');
 
         return { success: true, artwork: JSON.parse(JSON.stringify(artwork)) };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Error creating artwork:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
 export async function getArtworkById(id: string) {
     try {
+        if (!isValidObjectId(id)) {
+            return { success: false, error: '유효하지 않은 작품 ID입니다.' };
+        }
+
         await dbConnect();
-        const artwork = await Artwork.findById(id).populate('artist_id', 'name');
+        const artwork = await Artwork.findById(id).populate('artist_id', 'name').lean<{
+            _id: unknown;
+            status: string;
+            artist_id?: { _id?: { toString(): string }; name?: string } | null;
+        } | null>();
+
         if (!artwork) {
             return { success: false, error: '작품을 찾을 수 없습니다.' };
         }
+
+        if (artwork.status !== 'approved') {
+            const auth = await requireSession();
+            const ownerId = artwork.artist_id?._id?.toString();
+            const isAllowed =
+                auth.ok && (auth.user.role === 'admin' || (ownerId && auth.user.id === ownerId));
+            if (!isAllowed) {
+                return { success: false, error: '작품을 찾을 수 없습니다.' };
+            }
+        }
+
         return { success: true, artwork: JSON.parse(JSON.stringify(artwork)) };
     } catch (error: unknown) {
         console.error("Error fetching artwork by id:", error);
-        return { success: false, error: (error as Error).message || '작품 조회에 실패했습니다.' };
+        return { success: false, error: getErrorMessage(error, '작품 조회에 실패했습니다.') };
     }
 }
 
@@ -71,116 +160,257 @@ export interface FilterParams {
     sort?: string;
     search?: string;
     artist_id?: string;
+    limit?: number;
 }
 
 export async function getArtworks(params: FilterParams = {}) {
     try {
         await dbConnect();
 
-        // Base query
-        const query: any = {};
+        const query: Record<string, unknown> = {};
 
-        // Status Filter
-        if (params.status) {
-            if (Array.isArray(params.status)) {
-                query.status = { $in: params.status };
-            } else if (params.status !== 'all') {
-                query.status = params.status;
+        // 비승인 상태 조회는 관리자 또는 본인 작품 조회 파트너에게만 허용
+        const wantsNonApproved =
+            params.status === 'all' ||
+            params.status === 'pending' ||
+            params.status === 'rejected' ||
+            Array.isArray(params.status);
+
+        if (wantsNonApproved) {
+            const auth = await requireSession();
+            const isAdmin = auth.ok && auth.user.role === 'admin';
+            const isOwnerPartner =
+                auth.ok &&
+                auth.user.role === 'partner' &&
+                isValidObjectId(params.artist_id) &&
+                params.artist_id === auth.user.id;
+
+            if (isAdmin || isOwnerPartner) {
+                if (Array.isArray(params.status)) {
+                    const validStatuses = params.status.filter((s) =>
+                        ['pending', 'approved', 'rejected'].includes(s)
+                    );
+                    if (validStatuses.length > 0) query.status = { $in: validStatuses };
+                } else if (params.status && params.status !== 'all') {
+                    query.status = params.status;
+                }
+            } else {
+                query.status = 'approved';
             }
         } else {
-            // Default to approved if not specified, unless strictly querying something else?
-            // Actually, existing usage might expect all if param empty?
-            // Previous code: `Artwork.find(filter)` where filter default was {}.
-            // If I change default, it affects callers.
-            // BUT, for Gallery Page, we want only 'approved'.
-            // Let's NOT force default here, caller must specify.
+            query.status = 'approved';
         }
 
-        if (params.artist_id) {
+        if (isValidObjectId(params.artist_id)) {
             query.artist_id = params.artist_id;
         }
 
-        if (params.category && params.category !== 'all') {
-            query.category = params.category;
+        const category = asCleanString(params.category, 100);
+        if (category && category !== 'all' && category !== 'All') {
+            query.category = category;
         }
 
-        if (params.minPrice || params.maxPrice) {
-            query.price = {};
-            if (params.minPrice) query.price.$gte = Number(params.minPrice);
-            if (params.maxPrice) query.price.$lte = Number(params.maxPrice);
+        const style = asCleanString(params.style, 100);
+        if (style && style !== 'all' && style !== 'All') {
+            query.style = style;
         }
 
-        if (params.search) {
+        const subject = asCleanString(params.subject, 100);
+        if (subject && subject !== 'all' && subject !== 'All') {
+            query.subject = subject;
+        }
+
+        const space = asCleanString(params.space, 100);
+        if (space && space !== 'all' && space !== 'All') {
+            query.space = space;
+        }
+
+        const minPrice = parseNonNegativeNumber(params.minPrice);
+        const maxPrice = parseNonNegativeNumber(params.maxPrice);
+        if (minPrice !== undefined || maxPrice !== undefined) {
+            const priceFilter: Record<string, number> = {};
+            if (minPrice !== undefined) priceFilter.$gte = minPrice;
+            if (maxPrice !== undefined) priceFilter.$lte = maxPrice;
+            query.price = priceFilter;
+        }
+
+        const search = asCleanString(params.search, 100);
+        if (search) {
+            const safePattern = escapeRegex(search);
             query.$or = [
-                { title: { $regex: params.search, $options: 'i' } },
-                { description: { $regex: params.search, $options: 'i' } },
+                { title: { $regex: safePattern, $options: 'i' } },
+                { description: { $regex: safePattern, $options: 'i' } },
             ];
         }
 
-        let sortOption: any = { createdAt: -1 };
+        let sortOption: Record<string, 1 | -1> = { createdAt: -1 };
         if (params.sort === 'price_asc') sortOption = { price: 1 };
         if (params.sort === 'price_desc') sortOption = { price: -1 };
 
+        const safeLimit = Math.min(Math.max(Number(params.limit) || 200, 1), 500);
+
         const artworks = await Artwork.find(query)
             .sort(sortOption)
-            .populate('artist_id', 'name');
+            .limit(safeLimit)
+            .populate('artist_id', 'name')
+            .lean();
 
         return { success: true, artworks: JSON.parse(JSON.stringify(artworks)) };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Error fetching artworks:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
-export async function updateArtwork(id: string, data: any) {
+export async function updateArtwork(id: string, data: Record<string, unknown>) {
     try {
-        await dbConnect();
-        const artwork = await Artwork.findByIdAndUpdate(id, data, { new: true });
+        const auth = await requirePartnerOrAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작품 ID입니다." };
+
+        const existing = await Artwork.findById(id).select('artist_id').lean<{ artist_id?: { toString(): string } } | null>();
+        if (!existing) return { success: false, error: "작품을 찾을 수 없습니다." };
+
+        const isOwner = existing.artist_id?.toString() === auth.user.id;
+        if (auth.user.role !== 'admin' && !isOwner) {
+            return { success: false, error: "본인의 작품만 수정할 수 있습니다." };
+        }
+
+        const updateData: Record<string, unknown> = {};
+        const textFields = ['title', 'description', 'category', 'style', 'subject', 'season', 'space', 'size', 'year', 'material', 'firebase_storage_path'] as const;
+        for (const field of textFields) {
+            if (data[field] !== undefined) {
+                const val = asCleanString(data[field], 5000);
+                if (val !== undefined) updateData[field] = val;
+            }
+        }
+
+        const numFields = ['width', 'height', 'ho', 'price', 'rental_price'] as const;
+        for (const field of numFields) {
+            if (data[field] !== undefined) {
+                const num = parseNonNegativeNumber(data[field]);
+                if (num !== undefined) updateData[field] = num;
+            }
+        }
+
+        if (data.firebase_image_url !== undefined) {
+            const safeUrl = sanitizeSafeUrl(data.firebase_image_url);
+            if (safeUrl) updateData.firebase_image_url = safeUrl;
+        }
+        if (data.vr_url !== undefined) {
+            const safeUrl = sanitizeSafeUrl(data.vr_url);
+            if (safeUrl !== undefined) updateData.vr_url = safeUrl;
+        }
+
+        // 관리자 전용 필드만 별도 허용
+        if (auth.user.role === 'admin') {
+            if (isValidObjectId(data.artist_id)) updateData.artist_id = data.artist_id;
+            if (typeof data.status === 'string' && ['pending', 'approved', 'rejected'].includes(data.status)) {
+                updateData.status = data.status;
+            }
+            if (typeof data.rental_status === 'string' && ['available', 'processing', 'rented', 'unavailable', 'sold'].includes(data.rental_status)) {
+                updateData.rental_status = data.rental_status;
+            }
+            if (typeof data.isCurated === 'boolean') {
+                updateData.isCurated = data.isCurated;
+            }
+        }
+
+        const artwork = await Artwork.findByIdAndUpdate(
+            id,
+            { $set: updateData },
+            { new: true, runValidators: true }
+        ).lean();
+
         revalidatePath('/');
+        revalidatePath('/gallery');
         revalidatePath(`/artwork/${id}`);
         revalidatePath('/admin');
+        revalidatePath('/partner');
+
         return { success: true, artwork: JSON.parse(JSON.stringify(artwork)) };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Error updating artwork:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
 export async function deleteArtwork(id: string) {
     try {
-        await dbConnect();
+        const auth = await requirePartnerOrAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작품 ID입니다." };
+
+        const existing = await Artwork.findById(id)
+            .select('artist_id firebase_storage_path')
+            .lean<{ artist_id?: { toString(): string }; firebase_storage_path?: string } | null>();
+        if (!existing) return { success: false, error: "작품을 찾을 수 없습니다." };
+
+        const isOwner = existing.artist_id?.toString() === auth.user.id;
+        if (auth.user.role !== 'admin' && !isOwner) {
+            return { success: false, error: "본인의 작품만 삭제할 수 있습니다." };
+        }
+
+        // 활성 렌탈 구독 또는 진행 중인 주문이 있는 작품은 삭제 불가
+        const [activeSub, activeOrder] = await Promise.all([
+            Subscription.findOne({ artwork_id: id, status: 'active' }).select('_id').lean(),
+            Order.findOne({
+                'items.artwork_id': id,
+                status: { $in: ['pending_deposit', 'paid', 'shipping'] },
+            })
+                .select('_id')
+                .lean(),
+        ]);
+        if (activeSub) {
+            return { success: false, error: "현재 대여(구독) 진행 중인 작품은 삭제할 수 없습니다." };
+        }
+        if (activeOrder) {
+            return { success: false, error: "진행 중인 주문(입금대기·결제완료·배송중)이 있는 작품은 삭제할 수 없습니다." };
+        }
+
         await Artwork.findByIdAndDelete(id);
+        await User.updateMany({ wishlist: id }, { $pull: { wishlist: id } });
 
         revalidatePath('/');
+        revalidatePath('/gallery');
         revalidatePath('/admin');
         revalidatePath('/partner');
 
-        return { success: true };
-    } catch (error: any) {
+        return { success: true, storagePath: existing.firebase_storage_path || '' };
+    } catch (error: unknown) {
         console.error("Error deleting artwork:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
 /**
- * 파트너용 대시보드 통계 조회
+ * 파트너용 대시보드 통계 조회 (본인 또는 관리자 전용)
  */
 export async function getPartnerStats(artist_id: string) {
     try {
-        await dbConnect();
+        const auth = await requirePartnerOrAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        const targetArtistId =
+            auth.user.role === 'admin' && isValidObjectId(artist_id)
+                ? artist_id
+                : auth.user.id;
+
         const [total, approved, pending, rejected] = await Promise.all([
-            Artwork.countDocuments({ artist_id }),
-            Artwork.countDocuments({ artist_id, status: 'approved' }),
-            Artwork.countDocuments({ artist_id, status: 'pending' }),
-            Artwork.countDocuments({ artist_id, status: 'rejected' }),
+            Artwork.countDocuments({ artist_id: targetArtistId }),
+            Artwork.countDocuments({ artist_id: targetArtistId, status: 'approved' }),
+            Artwork.countDocuments({ artist_id: targetArtistId, status: 'pending' }),
+            Artwork.countDocuments({ artist_id: targetArtistId, status: 'rejected' }),
         ]);
 
         return {
             success: true,
             stats: { total, approved, pending, rejected }
         };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Error fetching partner stats:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
     }
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import { Share2, Link as LinkIcon, CheckCircle2 } from 'lucide-react';
+import { Share2, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const ShareButton = ({ title }: { title: string }) => {

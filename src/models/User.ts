@@ -25,15 +25,17 @@ export interface IUser extends Document {
     address?: string;
     detailAddress?: string;
     zipCode?: string;
+    isDeleted?: boolean;
+    deletedAt?: Date;
     createdAt: Date;
     updatedAt: Date;
 }
 
 const UserSchema: Schema = new Schema({
-    email: { type: String, required: true, unique: true },
-    password: { type: String },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    password: { type: String, select: false },
     role: { type: String, enum: ['admin', 'partner', 'user'], default: 'user' },
-    name: { type: String, required: true },
+    name: { type: String, required: true, trim: true },
     artist_specialty: { type: String },
     artist_bio: { type: String },
     avatar_url: { type: String },
@@ -45,6 +47,7 @@ const UserSchema: Schema = new Schema({
     youtube_url: { type: String },
     blog_url: { type: String },
     tiktok_url: { type: String },
+    isApproved: { type: Boolean, default: false },
     isSpotlight: { type: Boolean, default: false },
     status: { type: String, enum: ['pending', 'approved', 'rejected', 'none'], default: 'none' },
     wishlist: [{ type: Schema.Types.ObjectId, ref: 'Artwork' }],
@@ -53,10 +56,12 @@ const UserSchema: Schema = new Schema({
     address: { type: String },
     detailAddress: { type: String },
     zipCode: { type: String },
+    isDeleted: { type: Boolean, default: false },
+    deletedAt: { type: Date },
 }, { timestamps: true });
 
-if (mongoose.models.User) {
-    delete (mongoose.models as any).User;
-}
+UserSchema.index({ role: 1, status: 1, createdAt: -1 });
+UserSchema.index({ isSpotlight: 1 });
+UserSchema.index({ status: 1 });
 
-export default mongoose.model<IUser>('User', UserSchema);
+export default mongoose.models.User || mongoose.model<IUser>('User', UserSchema);

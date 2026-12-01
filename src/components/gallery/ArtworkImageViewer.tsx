@@ -22,21 +22,33 @@ export default function ArtworkImageViewer({ src, alt }: ArtworkImageViewerProps
         return () => window.removeEventListener('keydown', handleEsc);
     }, []);
 
-    // 전체화면 시 스크롤 방지
+    // 전체화면 시 스크롤 방지 (언마운트 시 정리 포함)
     useEffect(() => {
         if (isFullscreen) {
             document.body.style.overflow = 'hidden';
         } else {
-            document.body.style.overflow = 'unset';
+            document.body.style.overflow = '';
         }
+        return () => {
+            document.body.style.overflow = '';
+        };
     }, [isFullscreen]);
 
     return (
         <>
             {/* 기본 이미지 영역 */}
             <div
-                className="relative aspect-[3/4] bg-gray-50 flex items-center justify-center overflow-hidden cursor-zoom-in group"
+                role="button"
+                tabIndex={0}
+                aria-label={`${alt} 전체화면 확대 보기`}
+                className="relative aspect-[3/4] bg-gray-50 flex items-center justify-center overflow-hidden cursor-zoom-in group focus:outline-none focus:ring-2 focus:ring-black"
                 onClick={() => setIsFullscreen(true)}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setIsFullscreen(true);
+                    }
+                }}
             >
                 <Image
                     src={src}

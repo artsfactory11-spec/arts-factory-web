@@ -1,11 +1,9 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
+import Image from 'next/image';
 import { uploadImageAsWebP } from '@/lib/upload';
 import {
-    User,
-    MapPin,
-    Globe,
     Mail,
     Phone,
     Camera,
@@ -13,14 +11,18 @@ import {
     Plus,
     Loader2,
     CheckCircle2,
-    FileText
+    FileText,
+    Instagram,
+    Youtube,
+    Globe,
+    Video,
 } from 'lucide-react';
 import { updateArtistProfile, getArtistProfileById } from '@/app/actions/user';
 
 const ProfileView = ({ artistId }: { artistId: string }) => {
     const [loading, setLoading] = useState(true);
-
     const [success, setSuccess] = useState(false);
+    const [error, setError] = useState('');
     const [avatarPreview, setAvatarPreview] = useState<string>("");
     const [signaturePreview, setSignaturePreview] = useState<string | null>(null);
 
@@ -45,9 +47,10 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
     });
 
     useEffect(() => {
+        let active = true;
         const fetchProfile = async () => {
             const res = await getArtistProfileById(artistId);
-            if (res.success && res.artist) {
+            if (active && res.success && res.artist) {
                 const a = res.artist;
                 setProfile({
                     name: a.name || '',
@@ -68,10 +71,13 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                 setAvatarPreview(a.avatar_url || "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix");
                 setSignaturePreview(a.signature_url || null);
             }
-            setLoading(false);
+            if (active) setLoading(false);
         };
         fetchProfile();
-    }, []);
+        return () => {
+            active = false;
+        };
+    }, [artistId]);
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
@@ -91,6 +97,7 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
         if (!file) return;
 
         setLoading(true);
+        setError('');
         try {
             const { downloadURL } = await uploadImageAsWebP(file, 'profiles', {
                 maxSizeMB: 0.5,
@@ -100,12 +107,12 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
             if (type === 'avatar') setAvatarPreview(downloadURL);
             else setSignaturePreview(downloadURL);
 
-            // 즉시 DB 업데이트
             await updateArtistProfile(artistId, {
                 [type === 'avatar' ? 'avatar_url' : 'signature_url']: downloadURL
             });
-        } catch (error) {
-            console.error("Image upload failed:", error);
+        } catch (err: unknown) {
+            console.error("Image upload failed:", err);
+            setError(err instanceof Error ? err.message : '이미지 업로드에 실패했습니다.');
         } finally {
             setLoading(false);
         }
@@ -113,9 +120,12 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
 
     const handleSave = async () => {
         setLoading(true);
+        setError('');
         try {
             const res = await updateArtistProfile(artistId, {
                 name: profile.name,
+                email: profile.email,
+                phone: profile.phone,
                 artist_specialty: profile.specialty,
                 artist_bio: profile.bio,
                 activity_region: profile.activity.region,
@@ -130,9 +140,12 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
             if (res.success) {
                 setSuccess(true);
                 setTimeout(() => setSuccess(false), 3000);
+            } else {
+                setError(res.error || '프로필 저장에 실패했습니다.');
             }
-        } catch (error) {
-            console.error("Failed to save profile:", error);
+        } catch (err: unknown) {
+            console.error("Failed to save profile:", err);
+            setError('프로필 저장 중 오류가 발생했습니다.');
         } finally {
             setLoading(false);
         }
@@ -140,6 +153,12 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
 
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+            {error && (
+                <div role="alert" className="p-4 rounded-2xl bg-red-50 text-red-700 border border-red-100 text-sm font-medium">
+                    {error}
+                </div>
+            )}
+
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Left Column: Avatar and Quick Stats */}
                 <div className="space-y-6">
@@ -147,10 +166,13 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                         <div className="relative group cursor-pointer" onClick={() => avatarInputRef.current?.click()}>
                             <div className="w-32 h-32 rounded-full bg-gray-50 border-4 border-white overflow-hidden relative shadow-inner">
                                 {avatarPreview ? (
-                                    <img
+                                    <Image
                                         src={avatarPreview}
                                         alt="Artist Avatar"
-                                        className="w-full h-full object-cover animate-in fade-in duration-500"
+                                        fill
+                                        sizes="128px"
+                                        unoptimized={avatarPreview.includes('dicebear.com')}
+                                        className="object-cover"
                                     />
                                 ) : (
                                     <div className="w-full h-full bg-gray-50 flex items-center justify-center">
@@ -162,7 +184,9 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                 </div>
                             </div>
                             <button
+                                type="button"
                                 title="프로필 이미지 변경"
+                                aria-label="프로필 이미지 변경"
                                 className="absolute bottom-1 right-1 p-2 bg-black text-white rounded-full border-2 border-white shadow-lg"
                             >
                                 <Plus className="w-4 h-4" />
@@ -188,7 +212,13 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                 onClick={() => signatureInputRef.current?.click()}
                             >
                                 {signaturePreview ? (
-                                    <img src={signaturePreview} alt="Signature" className="h-full object-contain p-4" />
+                                    <Image
+                                        src={signaturePreview}
+                                        alt="Signature"
+                                        fill
+                                        sizes="240px"
+                                        className="object-contain p-4"
+                                    />
                                 ) : (
                                     <>
                                         <FileText className="w-5 h-5 text-gray-500 group-hover:text-gray-600 mb-1" />
@@ -249,10 +279,11 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
 
                 {/* Right Column: Edit Form */}
                 <div className="lg:col-span-2 space-y-6">
-                    <div className="bg-white p-10 rounded-3xl border border-gray-100 shadow-sm">
+                    <div className="bg-white p-8 sm:p-10 rounded-3xl border border-gray-100 shadow-sm">
                         <div className="flex items-center justify-between mb-10">
                             <h3 className="text-2xl font-bold text-gray-900 tracking-tight">프로필 상세 정보</h3>
                             <button
+                                type="button"
                                 onClick={handleSave}
                                 disabled={loading}
                                 className="flex items-center gap-2 px-6 py-3 bg-black text-white rounded-xl text-sm font-bold hover:bg-gray-800 active:scale-95 transition-all shadow-xl shadow-gray-200 disabled:bg-gray-300"
@@ -266,7 +297,7 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                             <div className="space-y-2.5">
-                                <label htmlFor="profile-name" className="text-sm font-bold text-gray-900 ml-1"> 활동명 (작가명)</label>
+                                <label htmlFor="profile-name" className="text-sm font-bold text-gray-900 ml-1">활동명 (작가명)</label>
                                 <input
                                     type="text"
                                     id="profile-name"
@@ -330,9 +361,74 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                 </div>
                             </div>
                         </div>
+
+                        {/* SNS 채널 연동 */}
+                        <div className="mt-10 pt-8 border-t border-gray-100">
+                            <h4 className="text-base font-bold text-gray-900 mb-6">SNS 및 외부 채널</h4>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="space-y-2">
+                                    <label htmlFor="profile-instagram" className="text-xs font-bold text-gray-700 uppercase tracking-wider ml-1">Instagram</label>
+                                    <div className="relative">
+                                        <Instagram className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600" />
+                                        <input
+                                            type="url"
+                                            id="profile-instagram"
+                                            name="instagram"
+                                            value={profile.instagram}
+                                            onChange={handleInputChange}
+                                            placeholder="https://instagram.com/..."
+                                            className="w-full pl-11 pr-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <label htmlFor="profile-youtube" className="text-xs font-bold text-gray-700 uppercase tracking-wider ml-1">YouTube</label>
+                                    <div className="relative">
+                                        <Youtube className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600" />
+                                        <input
+                                            type="url"
+                                            id="profile-youtube"
+                                            name="youtube"
+                                            value={profile.youtube}
+                                            onChange={handleInputChange}
+                                            placeholder="https://youtube.com/@..."
+                                            className="w-full pl-11 pr-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <label htmlFor="profile-blog" className="text-xs font-bold text-gray-700 uppercase tracking-wider ml-1">Blog / Website</label>
+                                    <div className="relative">
+                                        <Globe className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600" />
+                                        <input
+                                            type="url"
+                                            id="profile-blog"
+                                            name="blog"
+                                            value={profile.blog}
+                                            onChange={handleInputChange}
+                                            placeholder="https://blog.naver.com/..."
+                                            className="w-full pl-11 pr-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="space-y-2">
+                                    <label htmlFor="profile-tiktok" className="text-xs font-bold text-gray-700 uppercase tracking-wider ml-1">TikTok</label>
+                                    <div className="relative">
+                                        <Video className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600" />
+                                        <input
+                                            type="url"
+                                            id="profile-tiktok"
+                                            name="tiktok"
+                                            value={profile.tiktok}
+                                            onChange={handleInputChange}
+                                            placeholder="https://tiktok.com/@..."
+                                            className="w-full pl-11 pr-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-
-
                 </div>
             </div>
         </div>

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, CheckCircle2, Building2, User, Phone, Mail, MessageSquare } from 'lucide-react';
 import { createInquiry } from '@/app/actions/inquiry';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface ArtistInquiryModalProps {
     isOpen: boolean;
@@ -21,12 +22,15 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
         type: 'general'
     });
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const [errorMessage, setErrorMessage] = useState('');
+
+    const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setStatus('submitting');
+        setErrorMessage('');
 
-        // 메시지에 작가 관련 문의임을 명시
         const finalMessage = `[작가 문의: ${artistName}] ${formData.message}`;
 
         const result = await createInquiry({
@@ -44,7 +48,7 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
             }, 2500);
         } else {
             setStatus('error');
-            setTimeout(() => setStatus('idle'), 3000);
+            setErrorMessage(result.error || '문의 접수 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
         }
     };
 
@@ -52,7 +56,6 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
         <AnimatePresence>
             {isOpen && (
                 <>
-                    {/* Backdrop */}
                     <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
@@ -61,15 +64,19 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
                         className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9998]"
                     />
 
-                    {/* Modal */}
                     <motion.div
-                        initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                        ref={dialogRef}
+                        tabIndex={-1}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="artist-inquiry-title"
+                        initial={{ opacity: 0, scale: 0.95, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                        className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-xl bg-white rounded-[40px] shadow-2xl z-[9999] overflow-hidden"
+                        exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                        className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-[32px] sm:rounded-[40px] shadow-2xl z-[9999]"
                     >
                         {status === 'success' ? (
-                            <div className="p-12 text-center flex flex-col items-center space-y-6">
+                            <div className="p-10 sm:p-12 text-center flex flex-col items-center space-y-6">
                                 <motion.div
                                     initial={{ scale: 0 }}
                                     animate={{ scale: 1 }}
@@ -86,19 +93,20 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
                             </div>
                         ) : (
                             <div className="relative">
-                                {/* Header */}
-                                <div className="bg-[#fafafa] px-10 py-12 border-b border-gray-100">
+                                <div className="bg-[#fafafa] px-6 sm:px-10 py-8 sm:py-10 border-b border-gray-100">
                                     <button
+                                        type="button"
                                         onClick={onClose}
-                                        className="absolute top-8 right-8 text-gray-600 hover:text-black transition-colors"
+                                        className="absolute top-6 right-6 sm:top-8 sm:right-8 text-gray-600 hover:text-black transition-colors p-1"
                                         title="닫기"
+                                        aria-label="닫기"
                                     >
                                         <X className="w-6 h-6" />
                                     </button>
-                                    <span className="text-xs font-black tracking-[0.25em] text-gray-600 uppercase mb-4 block">
+                                    <span className="text-xs font-black tracking-[0.25em] text-gray-600 uppercase mb-3 block">
                                         ARTIST INQUIRY
                                     </span>
-                                    <h2 className="text-4xl font-black tracking-tighter text-black mb-2">
+                                    <h2 id="artist-inquiry-title" className="text-3xl sm:text-4xl font-black tracking-tighter text-black mb-2">
                                         작가 협업/섭외 문의
                                     </h2>
                                     <p className="text-gray-600 font-light text-sm">
@@ -106,84 +114,89 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
                                     </p>
                                 </div>
 
-                                {/* Form */}
-                                <form onSubmit={handleSubmit} className="p-10 space-y-6">
-                                    <div className="grid grid-cols-2 gap-4">
+                                <form onSubmit={handleSubmit} className="p-6 sm:p-10 space-y-5">
+                                    {status === 'error' && errorMessage && (
+                                        <div className="p-4 bg-red-50 border border-red-100 rounded-2xl text-xs font-semibold text-red-600">
+                                            {errorMessage}
+                                        </div>
+                                    )}
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div className="space-y-2">
-                                            <label htmlFor="name" className="text-xs font-black tracking-widest text-gray-600 uppercase ml-2">성함</label>
+                                            <label htmlFor="artist-inq-name" className="text-xs font-black tracking-widest text-gray-600 uppercase ml-2">성함</label>
                                             <div className="relative">
                                                 <User className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                                                 <input
-                                                    id="name"
+                                                    id="artist-inq-name"
                                                     required
                                                     type="text"
                                                     value={formData.name}
                                                     onChange={e => setFormData({ ...formData, name: e.target.value })}
                                                     placeholder="홍길동"
-                                                    className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
+                                                    className="w-full pl-12 pr-4 py-3.5 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
                                                 />
                                             </div>
                                         </div>
                                         <div className="space-y-2">
-                                            <label htmlFor="phone" className="text-xs font-black tracking-widest text-gray-600 uppercase ml-2">연락처</label>
+                                            <label htmlFor="artist-inq-phone" className="text-xs font-black tracking-widest text-gray-600 uppercase ml-2">연락처</label>
                                             <div className="relative">
                                                 <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                                                 <input
-                                                    id="phone"
+                                                    id="artist-inq-phone"
                                                     required
                                                     type="tel"
                                                     value={formData.phone}
                                                     onChange={e => setFormData({ ...formData, phone: e.target.value })}
                                                     placeholder="010-0000-0000"
-                                                    className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
+                                                    className="w-full pl-12 pr-4 py-3.5 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
                                                 />
                                             </div>
                                         </div>
                                     </div>
 
                                     <div className="space-y-2">
-                                        <label htmlFor="email" className="text-xs font-black tracking-widest text-gray-600 uppercase ml-2">이메일</label>
+                                        <label htmlFor="artist-inq-email" className="text-xs font-black tracking-widest text-gray-600 uppercase ml-2">이메일</label>
                                         <div className="relative">
                                             <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                                             <input
-                                                id="email"
+                                                id="artist-inq-email"
                                                 required
                                                 type="email"
                                                 value={formData.email}
                                                 onChange={e => setFormData({ ...formData, email: e.target.value })}
                                                 placeholder="example@company.com"
-                                                className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
+                                                className="w-full pl-12 pr-4 py-3.5 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
                                             />
                                         </div>
                                     </div>
 
                                     <div className="space-y-2">
-                                        <label htmlFor="organization" className="text-xs font-black tracking-widest text-gray-600 uppercase ml-2">기업/단체명 (선택)</label>
+                                        <label htmlFor="artist-inq-org" className="text-xs font-black tracking-widest text-gray-600 uppercase ml-2">기업/단체명 (선택)</label>
                                         <div className="relative">
                                             <Building2 className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                                             <input
-                                                id="organization"
+                                                id="artist-inq-org"
                                                 type="text"
                                                 value={formData.organization}
                                                 onChange={e => setFormData({ ...formData, organization: e.target.value })}
-                                                placeholder="그림아트 주식회사"
-                                                className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
+                                                placeholder="소속 기업 또는 기관명"
+                                                className="w-full pl-12 pr-4 py-3.5 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all"
                                             />
                                         </div>
                                     </div>
 
                                     <div className="space-y-2">
-                                        <label htmlFor="message" className="text-xs font-black tracking-widest text-gray-600 uppercase ml-2">문의 메시지</label>
+                                        <label htmlFor="artist-inq-message" className="text-xs font-black tracking-widest text-gray-600 uppercase ml-2">문의 메시지</label>
                                         <div className="relative">
                                             <MessageSquare className="absolute left-4 top-5 w-4 h-4 text-gray-500" />
                                             <textarea
-                                                id="message"
+                                                id="artist-inq-message"
                                                 required
                                                 rows={3}
                                                 value={formData.message}
                                                 onChange={e => setFormData({ ...formData, message: e.target.value })}
                                                 placeholder="전시 제안, 협업 요청 등 구체적인 내용을 적어주세요."
-                                                className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all resize-none"
+                                                className="w-full pl-12 pr-4 py-3.5 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black transition-all resize-none"
                                             />
                                         </div>
                                     </div>
@@ -191,7 +204,7 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
                                     <button
                                         disabled={status === 'submitting'}
                                         type="submit"
-                                        className="w-full py-5 bg-black text-white rounded-2xl font-black text-xs uppercase tracking-[0.3em] hover:bg-gray-800 disabled:bg-gray-200 transition-all flex items-center justify-center gap-2"
+                                        className="w-full py-4 sm:py-5 bg-black text-white rounded-2xl font-black text-xs uppercase tracking-[0.3em] hover:bg-gray-800 disabled:bg-gray-300 transition-all flex items-center justify-center gap-2"
                                     >
                                         {status === 'submitting' ? (
                                             <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />

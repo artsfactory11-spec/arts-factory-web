@@ -2,8 +2,25 @@
 
 import dbConnect from "@/lib/mongodb";
 import User from "@/models/User";
+import Artwork from "@/models/Artwork";
+import Order from "@/models/Order";
+import Subscription from "@/models/Subscription";
 import { revalidatePath } from "next/cache";
 import bcrypt from "bcryptjs";
+import {
+    requireSession,
+    requirePartnerOrAdmin,
+    isValidObjectId,
+    asCleanString,
+    sanitizeSafeUrl,
+    PUBLIC_ARTIST_PROJECTION,
+    SAFE_USER_PROJECTION,
+    getErrorMessage,
+} from "@/lib/auth-guards";
+import { notifyAdmins } from "@/lib/notifications";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // 1. 일반 회원 가입
 export async function registerUser(data: {
@@ -12,54 +29,106 @@ export async function registerUser(data: {
     password: string;
 }) {
     try {
-        await dbConnect();
+        const name = asCleanString(data.name, 100);
+        const rawEmail = asCleanString(data.email, 200);
+        const password = typeof data.password === 'string' ? data.password : '';
 
-        const existingUser = await User.findOne({ email: data.email });
+        if (!name) return { success: false, error: "이름을 입력해 주세요." };
+        if (!rawEmail || !EMAIL_REGEX.test(rawEmail)) {
+            return { success: false, error: "올바른 이메일 형식을 입력해 주세요." };
+        }
+        const rl = checkRateLimit(`signup:${rawEmail.toLowerCase()}`, 5, 10 * 60 * 1000);
+        if (!rl.allowed) {
+            return { success: false, error: `가입 시도가 너무 많습니다. ${rl.retryAfterSec}초 후 다시 시도해 주세요.` };
+        }
+        if (password.length < 8) {
+            return { success: false, error: "비밀번호는 최소 8자 이상이어야 합니다." };
+        }
+
+        const conn = await dbConnect();
+        if (!conn) return { success: false, error: "데이터베이스 연결에 실패했습니다." };
+
+        const email = rawEmail.toLowerCase();
+        const existingUser = await User.findOne({ email }).select('_id').lean();
         if (existingUser) return { success: false, error: "이미 사용 중인 이메일입니다." };
 
-        const hashedPassword = await bcrypt.hash(data.password, 10);
+        const hashedPassword = await bcrypt.hash(password, 10);
 
         const newUser = await User.create({
-            name: data.name,
-            email: data.email,
+            name,
+            email,
             password: hashedPassword,
             role: 'user',
             status: 'none'
         });
 
-        return { success: true, user: JSON.parse(JSON.stringify(newUser)) };
-    } catch (error: any) {
+        const safeUser = await User.findById(newUser._id).select(SAFE_USER_PROJECTION).lean();
+        return { success: true, user: JSON.parse(JSON.stringify(safeUser)) };
+    } catch (error: unknown) {
         console.error("Error registering user:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
-// 2. 파트너(작가) 신청
+// 2. 파트너(작가) 신청 (로그인 본인만 신청 가능)
 export async function applyForPartner(userId: string, data: {
     artist_specialty: string;
     activity_region: string;
     artist_bio: string;
 }) {
     try {
-        await dbConnect();
+        const auth = await requireSession();
+        if (!auth.ok) return { success: false, error: auth.error };
 
-        const user = await User.findById(userId);
+        // IDOR 방지: 클라이언트 userId 무시하고 세션 본인 ID 강제 사용
+        const targetId = auth.user.id;
+        if (userId && userId !== targetId && auth.user.role !== 'admin') {
+            return { success: false, error: "본인 계정으로만 파트너 신청이 가능합니다." };
+        }
+
+        const specialty = asCleanString(data.artist_specialty, 200);
+        const region = asCleanString(data.activity_region, 200);
+        const bio = asCleanString(data.artist_bio, 5000);
+
+        if (!specialty || !region || !bio) {
+            return { success: false, error: "전문 분야, 활동 지역, 작가 소개를 모두 입력해 주세요." };
+        }
+
+        const user = await User.findById(targetId).select('role name').lean<{ role: string; name: string } | null>();
         if (!user) return { success: false, error: "사용자를 찾을 수 없습니다." };
         if (user.role === 'partner') return { success: false, error: "이미 파트너 권한을 가지고 있습니다." };
 
-        await User.findByIdAndUpdate(userId, {
-            ...data,
-            status: 'pending'
+        await User.findByIdAndUpdate(
+            targetId,
+            {
+                $set: {
+                    artist_specialty: specialty,
+                    activity_region: region,
+                    artist_bio: bio,
+                    status: 'pending',
+                },
+            },
+            { runValidators: true }
+        );
+
+        await notifyAdmins({
+            type: 'system',
+            title: '신규 파트너(작가) 신청',
+            message: `${user.name}님이 파트너 입점을 신청했습니다.`,
+            link: '/admin',
         });
 
         revalidatePath('/partner/join');
+        revalidatePath('/mypage');
+        revalidatePath('/admin');
         return { success: true };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Error applying for partner:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
+// 3. 파트너 직접 가입
 export async function registerPartner(data: {
     name: string;
     email: string;
@@ -69,36 +138,58 @@ export async function registerPartner(data: {
     activity_region?: string;
 }) {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed." };
+        const name = asCleanString(data.name, 100);
+        const rawEmail = asCleanString(data.email, 200);
+        const password = typeof data.password === 'string' ? data.password : '';
 
-        // Check if user already exists
-        const existingUser = await User.findOne({ email: data.email });
+        if (!name) return { success: false, error: "이름을 입력해 주세요." };
+        if (!rawEmail || !EMAIL_REGEX.test(rawEmail)) {
+            return { success: false, error: "올바른 이메일 형식을 입력해 주세요." };
+        }
+        const rl = checkRateLimit(`signup:${rawEmail.toLowerCase()}`, 5, 10 * 60 * 1000);
+        if (!rl.allowed) {
+            return { success: false, error: `가입 시도가 너무 많습니다. ${rl.retryAfterSec}초 후 다시 시도해 주세요.` };
+        }
+        if (password.length < 8) {
+            return { success: false, error: "비밀번호는 최소 8자 이상이어야 합니다." };
+        }
+
+        const conn = await dbConnect();
+        if (!conn) return { success: false, error: "데이터베이스 연결에 실패했습니다." };
+
+        const email = rawEmail.toLowerCase();
+        const existingUser = await User.findOne({ email }).select('_id').lean();
         if (existingUser) {
             return { success: false, error: "이미 가입된 이메일입니다." };
         }
 
-        // Hash password
-        const hashedPassword = await bcrypt.hash(data.password, 10);
+        const hashedPassword = await bcrypt.hash(password, 10);
 
-        // Create new partner user
         const newUser = await User.create({
-            ...data,
+            name,
+            email,
             password: hashedPassword,
+            artist_specialty: asCleanString(data.artist_specialty, 200),
+            artist_bio: asCleanString(data.artist_bio, 5000),
+            activity_region: asCleanString(data.activity_region, 200),
             role: 'partner',
             status: 'pending',
-            isApproved: false
+            isApproved: false,
         });
 
-        return { success: true, user: JSON.parse(JSON.stringify(newUser)) };
-    } catch (error: any) {
+        const safeUser = await User.findById(newUser._id).select(SAFE_USER_PROJECTION).lean();
+        return { success: true, user: JSON.parse(JSON.stringify(safeUser)) };
+    } catch (error: unknown) {
         console.error("Error registering partner:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
+// 4. 작가/사용자 프로필 수정 (본인 또는 관리자 전용 + 필드 화이트리스트)
 export async function updateArtistProfile(userId: string, data: {
     name?: string;
+    email?: string;
+    phone?: string;
     artist_specialty?: string;
     artist_bio?: string;
     avatar_url?: string;
@@ -112,57 +203,354 @@ export async function updateArtistProfile(userId: string, data: {
     tiktok_url?: string;
 }) {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed. Please check IP whitelist." };
+        const auth = await requireSession();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (!isValidObjectId(userId)) {
+            return { success: false, error: "유효하지 않은 사용자 ID입니다." };
+        }
+        if (auth.user.id !== userId && auth.user.role !== 'admin') {
+            return { success: false, error: "본인의 프로필만 수정할 수 있습니다." };
+        }
+
+        const allowedUpdate: Record<string, unknown> = {};
+
+        const cleanName = asCleanString(data.name, 100);
+        if (cleanName !== undefined && cleanName.length > 0) allowedUpdate.name = cleanName;
+
+        const rawEmail = asCleanString(data.email, 200);
+        if (rawEmail !== undefined && rawEmail.length > 0) {
+            if (!EMAIL_REGEX.test(rawEmail)) {
+                return { success: false, error: "올바른 이메일 형식이 아닙니다." };
+            }
+            const normalizedEmail = rawEmail.toLowerCase();
+            const dup = await User.findOne({ email: normalizedEmail, _id: { $ne: userId } })
+                .select('_id')
+                .lean();
+            if (dup) return { success: false, error: "이미 사용 중인 이메일입니다." };
+            allowedUpdate.email = normalizedEmail;
+        }
+
+        const textFields = [
+            'phone',
+            'artist_specialty',
+            'artist_bio',
+            'activity_region',
+            'activity_material',
+            'activity_exhibitions',
+        ] as const;
+        for (const field of textFields) {
+            if (data[field] !== undefined) {
+                const val = asCleanString(data[field], 5000);
+                if (val !== undefined) allowedUpdate[field] = val;
+            }
+        }
+
+        const urlFields = [
+            'avatar_url',
+            'signature_url',
+            'instagram_url',
+            'youtube_url',
+            'blog_url',
+            'tiktok_url',
+        ] as const;
+        for (const field of urlFields) {
+            if (data[field] !== undefined) {
+                const safe = sanitizeSafeUrl(data[field]);
+                if (safe !== undefined) allowedUpdate[field] = safe;
+            }
+        }
 
         const updatedUser = await User.findByIdAndUpdate(
             userId,
-            { $set: data },
-            { new: true }
-        );
+            { $set: allowedUpdate },
+            { new: true, runValidators: true }
+        ).select(SAFE_USER_PROJECTION).lean();
 
         if (!updatedUser) {
-            return { success: false, error: "User not found" };
+            return { success: false, error: "사용자를 찾을 수 없습니다." };
         }
 
         revalidatePath('/partner');
         revalidatePath('/artists');
+        revalidatePath(`/artists/${userId}`);
+        revalidatePath('/mypage');
 
         return { success: true, user: JSON.parse(JSON.stringify(updatedUser)) };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Error updating artist profile:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
 
+// 5. 공개 승인 작가 목록 조회 (비밀번호·PII 제외)
 export async function getArtists() {
     try {
         const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed. Please check IP whitelist." };
+        if (!conn) return { success: false, error: "데이터베이스 연결에 실패했습니다." };
+
         const artists = await User.find({
-            $or: [
-                { role: 'partner' },
-                { status: 'pending' },
-                { isSpotlight: true } // Include spotlight users even if not partner yet?
-            ]
-        }).sort({ createdAt: -1 });
+            role: 'partner',
+            status: 'approved',
+        })
+            .select(PUBLIC_ARTIST_PROJECTION)
+            .sort({ isSpotlight: -1, createdAt: -1 })
+            .limit(200)
+            .lean();
+
         return { success: true, artists: JSON.parse(JSON.stringify(artists)) };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Error fetching artists:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
     }
 }
+
+// 6. 작가 프로필 단건 조회 (본인/관리자는 연락처 포함, 외부는 공개 프로필만)
 export async function getArtistProfileById(userId: string) {
     try {
-        const conn = await dbConnect();
-        if (!conn) return { success: false, error: "Database connection failed." };
+        if (!isValidObjectId(userId)) {
+            return { success: false, error: "유효하지 않은 작가 ID입니다." };
+        }
 
-        const user = await User.findById(userId);
-        if (!user) return { success: false, error: "Artist not found" };
+        const conn = await dbConnect();
+        if (!conn) return { success: false, error: "데이터베이스 연결에 실패했습니다." };
+
+        const auth = await requireSession();
+        const isSelfOrAdmin = auth.ok && (auth.user.id === userId || auth.user.role === 'admin');
+
+        if (isSelfOrAdmin) {
+            const user = await User.findById(userId).select(SAFE_USER_PROJECTION).lean();
+            if (!user) return { success: false, error: "작가를 찾을 수 없습니다." };
+            return { success: true, artist: JSON.parse(JSON.stringify(user)) };
+        }
+
+        const user = await User.findOne({
+            _id: userId,
+            role: 'partner',
+            status: 'approved',
+        })
+            .select(PUBLIC_ARTIST_PROJECTION)
+            .lean();
+
+        if (!user) return { success: false, error: "작가를 찾을 수 없습니다." };
 
         return { success: true, artist: JSON.parse(JSON.stringify(user)) };
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error("Error fetching artist profile:", error);
-        return { success: false, error: error.message };
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+// 7. 일반 회원 본인 프로필 수정 (이름/연락처/배송지)
+export async function updateMyProfile(data: {
+    name?: string;
+    phone?: string;
+    address?: string;
+    detailAddress?: string;
+    zipCode?: string;
+}) {
+    try {
+        const auth = await requireSession();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        const updateData: Record<string, string> = {};
+        const name = asCleanString(data.name, 100);
+        if (name && name.length > 0) updateData.name = name;
+        const phone = asCleanString(data.phone, 40);
+        if (phone !== undefined) updateData.phone = phone;
+        const address = asCleanString(data.address, 300);
+        if (address !== undefined) updateData.address = address;
+        const detailAddress = asCleanString(data.detailAddress, 200);
+        if (detailAddress !== undefined) updateData.detailAddress = detailAddress;
+        const zipCode = asCleanString(data.zipCode, 20);
+        if (zipCode !== undefined) updateData.zipCode = zipCode;
+
+        await User.findByIdAndUpdate(auth.user.id, { $set: updateData }, { runValidators: true });
+        revalidatePath('/mypage');
+        return { success: true };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+// 8. 비밀번호 변경
+export async function changePassword(currentPassword: string, newPassword: string) {
+    try {
+        const auth = await requireSession();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (typeof newPassword !== 'string' || newPassword.length < 8) {
+            return { success: false, error: "새 비밀번호는 최소 8자 이상이어야 합니다." };
+        }
+
+        const user = await User.findById(auth.user.id).select('+password');
+        if (!user || !user.password) {
+            return { success: false, error: "비밀번호를 변경할 수 없는 계정입니다." };
+        }
+
+        const isMatch = await bcrypt.compare(currentPassword || '', user.password);
+        if (!isMatch) {
+            return { success: false, error: "현재 비밀번호가 일치하지 않습니다." };
+        }
+
+        user.password = await bcrypt.hash(newPassword, 10);
+        await user.save();
+        return { success: true };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+// 9. 회원탈퇴 (Soft Delete — 주문/정산 이력 무결성 유지)
+export async function deleteMyAccount(password: string) {
+    try {
+        const auth = await requireSession();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (auth.user.role === 'admin') {
+            return { success: false, error: "관리자 계정은 자가 탈퇴할 수 없습니다." };
+        }
+
+        const user = await User.findById(auth.user.id).select('+password');
+        if (!user) return { success: false, error: "계정을 찾을 수 없습니다." };
+
+        if (user.password) {
+            const isMatch = await bcrypt.compare(password || '', user.password);
+            if (!isMatch) {
+                return { success: false, error: "비밀번호 확인이 일치하지 않습니다." };
+            }
+        }
+
+        // 활성 렌탈 구독이 남아 있으면 탈퇴 차단
+        const activeSub = await Subscription.findOne({ user_id: auth.user.id, status: 'active' }).select('_id').lean();
+        if (activeSub) {
+            return { success: false, error: "이용 중인 렌탈 구독이 있어 탈퇴할 수 없습니다. 고객센터로 반납/해지를 먼저 진행해 주세요." };
+        }
+
+        const anonymizedEmail = `deleted_${auth.user.id}_${Date.now()}@deleted.local`;
+        await User.findByIdAndUpdate(auth.user.id, {
+            $set: {
+                isDeleted: true,
+                deletedAt: new Date(),
+                email: anonymizedEmail,
+                name: '탈퇴한 회원',
+                phone: '',
+                address: '',
+                detailAddress: '',
+                zipCode: '',
+                wishlist: [],
+                status: 'none',
+            },
+        });
+
+        // 파트너인 경우 보유 작품 비노출 처리
+        await Artwork.updateMany(
+            { artist_id: auth.user.id },
+            { $set: { status: 'rejected', rental_status: 'unavailable' } }
+        );
+
+        revalidatePath('/');
+        revalidatePath('/artists');
+        revalidatePath('/gallery');
+        return { success: true };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+// 10. 파트너 실DB 기반 판매/렌탈 정산 현황 조회
+export async function getPartnerSalesData(partnerId?: string) {
+    try {
+        const auth = await requirePartnerOrAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        const targetId =
+            auth.user.role === 'admin' && partnerId && isValidObjectId(partnerId)
+                ? partnerId
+                : auth.user.id;
+
+        const artworks = await Artwork.find({ artist_id: targetId })
+            .select('_id title price rental_price rental_status')
+            .lean<{ _id: { toString(): string }; title: string; price: number; rental_price: number; rental_status?: string }[]>();
+
+        const artworkIds = artworks.map((a) => a._id);
+        if (artworkIds.length === 0) {
+            return {
+                success: true,
+                summary: { totalRevenue: 0, activeRentals: 0, totalSalesCount: 0, pendingSettlement: 0 },
+                transactions: [],
+            };
+        }
+
+        const [orders, activeRentals] = await Promise.all([
+            Order.find({
+                'items.artwork_id': { $in: artworkIds },
+                status: { $in: ['paid', 'shipping', 'completed'] },
+            })
+                .populate('user_id', 'name')
+                .populate('items.artwork_id', 'title')
+                .sort({ createdAt: -1 })
+                .limit(100)
+                .lean<{
+                    _id: { toString(): string };
+                    createdAt: Date;
+                    status: string;
+                    user_id?: { name?: string } | null;
+                    items: {
+                        artwork_id?: { _id?: { toString(): string }; title?: string } | null;
+                        price: number;
+                        type: 'purchase' | 'rental';
+                    }[];
+                }[]>(),
+            Subscription.countDocuments({ artwork_id: { $in: artworkIds }, status: 'active' }),
+        ]);
+
+        const artworkIdSet = new Set(artworkIds.map((id) => id.toString()));
+        const transactions: {
+            id: string;
+            artworkTitle: string;
+            type: 'purchase' | 'rental';
+            buyer: string;
+            amount: number;
+            date: string;
+            status: string;
+        }[] = [];
+
+        let totalRevenue = 0;
+        let pendingSettlement = 0;
+
+        for (const order of orders) {
+            for (const item of order.items) {
+                const artId = item.artwork_id?._id?.toString();
+                if (!artId || !artworkIdSet.has(artId)) continue;
+                const amount = Number(item.price) || 0;
+                totalRevenue += amount;
+                if (order.status !== 'completed') {
+                    pendingSettlement += amount;
+                }
+                transactions.push({
+                    id: `${order._id.toString()}-${artId}`,
+                    artworkTitle: item.artwork_id?.title || '작품 정보 없음',
+                    type: item.type,
+                    buyer: order.user_id?.name || '고객',
+                    amount,
+                    date: new Date(order.createdAt).toLocaleDateString('ko-KR'),
+                    status: order.status === 'completed' ? '정산 완료' : '정산 대기',
+                });
+            }
+        }
+
+        return {
+            success: true,
+            summary: {
+                totalRevenue,
+                activeRentals,
+                totalSalesCount: transactions.length,
+                pendingSettlement,
+            },
+            transactions,
+        };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
     }
 }

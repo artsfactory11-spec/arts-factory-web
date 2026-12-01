@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface ISettings extends Document {
+    key?: string;
     siteName: string;
     siteDescription: string;
     companyName: string;
@@ -25,6 +26,7 @@ export interface ISettings extends Document {
 }
 
 const SettingsSchema: Schema = new Schema({
+    key: { type: String, default: 'global', unique: true, sparse: true },
     siteName: { type: String, default: 'ARTS FACTORY' },
     siteDescription: { type: String, default: '공간에 예술을 채우다' },
     companyName: { type: String, default: '(주)아츠팩토리' },
@@ -46,10 +48,5 @@ const SettingsSchema: Schema = new Schema({
         kakaotalk: { type: String, default: '' },
     }
 }, { timestamps: true });
-
-// Next.js HMR 등으로 인해 이전 스키마가 캐싱되는 것을 방지하기 위해 개발 환경에서만 캐시 삭제 시도
-if (process.env.NODE_ENV === 'development' && mongoose.models && mongoose.models.Settings) {
-    delete mongoose.models.Settings;
-}
 
 export default mongoose.models.Settings || mongoose.model<ISettings>('Settings', SettingsSchema);

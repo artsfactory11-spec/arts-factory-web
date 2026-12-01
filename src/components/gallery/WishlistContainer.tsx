@@ -138,10 +138,10 @@ export default function WishlistContainer({ initialWishlist }: { initialWishlist
                                 <h3 className="text-xs font-black uppercase tracking-[0.4em] text-accent mb-8">Order Summary</h3>
                                 <div className="space-y-6">
                                     <div className="flex justify-between items-end border-b border-white/10 pb-4">
-                                        <span className="text-xs sm:text-sm font-medium text-gray-600 uppercase tracking-widest">Total Value</span>
+                                        <span className="text-xs sm:text-sm font-medium text-gray-300 uppercase tracking-widest">Total Value</span>
                                         <div className="text-right">
-                                            <span className="text-xs text-gray-700 line-through block mb-1">₩ {totals.purchase.toLocaleString()}</span>
-                                            <span className="text-xl font-bold opacity-30">₩ {totals.purchase.toLocaleString()}</span>
+                                            <span className="text-xs text-gray-400 block mb-1">구매 합계</span>
+                                            <span className="text-xl font-bold text-white/90">₩ {totals.purchase.toLocaleString()}</span>
                                         </div>
                                     </div>
                                     <div className="flex justify-between items-end">
@@ -156,11 +156,11 @@ export default function WishlistContainer({ initialWishlist }: { initialWishlist
                                 className="w-full py-5 bg-white text-black rounded-full font-black text-sm tracking-[0.2em] uppercase flex items-center justify-center gap-3 hover:bg-accent hover:text-white transition-all duration-500 group"
                             >
                                 <ShoppingBag className="w-4 h-4" />
-                                Bulk Inquiry
+                                일괄 상담 문의
                                 <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                             </Link>
 
-                            <p className="text-xs text-gray-700 text-center leading-relaxed px-4">
+                            <p className="text-xs text-gray-300 text-center leading-relaxed px-4">
                                 * 대량 렌탈 및 구매 문의 시 추가 혜택이 적용될 수 있습니다. 문의하기를 통해 전문 큐레이터의 상담을 받아보세요.
                             </p>
                         </div>

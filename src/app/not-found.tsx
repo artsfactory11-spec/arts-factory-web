@@ -54,13 +54,17 @@ export default function NotFound() {
                         </Link>
 
                         <div className="flex gap-10">
-                            {['Works', 'Artists', 'Magazine'].map((item) => (
+                            {[
+                                { label: 'Gallery', href: '/gallery' },
+                                { label: 'Artists', href: '/artists' },
+                                { label: 'Magazine', href: '/magazine' },
+                            ].map((item) => (
                                 <Link
-                                    key={item}
-                                    href={`/${item.toLowerCase()}`}
+                                    key={item.href}
+                                    href={item.href}
                                     className="text-xs font-black uppercase tracking-[0.25em] text-gray-500 hover:text-black transition-colors"
                                 >
-                                    {item}
+                                    {item.label}
                                 </Link>
                             ))}
                         </div>
