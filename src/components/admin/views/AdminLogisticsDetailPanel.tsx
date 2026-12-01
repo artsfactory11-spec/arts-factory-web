@@ -397,8 +397,9 @@ export default function AdminLogisticsDetailPanel({
         try {
             for (const file of files.slice(0, 6)) {
                 const { downloadURL } = await uploadImageAsWebP(file, 'logistics', {
-                    maxSizeMB: 1,
+                    maxSizeMB: 0.8,
                     maxWidthOrHeight: 1600,
+                    initialQuality: 0.82,
                 });
                 const res = await addLogisticsSitePhoto(quote._id, {
                     url: downloadURL,

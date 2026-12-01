@@ -6,6 +6,7 @@ import UTIF from 'utif';
 interface UploadOptions {
     maxSizeMB?: number;
     maxWidthOrHeight?: number;
+    initialQuality?: number;
     onProgress?: (progress: number) => void;
 }
 
@@ -75,6 +76,7 @@ export async function uploadImageAsWebP(
     const {
         maxSizeMB = 1,
         maxWidthOrHeight = 1920,
+        initialQuality = 0.82,
         onProgress
     } = options;
 
@@ -107,18 +109,27 @@ export async function uploadImageAsWebP(
         const compressionOptions = {
             maxSizeMB,
             maxWidthOrHeight,
+            initialQuality,
             useWebWorker: true,
             fileType: 'image/webp' as const,
         };
 
         const compressedFile = await imageCompression(fileToCompress, compressionOptions);
+        const outputMime =
+            compressedFile.type === 'image/webp'
+                ? 'image/webp'
+                : compressedFile.type || 'image/webp';
+        const outputExt = outputMime === 'image/webp' ? 'webp' : outputMime.split('/')[1] || 'webp';
 
         const baseName = fileToCompress.name.split('.')[0].replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 40) || 'image';
         const randomSuffix = Math.random().toString(36).substring(2, 8);
-        const storagePath = `${cleanFolder}/${Date.now()}_${randomSuffix}_${baseName}.webp`;
+        const storagePath = `${cleanFolder}/${Date.now()}_${randomSuffix}_${baseName}.${outputExt}`;
         const storageRef = ref(storage, storagePath);
 
-        const uploadTask = uploadBytesResumable(storageRef, compressedFile);
+        const uploadTask = uploadBytesResumable(storageRef, compressedFile, {
+            contentType: outputMime,
+            cacheControl: 'public, max-age=31536000, immutable',
+        });
 
         return new Promise<{ downloadURL: string; storagePath: string }>((resolve, reject) => {
             uploadTask.on(

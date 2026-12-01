@@ -127,8 +127,9 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
             const uploaded: { url: string; category: 'site_survey' | 'artwork'; caption?: string }[] = [];
             for (const file of files.slice(0, remaining)) {
                 const { downloadURL } = await uploadImageAsWebP(file, 'logistics', {
-                    maxSizeMB: 1,
+                    maxSizeMB: 0.8,
                     maxWidthOrHeight: 1600,
+                    initialQuality: 0.82,
                 });
                 uploaded.push({
                     url: downloadURL,
