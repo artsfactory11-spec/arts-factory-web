@@ -9,10 +9,13 @@ import { getSettings } from '@/app/actions/settings';
 import { uploadImageAsWebP } from '@/lib/upload';
 import type {
     ArtworkItem,
+    CustomerSegment,
     ElevatorType,
     InstallationOption,
     PackagingOption,
     Region,
+    ServicePackage,
+    ServiceScope,
     TripType,
 } from '@/lib/logistics-pricing';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -23,6 +26,9 @@ interface LogisticsQuoteModalProps {
     onClose: () => void;
     initialTab?: 'form' | 'print';
     quoteData: {
+        customerSegment?: CustomerSegment;
+        serviceScope?: ServiceScope;
+        servicePackage?: ServicePackage;
         tripType: TripType;
         originRegionCode: Region;
         destRegionCode: Region;
@@ -154,6 +160,9 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
 
         try {
             const res = await createLogisticsQuote({
+                customer_segment: quoteData.customerSegment,
+                service_package: quoteData.servicePackage,
+                service_scope: quoteData.serviceScope,
                 organization: formData.organization,
                 name: formData.name,
                 phone: formData.phone,

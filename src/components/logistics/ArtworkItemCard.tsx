@@ -3,7 +3,12 @@
 import React from 'react';
 import { Trash2, AlertCircle, RotateCcw } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { ArtworkItem, formatKoreanCurrency } from '@/lib/logistics-pricing';
+import {
+    ArtworkItem,
+    FRAME_MATERIAL_LABELS,
+    FrameMaterial,
+    formatKoreanCurrency,
+} from '@/lib/logistics-pricing';
 
 interface ArtworkItemCardProps {
     art: ArtworkItem;
@@ -154,7 +159,38 @@ export default function ArtworkItemCard({
             </div>
 
             {/* Type-Specific Dimensions */}
-            <div className="pt-2 border-t border-gray-200/80">
+            <div className="pt-2 border-t border-gray-200/80 space-y-4">
+                {(art.type === 'painting' || art.type === 'glass_frame') && (
+                    <div>
+                        <span className="text-xs font-bold text-gray-700 mb-1.5 block">
+                            액자 / 표면 재질 구분 (현장 파손 방지·포장 산정 기준)
+                        </span>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {(Object.entries(FRAME_MATERIAL_LABELS) as [FrameMaterial, string][]).map(([key, label]) => {
+                                const currentMat: FrameMaterial =
+                                    art.frameMaterial ?? (art.type === 'glass_frame' ? 'glass' : 'none');
+                                const selected = currentMat === key;
+                                return (
+                                    <button
+                                        key={key}
+                                        type="button"
+                                        onClick={() => onUpdate(art.id, 'frameMaterial', key)}
+                                        className={`px-2.5 py-2 rounded-xl border text-xs font-bold transition-all ${
+                                            selected
+                                                ? key === 'glass'
+                                                    ? 'bg-amber-900 text-white border-amber-900'
+                                                    : 'bg-[#121212] text-white border-[#121212]'
+                                                : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400'
+                                        }`}
+                                    >
+                                        {label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
                 {art.type === 'painting' && (
                     <div className="space-y-3">
                         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">

@@ -1,12 +1,36 @@
 import mongoose, { Schema, Document } from 'mongoose';
-import { DEFAULT_LOGISTICS_CONFIG, LogisticsPricingConfig } from '@/lib/logistics-pricing';
+import {
+    DEFAULT_LOGISTICS_CONFIG,
+    LogisticsPricingConfig,
+    PartnerVehicleItem,
+} from '@/lib/logistics-pricing';
 
 export interface ILogisticsConfig extends LogisticsPricingConfig, Document {
     singletonKey: string;
+    partnerVehicles?: PartnerVehicleItem[];
     updatedBy?: string;
     createdAt: Date;
     updatedAt: Date;
 }
+
+const PartnerVehicleSchema = new Schema(
+    {
+        id: { type: String, required: true },
+        region: {
+            type: String,
+            enum: ['capital', 'chungcheong', 'jeolla', 'gyeongsang', 'gangwon_jeju'],
+            required: true,
+        },
+        companyName: { type: String, required: true, trim: true },
+        driverName: { type: String, required: true, trim: true },
+        phone: { type: String, required: true, trim: true },
+        vehicleSpec: { type: String, required: true, trim: true },
+        isAirRide: { type: Boolean, default: true },
+        baseRateNote: { type: String, trim: true },
+        memo: { type: String, trim: true },
+    },
+    { _id: false }
+);
 
 const LogisticsConfigSchema = new Schema<ILogisticsConfig>(
     {
@@ -34,6 +58,19 @@ const LogisticsConfigSchema = new Schema<ILogisticsConfig>(
         insuranceRate: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.insuranceRate, min: 0, max: 0.1 },
         insuranceMinFee: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.insuranceMinFee, min: 0 },
         insuranceMaxCoverage: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.insuranceMaxCoverage, min: 0 },
+        glassFrameSurchargePerPiece: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.glassFrameSurchargePerPiece, min: 0 },
+        acrylicFrameSurchargePerPiece: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.acrylicFrameSurchargePerPiece, min: 0 },
+        dpMinHandlers: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.dpMinHandlers, min: 1, max: 10 },
+        shuttlePricePerPerson: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.shuttlePricePerPerson, min: 0 },
+        lodgingPerNight2Rooms: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.lodgingPerNight2Rooms, min: 0 },
+        mealPerPersonPerDay: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.mealPerPersonPerDay, min: 0 },
+        monthlyInsuranceFee: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.monthlyInsuranceFee, min: 0 },
+        monthlyMaintenanceReserve: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.monthlyMaintenanceReserve, min: 0 },
+        monthlyItMarketingFee: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.monthlyItMarketingFee, min: 0 },
+        monthlyAdminReserve: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.monthlyAdminReserve, min: 0 },
+        licenseCapitalTarget: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.licenseCapitalTarget, min: 0 },
+        initialCapitalBalance: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.initialCapitalBalance },
+        partnerVehicles: { type: [PartnerVehicleSchema], default: [] },
         updatedBy: { type: String },
     },
     { timestamps: true }

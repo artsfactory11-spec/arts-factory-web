@@ -1,7 +1,10 @@
+export type FrameMaterial = 'none' | 'frame_only' | 'acrylic' | 'glass';
+
 export interface ArtworkItem {
     id: string;
     title: string;
     type: 'painting' | 'glass_frame' | 'sculpture' | 'installation';
+    frameMaterial?: FrameMaterial;
     sizeTier: '10' | '30' | '50' | '100' | '120';
     width?: number;
     height?: number;
@@ -17,6 +20,81 @@ export type Region = 'capital' | 'chungcheong' | 'jeolla' | 'gyeongsang' | 'gang
 export type ElevatorType = 'cargo' | 'passenger' | 'stairs';
 export type PackagingOption = 'standard' | 'museum' | 'crate';
 export type InstallationOption = 'none' | 'basic' | 'laser';
+export type ServiceScope = 'transport_only' | 'transport_and_dp';
+export type ServicePackage = 'basic_transport' | 'transport_dp' | 'regional_shuttle' | 'crate_storage';
+export type CustomerSegment = 'association' | 'public_b2g' | 'gallery_fair' | 'rental_internal';
+export type LogisticsIntakeType = 'quick_consult' | 'calculator' | 'field_survey';
+export type SurveyWallType = 'gypsum' | 'plywood' | 'concrete' | 'partition' | 'other';
+
+export interface PartnerVehicleItem {
+    id: string;
+    region: Region;
+    companyName: string;
+    driverName: string;
+    phone: string;
+    vehicleSpec: string;
+    isAirRide: boolean;
+    baseRateNote?: string;
+    memo?: string;
+}
+
+export interface LogisticsCustomLineItem {
+    id: string;
+    label: string;
+    quantity: number;
+    unitPrice: number;
+    amount: number;
+    note?: string;
+}
+
+export interface LogisticsB2GDocs {
+    comparison_quote?: boolean;
+    business_license?: boolean;
+    bank_copy?: boolean;
+    insurance_cert?: boolean;
+    pre_registration?: boolean;
+}
+
+export interface LogisticsSiteSurvey {
+    surveyed_at?: string;
+    surveyed_by?: string;
+    origin_floor?: string;
+    origin_ev_width_cm?: number;
+    origin_ev_depth_cm?: number;
+    origin_ev_height_cm?: number;
+    origin_ev_load_kg?: number;
+    origin_door_width_cm?: number;
+    origin_dock_height_m?: number;
+    origin_stair_note?: string;
+    dest_floor?: string;
+    dest_ev_width_cm?: number;
+    dest_ev_depth_cm?: number;
+    dest_ev_height_cm?: number;
+    dest_ev_load_kg?: number;
+    dest_door_width_cm?: number;
+    dest_dock_height_m?: number;
+    dest_wall_type?: SurveyWallType;
+    dest_stair_note?: string;
+    ladder_accessible?: boolean;
+    night_or_weekend?: boolean;
+    overnight_trip?: boolean;
+    partner_vehicle_needed?: boolean;
+    survey_memo?: string;
+}
+
+export interface LogisticsCostSettlement {
+    labor_cost: number;
+    fuel_toll_cost: number;
+    lodging_meal_cost: number;
+    material_cost: number;
+    partner_vehicle_cost: number;
+    misc_cost: number;
+    total_direct_cost: number;
+    net_profit_to_corp: number;
+    settled?: boolean;
+    settled_at?: string;
+    settlement_note?: string;
+}
 
 export interface LogisticsPricingConfig {
     local1Ton: number;
@@ -42,6 +120,19 @@ export interface LogisticsPricingConfig {
     insuranceRate: number;
     insuranceMinFee: number;
     insuranceMaxCoverage: number;
+    // 2차 개정판 유연 단가 · 출장 실비 · 월 고정비 · 면허 자본금 목표
+    glassFrameSurchargePerPiece: number;
+    acrylicFrameSurchargePerPiece: number;
+    dpMinHandlers: number;
+    shuttlePricePerPerson: number;
+    lodgingPerNight2Rooms: number;
+    mealPerPersonPerDay: number;
+    monthlyInsuranceFee: number;
+    monthlyMaintenanceReserve: number;
+    monthlyItMarketingFee: number;
+    monthlyAdminReserve: number;
+    licenseCapitalTarget: number;
+    initialCapitalBalance: number;
 }
 
 export const DEFAULT_LOGISTICS_CONFIG: LogisticsPricingConfig = {
@@ -68,6 +159,61 @@ export const DEFAULT_LOGISTICS_CONFIG: LogisticsPricingConfig = {
     insuranceRate: 0.003,
     insuranceMinFee: 30000,
     insuranceMaxCoverage: 1_000_000_000,
+    glassFrameSurchargePerPiece: 10000,
+    acrylicFrameSurchargePerPiece: 5000,
+    dpMinHandlers: 3,
+    shuttlePricePerPerson: 250000,
+    lodgingPerNight2Rooms: 100000,
+    mealPerPersonPerDay: 30000,
+    monthlyInsuranceFee: 500000,
+    monthlyMaintenanceReserve: 300000,
+    monthlyItMarketingFee: 500000,
+    monthlyAdminReserve: 500000,
+    licenseCapitalTarget: 100_000_000,
+    initialCapitalBalance: 0,
+};
+
+export const FRAME_MATERIAL_LABELS: Record<FrameMaterial, string> = {
+    none: '무액자 (캔버스/판넬)',
+    frame_only: '프레임만 (무유리)',
+    acrylic: '아크릴 액자',
+    glass: '유리 액자 (파손주의)',
+};
+
+export const SERVICE_PACKAGE_LABELS: Record<ServicePackage, string> = {
+    basic_transport: '베이직 아트 운송 (운송 단독)',
+    transport_dp: '전시 운송 + 설치(DP · 3인 1조)',
+    regional_shuttle: '지방 정기 혼적 셔틀',
+    crate_storage: '특수 크레이트 & 보관',
+};
+
+export const CUSTOMER_SEGMENT_LABELS: Record<CustomerSegment, string> = {
+    association: '작가협회 · 연합회 · 개인전',
+    public_b2g: '공공기관 · 관공서 (B2G)',
+    gallery_fair: '갤러리 · 아트페어 · 미대졸전',
+    rental_internal: '예술공장 렌탈 · 컬렉터',
+};
+
+export const INTAKE_TYPE_LABELS: Record<LogisticsIntakeType, string> = {
+    quick_consult: '간편 상담',
+    calculator: '자동 견적',
+    field_survey: '현장 실사',
+};
+
+export const WALL_TYPE_LABELS: Record<SurveyWallType, string> = {
+    gypsum: '석고보드',
+    plywood: '합판 / 목재 가벽',
+    concrete: '콘크리트 / 조적벽',
+    partition: '전시 이동식 파티션',
+    other: '기타 (유리·철재 등)',
+};
+
+export const B2G_DOC_LABELS: Record<keyof LogisticsB2GDocs, string> = {
+    comparison_quote: '공식 비교견적서',
+    business_license: '사업자등록증 사본',
+    bank_copy: '법인 통장사본',
+    insurance_cert: '적하특약보험 증권',
+    pre_registration: '차량·인원 사전등록',
 };
 
 export const REGION_LABELS: Record<Region, string> = {
@@ -154,6 +300,7 @@ export function formatKoreanCurrency(manwon: number): string {
 
 export interface LogisticsQuoteInput {
     tripType: TripType;
+    serviceScope?: ServiceScope;
     artworks: ArtworkItem[];
     originRegion: Region;
     destRegion: Region;
@@ -193,6 +340,7 @@ export function calculateLogisticsQuote(
     const cfg: LogisticsPricingConfig = { ...DEFAULT_LOGISTICS_CONFIG, ...(rawConfig || {}) };
     const {
         tripType,
+        serviceScope,
         artworks,
         originRegion,
         destRegion,
@@ -204,6 +352,10 @@ export function calculateLogisticsQuote(
         insuranceEnabled,
     } = input;
 
+    const effectiveInstallation: InstallationOption =
+        serviceScope === 'transport_only' ? 'none' : installation;
+    const isDpRequested = serviceScope === 'transport_and_dp' || effectiveInstallation !== 'none';
+
     const totalPieces = artworks.reduce((acc, a) => acc + (Number(a.quantity) || 1), 0);
     const totalValueKRW = artworks.reduce((acc, a) => acc + (Number(a.declaredValue) || 0) * 10000, 0);
     const hasInstallation = artworks.some((a) => a.type === 'installation');
@@ -212,6 +364,7 @@ export function calculateLogisticsQuote(
     let maxCustomDimension = 0;
     let largePieceCount = 0;
     let totalSizePoints = 0;
+    let frameSurcharge = 0;
 
     artworks.forEach((a) => {
         const qty = Number(a.quantity) || 1;
@@ -236,6 +389,12 @@ export function calculateLogisticsQuote(
         } else if (a.type === 'installation') {
             totalSizePoints += 150 * qty;
         }
+
+        if (a.frameMaterial === 'glass' || (a.type === 'glass_frame' && !a.frameMaterial)) {
+            frameSurcharge += qty * (cfg.glassFrameSurchargePerPiece || 0);
+        } else if (a.frameMaterial === 'acrylic') {
+            frameSurcharge += qty * (cfg.acrylicFrameSurchargePerPiece || 0);
+        }
     });
 
     const is2_5Ton =
@@ -244,15 +403,20 @@ export function calculateLogisticsQuote(
         totalPieces > 12 ||
         largePieceCount >= 3 ||
         hasInstallation;
-    const recommendedTruck = is2_5Ton ? '2.5톤 하이탑 무진동 특수탑차' : '1톤 하이탑 무진동 특수탑차';
+    const recommendedTruck = is2_5Ton
+        ? '2.5톤 무진동 특수탑차 (협력 용차 연계)'
+        : '1톤 미술품 전용 탑차 (자체 보유)';
 
     let handlersCount = 2;
     const hasStairs = originElevator === 'stairs' || destElevator === 'stairs';
     if (is2_5Ton || largePieceCount >= 2 || hasStairs || hasInstallation) {
         handlersCount = 3;
     }
+    if (isDpRequested) {
+        handlersCount = Math.max(cfg.dpMinHandlers || 3, handlersCount);
+    }
     if (is2_5Ton && hasStairs && (largePieceCount >= 3 || hasInstallation)) {
-        handlersCount = 4;
+        handlersCount = Math.max(4, handlersCount);
     }
 
     const isInterRegion = originRegion !== destRegion;
@@ -286,13 +450,13 @@ export function calculateLogisticsQuote(
     let laborCost = handlersCount * baseLaborPerPerson;
     if (hasStairs) laborCost += handlersCount * cfg.stairSurchargePerPerson;
 
-    let packagingCost = 0;
-    if (packaging === 'museum') packagingCost = totalPieces * cfg.packagingMuseumPerPiece;
-    else if (packaging === 'crate') packagingCost = totalPieces * cfg.packagingCratePerPiece;
+    let packagingCost = frameSurcharge;
+    if (packaging === 'museum') packagingCost += totalPieces * cfg.packagingMuseumPerPiece;
+    else if (packaging === 'crate') packagingCost += totalPieces * cfg.packagingCratePerPiece;
 
     let installCost = 0;
-    if (installation === 'basic') installCost = totalPieces * cfg.installBasicPerPiece;
-    else if (installation === 'laser') installCost = totalPieces * cfg.installLaserPerPiece;
+    if (effectiveInstallation === 'basic') installCost = totalPieces * cfg.installBasicPerPiece;
+    else if (effectiveInstallation === 'laser') installCost = totalPieces * cfg.installLaserPerPiece;
 
     const ladderCost = ladderTruck ? cfg.ladderTruckFee : 0;
 

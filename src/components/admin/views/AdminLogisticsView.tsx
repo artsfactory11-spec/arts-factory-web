@@ -6,6 +6,7 @@ import {
     Calendar,
     Download,
     RefreshCw,
+    Ruler,
     Search,
     Sliders,
     TrendingUp,
@@ -13,9 +14,19 @@ import {
     Clock,
     CheckCircle2,
     FileSpreadsheet,
+    Wallet,
 } from 'lucide-react';
-import { getAdminLogisticsQuotes } from '@/app/actions/logistics';
-import { REGION_LABELS, TRIP_TYPE_LABELS } from '@/lib/logistics-pricing';
+import { getAdminLogisticsQuotes, getLogisticsPricingConfig } from '@/app/actions/logistics';
+import {
+    CUSTOMER_SEGMENT_LABELS,
+    CustomerSegment,
+    DEFAULT_LOGISTICS_CONFIG,
+    INTAKE_TYPE_LABELS,
+    LogisticsPricingConfig,
+    PartnerVehicleItem,
+    REGION_LABELS,
+    TRIP_TYPE_LABELS,
+} from '@/lib/logistics-pricing';
 import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
 import { useToast } from '@/components/common/UIProvider';
 import AdminLogisticsDetailPanel, {
@@ -24,6 +35,8 @@ import AdminLogisticsDetailPanel, {
 } from './AdminLogisticsDetailPanel';
 import AdminLogisticsConfigTab from './AdminLogisticsConfigTab';
 import AdminLogisticsCalendarTab from './AdminLogisticsCalendarTab';
+import AdminLogisticsSurveyTab from './AdminLogisticsSurveyTab';
+import AdminLogisticsFinanceTab from './AdminLogisticsFinanceTab';
 
 interface LogisticsSummary {
     pending: number;
@@ -35,8 +48,10 @@ interface LogisticsSummary {
 
 export default function AdminLogisticsView() {
     const toast = useToast();
-    const [activeTab, setActiveTab] = useState<'quotes' | 'schedule' | 'config'>('quotes');
+    const [activeTab, setActiveTab] = useState<'quotes' | 'survey' | 'schedule' | 'finance' | 'config'>('quotes');
     const [quotes, setQuotes] = useState<SerializedLogisticsQuote[]>([]);
+    const [pricingConfig, setPricingConfig] = useState<LogisticsPricingConfig>({ ...DEFAULT_LOGISTICS_CONFIG });
+    const [partnerVehicles, setPartnerVehicles] = useState<PartnerVehicleItem[]>([]);
     const [summary, setSummary] = useState<LogisticsSummary>({
         pending: 0,
         reviewing: 0,
@@ -47,14 +62,16 @@ export default function AdminLogisticsView() {
     const [legacyCount, setLegacyCount] = useState(0);
     const [loading, setLoading] = useState(true);
     const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null);
+    const [surveyTargetId, setSurveyTargetId] = useState<string | null>(null);
 
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | LogisticsQuoteStatus>('all');
+    const [segmentFilter, setSegmentFilter] = useState<'all' | CustomerSegment>('all');
     const [surveyOnly, setSurveyOnly] = useState(false);
 
     const loadQuotes = useCallback(async () => {
         setLoading(true);
-        const res = await getAdminLogisticsQuotes();
+        const [res, cfgRes] = await Promise.all([getAdminLogisticsQuotes(), getLogisticsPricingConfig()]);
         if (res.success) {
             setQuotes(res.quotes || []);
             if (res.summary) setSummary(res.summary);
@@ -62,17 +79,25 @@ export default function AdminLogisticsView() {
         } else {
             toast.error(res.error || '물류 견적 목록을 불러오지 못했습니다.');
         }
+        if (cfgRes.success && cfgRes.config) {
+            setPricingConfig(cfgRes.config);
+            setPartnerVehicles(cfgRes.partnerVehicles || []);
+        }
         setLoading(false);
     }, [toast]);
 
     useEffect(() => {
         let active = true;
-        getAdminLogisticsQuotes().then((res) => {
+        Promise.all([getAdminLogisticsQuotes(), getLogisticsPricingConfig()]).then(([res, cfgRes]) => {
             if (!active) return;
             if (res.success) {
                 setQuotes(res.quotes || []);
                 if (res.summary) setSummary(res.summary);
                 setLegacyCount(res.legacyCount ?? 0);
+            }
+            if (cfgRes.success && cfgRes.config) {
+                setPricingConfig(cfgRes.config);
+                setPartnerVehicles(cfgRes.partnerVehicles || []);
             }
             setLoading(false);
         });
@@ -90,6 +115,7 @@ export default function AdminLogisticsView() {
         const kw = searchQuery.trim().toLowerCase();
         return quotes.filter((q) => {
             if (statusFilter !== 'all' && q.status !== statusFilter) return false;
+            if (segmentFilter !== 'all' && (q.customer_segment || 'association') !== segmentFilter) return false;
             if (surveyOnly && !q.requires_site_survey) return false;
             if (!kw) return true;
             return (
@@ -97,11 +123,11 @@ export default function AdminLogisticsView() {
                 q.organization.toLowerCase().includes(kw) ||
                 q.name.toLowerCase().includes(kw) ||
                 q.phone.toLowerCase().includes(kw) ||
-                q.email.toLowerCase().includes(kw) ||
+                (q.email || '').toLowerCase().includes(kw) ||
                 q.artworks.some((a) => a.title.toLowerCase().includes(kw))
             );
         });
-    }, [quotes, searchQuery, statusFilter, surveyOnly]);
+    }, [quotes, searchQuery, statusFilter, segmentFilter, surveyOnly]);
 
     const scheduledQuotes = useMemo(() => {
         return quotes
@@ -119,16 +145,16 @@ export default function AdminLogisticsView() {
     }, [quotes]);
 
     const handleQuoteUpdated = (updated: SerializedLogisticsQuote) => {
-        setQuotes((prev) => prev.map((q) => (q._id === updated._id ? updated : q)));
-        // Recompute summary quickly
-        setQuotes((current) => {
+        setQuotes((prev) => {
+            const exists = prev.some((q) => q._id === updated._id);
+            const nextList = exists ? prev.map((q) => (q._id === updated._id ? updated : q)) : [updated, ...prev];
             const now = new Date();
             const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
             let pending = 0;
             let reviewing = 0;
             let confirmed = 0;
             let monthlyRevenue = 0;
-            for (const q of current) {
+            for (const q of nextList) {
                 if (q.status === 'pending') pending += 1;
                 if (q.status === 'reviewing' || q.status === 'quoted') reviewing += 1;
                 if (q.status === 'confirmed' || q.status === 'in_transit') confirmed += 1;
@@ -139,8 +165,8 @@ export default function AdminLogisticsView() {
                     monthlyRevenue += Number(q.final_quote?.totalWithVat ?? q.estimated_quote?.totalWithVat ?? 0);
                 }
             }
-            setSummary({ pending, reviewing, confirmed, monthlyRevenue, total: current.length });
-            return current;
+            setSummary({ pending, reviewing, confirmed, monthlyRevenue, total: nextList.length });
+            return nextList;
         });
     };
 
@@ -225,7 +251,13 @@ export default function AdminLogisticsView() {
         return (
             <AdminLogisticsDetailPanel
                 quote={selectedQuote}
+                partnerVehicles={partnerVehicles}
                 onBack={() => setSelectedQuoteId(null)}
+                onOpenSurvey={(id) => {
+                    setSelectedQuoteId(null);
+                    setSurveyTargetId(id);
+                    setActiveTab('survey');
+                }}
                 onQuoteUpdated={handleQuoteUpdated}
                 onQuoteDeleted={handleQuoteDeleted}
             />
@@ -264,48 +296,97 @@ export default function AdminLogisticsView() {
                         role="tab"
                         aria-selected={activeTab === 'quotes'}
                         onClick={() => setActiveTab('quotes')}
-                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                        className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                             activeTab === 'quotes'
                                 ? 'bg-black text-white shadow-sm'
                                 : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
                         }`}
                     >
                         <FileSpreadsheet className="w-4 h-4" />
-                        견적 문의 · 배차 관리 ({quotes.length})
+                        견적·상담·배차 ({quotes.length})
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'survey'}
+                        onClick={() => setActiveTab('survey')}
+                        className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                            activeTab === 'survey'
+                                ? 'bg-[#C5A059] text-black shadow-sm'
+                                : 'bg-amber-50 text-amber-900 hover:bg-amber-100'
+                        }`}
+                    >
+                        <Ruler className="w-4 h-4" />
+                        현장 실사 견적표
                     </button>
                     <button
                         type="button"
                         role="tab"
                         aria-selected={activeTab === 'schedule'}
                         onClick={() => setActiveTab('schedule')}
-                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                        className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                             activeTab === 'schedule'
                                 ? 'bg-black text-white shadow-sm'
                                 : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
                         }`}
                     >
                         <Calendar className="w-4 h-4" />
-                        배차 일정 캘린더 ({scheduledQuotes.length})
+                        배차 캘린더 ({scheduledQuotes.length})
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'finance'}
+                        onClick={() => setActiveTab('finance')}
+                        className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                            activeTab === 'finance'
+                                ? 'bg-black text-white shadow-sm'
+                                : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
+                        }`}
+                    >
+                        <Wallet className="w-4 h-4" />
+                        원가정산 · 1억 적립
                     </button>
                     <button
                         type="button"
                         role="tab"
                         aria-selected={activeTab === 'config'}
                         onClick={() => setActiveTab('config')}
-                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                        className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                             activeTab === 'config'
                                 ? 'bg-black text-white shadow-sm'
                                 : 'bg-gray-50 text-gray-700 hover:bg-gray-100'
                         }`}
                     >
                         <Sliders className="w-4 h-4" />
-                        물류 단가표 설정
+                        단가표 · 고정비 · 협력용차
                     </button>
                 </div>
             </div>
 
             {activeTab === 'config' ? (
-                <AdminLogisticsConfigTab />
+                <AdminLogisticsConfigTab
+                    onSaved={(cfg, pvs) => {
+                        setPricingConfig(cfg);
+                        setPartnerVehicles(pvs);
+                    }}
+                />
+            ) : activeTab === 'survey' ? (
+                <AdminLogisticsSurveyTab
+                    key={surveyTargetId || 'new-survey'}
+                    quotes={quotes}
+                    initialQuoteId={surveyTargetId}
+                    pricingConfig={pricingConfig}
+                    partnerVehicles={partnerVehicles}
+                    onSaved={(saved) => handleQuoteUpdated(saved)}
+                    onOpenDetail={(id) => setSelectedQuoteId(id)}
+                />
+            ) : activeTab === 'finance' ? (
+                <AdminLogisticsFinanceTab
+                    quotes={quotes}
+                    pricingConfig={pricingConfig}
+                    onSelectQuote={(id) => setSelectedQuoteId(id)}
+                />
             ) : activeTab === 'schedule' ? (
                 <AdminLogisticsCalendarTab
                     quotes={quotes}
@@ -387,6 +468,20 @@ export default function AdminLogisticsView() {
                                 ))}
                             </select>
 
+                            <select
+                                value={segmentFilter}
+                                onChange={(e) => setSegmentFilter(e.target.value as 'all' | CustomerSegment)}
+                                aria-label="수익 파이프라인 필터"
+                                className="px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs sm:text-sm font-bold text-gray-800 bg-white focus:outline-none focus:ring-1 focus:ring-black"
+                            >
+                                <option value="all">전체 파이프라인</option>
+                                {Object.entries(CUSTOMER_SEGMENT_LABELS).map(([key, label]) => (
+                                    <option key={key} value={key}>
+                                        {label}
+                                    </option>
+                                ))}
+                            </select>
+
                             <button
                                 type="button"
                                 onClick={() => setSurveyOnly((v) => !v)}
@@ -451,8 +546,13 @@ export default function AdminLogisticsView() {
                                                     className="hover:bg-gray-50/80 cursor-pointer transition-colors"
                                                 >
                                                     <td className="p-4">
-                                                        <div className="font-mono text-xs font-black text-black">
+                                                        <div className="font-mono text-xs font-black text-black flex items-center gap-1.5">
                                                             {q.quote_number}
+                                                            {q.intake_type && (
+                                                                <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-sans text-[10px] font-bold">
+                                                                    {INTAKE_TYPE_LABELS[q.intake_type]}
+                                                                </span>
+                                                            )}
                                                         </div>
                                                         <div className="text-[11px] text-gray-500 mt-0.5">
                                                             {new Date(q.createdAt).toLocaleDateString('ko-KR')}
@@ -521,16 +621,29 @@ export default function AdminLogisticsView() {
                                                         )}
                                                     </td>
                                                     <td className="p-4 text-right">
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                setSelectedQuoteId(q._id);
-                                                            }}
-                                                            className="px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors"
-                                                        >
-                                                            상세·답변
-                                                        </button>
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setSurveyTargetId(q._id);
+                                                                    setActiveTab('survey');
+                                                                }}
+                                                                className="px-2.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-600 text-amber-900 hover:text-white text-xs font-bold transition-colors"
+                                                            >
+                                                                실사
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setSelectedQuoteId(q._id);
+                                                                }}
+                                                                className="px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors"
+                                                            >
+                                                                상세·답변
+                                                            </button>
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             );

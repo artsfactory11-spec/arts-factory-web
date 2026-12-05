@@ -1,0 +1,483 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import {
+    Send,
+    CheckCircle2,
+    Camera,
+    Trash2,
+    Calculator,
+    PhoneCall,
+    Building2,
+    User,
+    Phone,
+    Mail,
+    Calendar,
+} from 'lucide-react';
+import {
+    CUSTOMER_SEGMENT_LABELS,
+    CustomerSegment,
+    REGION_LABELS,
+    Region,
+    SERVICE_PACKAGE_LABELS,
+    ServicePackage,
+} from '@/lib/logistics-pricing';
+import { createQuickLogisticsConsult } from '@/app/actions/logistics';
+import { uploadImageAsWebP } from '@/lib/upload';
+
+export default function QuickConsultSection() {
+    const [customerSegment, setCustomerSegment] = useState<CustomerSegment>('association');
+    const [servicePackage, setServicePackage] = useState<ServicePackage>('transport_dp');
+    const [originRegion, setOriginRegion] = useState<Region>('jeolla');
+    const [destRegion, setDestRegion] = useState<Region>('capital');
+    const [organization, setOrganization] = useState('');
+    const [name, setName] = useState('');
+    const [phone, setPhone] = useState('');
+    const [email, setEmail] = useState('');
+    const [scheduleDate, setScheduleDate] = useState('');
+    const [returnDate, setReturnDate] = useState('');
+    const [approxPieces, setApproxPieces] = useState(5);
+    const [needsConditionReport, setNeedsConditionReport] = useState(false);
+    const [memo, setMemo] = useState('');
+    const [photos, setPhotos] = useState<{ url: string; category: 'site_survey' | 'artwork'; caption?: string }[]>([]);
+    const [uploading, setUploading] = useState(false);
+    const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const [errorMsg, setErrorMsg] = useState('');
+    const [quoteNumber, setQuoteNumber] = useState<string | null>(null);
+
+    const handleUploadPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        const remaining = Math.max(0, 5 - photos.length);
+        if (remaining === 0) return;
+        setUploading(true);
+        setErrorMsg('');
+        try {
+            const uploaded: { url: string; category: 'site_survey' | 'artwork'; caption?: string }[] = [];
+            for (const file of files.slice(0, remaining)) {
+                const { downloadURL } = await uploadImageAsWebP(file, 'logistics', {
+                    maxSizeMB: 0.8,
+                    maxWidthOrHeight: 1600,
+                    initialQuality: 0.82,
+                });
+                uploaded.push({
+                    url: downloadURL,
+                    category: 'artwork',
+                    caption: file.name.slice(0, 80),
+                });
+            }
+            setPhotos((prev) => [...prev, ...uploaded]);
+        } catch (err) {
+            setErrorMsg(err instanceof Error ? err.message : '사진 업로드 중 오류가 발생했습니다.');
+        } finally {
+            setUploading(false);
+            e.target.value = '';
+        }
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setStatus('submitting');
+        setErrorMsg('');
+        const res = await createQuickLogisticsConsult({
+            customer_segment: customerSegment,
+            service_package: servicePackage,
+            organization,
+            name,
+            phone,
+            email: email || undefined,
+            origin_region: originRegion,
+            dest_region: destRegion,
+            desired_schedule_date: scheduleDate || undefined,
+            desired_return_date: returnDate || undefined,
+            approx_pieces: approxPieces,
+            needs_condition_report: needsConditionReport,
+            memo: memo || undefined,
+            site_photos: photos.length > 0 ? photos : undefined,
+        });
+
+        if (res.success) {
+            setQuoteNumber(res.quoteNumber ?? null);
+            setStatus('success');
+        } else {
+            setErrorMsg(res.error || '접수 중 오류가 발생했습니다.');
+            setStatus('error');
+        }
+    };
+
+    const handleReset = () => {
+        setStatus('idle');
+        setQuoteNumber(null);
+        setOrganization('');
+        setName('');
+        setPhone('');
+        setEmail('');
+        setMemo('');
+        setPhotos([]);
+    };
+
+    return (
+        <section id="quick-consult" className="py-20 lg:py-28 bg-white border-t border-[#121212]/10">
+            <div className="max-w-5xl mx-auto px-6 lg:px-12">
+                <div className="text-center max-w-3xl mx-auto mb-12">
+                    <span className="text-xs font-bold text-[#C5A059] uppercase tracking-[0.25em] block mb-3">
+                        Consultation-First Intake
+                    </span>
+                    <h2 className="text-3xl sm:text-4xl font-serif font-bold text-[#121212] tracking-tight">
+                        ① 30초 간편 물류 상담 요청
+                    </h2>
+                    <p className="text-sm sm:text-base text-gray-700 mt-3 leading-relaxed font-medium">
+                        작품마다 액자 재질(유리·아크릴·무유리·프레임만)과 규격이 달라 일일이 입력하기 번거로우신가요?
+                        <br className="hidden sm:inline" /> 기본 정보와 사진만 남겨주시면 전담 실무자가 유선 상담 및 현장 실사로 정확한 확정 견적을 안내합니다.
+                    </p>
+                </div>
+
+                {status === 'success' ? (
+                    <div className="bg-[#F4F1EE] rounded-3xl p-10 sm:p-14 text-center border border-[#C5A059]/30 space-y-5">
+                        <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+                            <CheckCircle2 className="w-8 h-8" />
+                        </div>
+                        <h3 className="text-2xl font-serif font-bold text-[#121212]">
+                            간편 상담 요청이 정상 접수되었습니다
+                        </h3>
+                        {quoteNumber && (
+                            <div className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white border border-[#C5A059]/40 text-xs font-mono font-bold text-[#121212]">
+                                접수번호: <span className="text-[#9e7c38]">{quoteNumber}</span>
+                            </div>
+                        )}
+                        <p className="text-sm text-gray-700 max-w-lg mx-auto leading-relaxed">
+                            담당자가 요청 내용을 확인한 뒤 기재해주신 연락처로 신속히 연락드려{' '}
+                            <strong>운송 단독 / 전시장 설치(DP) 맞춤 견적</strong>과 일정을 안내해 드리겠습니다.
+                        </p>
+                        <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
+                            <button
+                                type="button"
+                                onClick={handleReset}
+                                className="px-6 py-3 rounded-full bg-white border border-gray-300 text-xs sm:text-sm font-bold text-[#121212] hover:bg-gray-100 transition-colors"
+                            >
+                                추가 상담 접수하기
+                            </button>
+                            <Link
+                                href="/logistics/calculator"
+                                className="px-6 py-3 rounded-full bg-[#121212] text-white hover:bg-[#C5A059] hover:text-[#121212] text-xs sm:text-sm font-bold transition-colors inline-flex items-center gap-2"
+                            >
+                                <Calculator className="w-4 h-4" />
+                                자동 견적 계산기도 해보기
+                            </Link>
+                        </div>
+                    </div>
+                ) : (
+                    <form
+                        onSubmit={handleSubmit}
+                        className="bg-[#F4F1EE]/60 rounded-3xl p-6 sm:p-10 border border-[#121212]/10 shadow-sm space-y-7"
+                    >
+                        {/* 1. 고객 구분 */}
+                        <div className="space-y-2.5">
+                            <span className="text-xs font-bold text-[#121212] block">1. 의뢰 구분</span>
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                {(Object.entries(CUSTOMER_SEGMENT_LABELS) as [CustomerSegment, string][]).map(
+                                    ([key, label]) => (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            onClick={() => setCustomerSegment(key)}
+                                            className={`px-3.5 py-3 rounded-2xl border text-xs font-bold transition-all ${
+                                                customerSegment === key
+                                                    ? 'bg-[#121212] text-white border-[#121212] shadow-sm'
+                                                    : 'bg-white text-gray-800 border-gray-200 hover:border-gray-400'
+                                            }`}
+                                        >
+                                            {label}
+                                        </button>
+                                    )
+                                )}
+                            </div>
+                        </div>
+
+                        {/* 2. 희망 서비스 상품 */}
+                        <div className="space-y-2.5">
+                            <span className="text-xs font-bold text-[#121212] block">
+                                2. 필요 서비스 범위 (운송 단독 vs 전시장 설치 DP 명확 분리)
+                            </span>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {(Object.entries(SERVICE_PACKAGE_LABELS) as [ServicePackage, string][]).map(
+                                    ([key, label]) => (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            onClick={() => setServicePackage(key)}
+                                            className={`p-4 rounded-2xl border text-left transition-all ${
+                                                servicePackage === key
+                                                    ? key === 'transport_dp'
+                                                        ? 'bg-[#121212] text-white border-[#C5A059] ring-2 ring-[#C5A059]/30'
+                                                        : 'bg-[#121212] text-white border-[#121212]'
+                                                    : 'bg-white text-gray-800 border-gray-200 hover:border-gray-400'
+                                            }`}
+                                        >
+                                            <p className="text-sm font-bold">{label}</p>
+                                            <p
+                                                className={`text-xs mt-1 ${
+                                                    servicePackage === key ? 'text-gray-300' : 'text-gray-600'
+                                                }`}
+                                            >
+                                                {key === 'basic_transport' &&
+                                                    '전용 탑차 · 핸들러 2인 · 지정 장소 하차까지 (35~45만 원~)'}
+                                                {key === 'transport_dp' &&
+                                                    '핸들러 3인 1조 필수 · 중성지 특수포장 + 레이저 수평 설치 (80~120만 원+)'}
+                                                {key === 'regional_shuttle' &&
+                                                    '광주·호남 ↔ 수도권·영남·충청 정기 혼적 노선 (20~35만 원/인)'}
+                                                {key === 'crate_storage' &&
+                                                    '도자·조각 맞춤 크레이트 제작(18만~/점) · 임시 보관 · 대형 협력 차량'}
+                                            </p>
+                                        </button>
+                                    )
+                                )}
+                            </div>
+                        </div>
+
+                        {/* 3. 기본 연락처 및 구간 */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div>
+                                <label htmlFor="qc-org" className="text-xs font-bold text-gray-700 block mb-1.5">
+                                    기관 / 협회 / 작가명 *
+                                </label>
+                                <div className="relative">
+                                    <Building2 className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        id="qc-org"
+                                        type="text"
+                                        required
+                                        value={organization}
+                                        onChange={(e) => setOrganization(e.target.value)}
+                                        placeholder="예: 현대미술연합회 / 홍길동 작가"
+                                        className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <label htmlFor="qc-name" className="text-xs font-bold text-gray-700 block mb-1.5">
+                                    담당자 성함 *
+                                </label>
+                                <div className="relative">
+                                    <User className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        id="qc-name"
+                                        type="text"
+                                        required
+                                        value={name}
+                                        onChange={(e) => setName(e.target.value)}
+                                        placeholder="성함"
+                                        className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <label htmlFor="qc-phone" className="text-xs font-bold text-gray-700 block mb-1.5">
+                                    연락처 *
+                                </label>
+                                <div className="relative">
+                                    <Phone className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        id="qc-phone"
+                                        type="tel"
+                                        required
+                                        value={phone}
+                                        onChange={(e) => setPhone(e.target.value)}
+                                        placeholder="010-0000-0000"
+                                        className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <label htmlFor="qc-email" className="text-xs font-bold text-gray-700 block mb-1.5">
+                                    이메일 (견적서 수신용, 선택)
+                                </label>
+                                <div className="relative">
+                                    <Mail className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        id="qc-email"
+                                        type="email"
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                        placeholder="curator@art.kr"
+                                        className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                            <div>
+                                <label htmlFor="qc-origin" className="text-xs font-bold text-gray-700 block mb-1.5">
+                                    출발 권역
+                                </label>
+                                <select
+                                    id="qc-origin"
+                                    value={originRegion}
+                                    onChange={(e) => setOriginRegion(e.target.value as Region)}
+                                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm font-medium focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                                >
+                                    {Object.entries(REGION_LABELS).map(([k, l]) => (
+                                        <option key={k} value={k}>
+                                            {l}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label htmlFor="qc-dest" className="text-xs font-bold text-gray-700 block mb-1.5">
+                                    도착 권역
+                                </label>
+                                <select
+                                    id="qc-dest"
+                                    value={destRegion}
+                                    onChange={(e) => setDestRegion(e.target.value as Region)}
+                                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm font-medium focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                                >
+                                    {Object.entries(REGION_LABELS).map(([k, l]) => (
+                                        <option key={k} value={k}>
+                                            {l}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label htmlFor="qc-pieces" className="text-xs font-bold text-gray-700 block mb-1.5">
+                                    예상 작품 수량 (점)
+                                </label>
+                                <input
+                                    id="qc-pieces"
+                                    type="number"
+                                    min={1}
+                                    max={500}
+                                    value={approxPieces}
+                                    onChange={(e) => setApproxPieces(Math.max(1, Number(e.target.value) || 1))}
+                                    className="w-full px-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm font-bold focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="qc-date" className="text-xs font-bold text-gray-700 block mb-1.5">
+                                    희망 반입일 (선택)
+                                </label>
+                                <div className="relative">
+                                    <Calendar className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        id="qc-date"
+                                        type="date"
+                                        value={scheduleDate}
+                                        onChange={(e) => setScheduleDate(e.target.value)}
+                                        className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <label htmlFor="qc-return" className="text-xs font-bold text-gray-700 block mb-1.5">
+                                    희망 철수일 (왕복 시)
+                                </label>
+                                <div className="relative">
+                                    <Calendar className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        id="qc-return"
+                                        type="date"
+                                        value={returnDate}
+                                        onChange={(e) => setReturnDate(e.target.value)}
+                                        className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 4. 메모 + 사진 첨부 */}
+                        <div className="space-y-3">
+                            <label htmlFor="qc-memo" className="text-xs font-bold text-gray-700 block">
+                                작품 대략 크기 · 액자 상태(유리/아크릴/무액자) · 전시장 층수 등 자유 메모
+                            </label>
+                            <textarea
+                                id="qc-memo"
+                                rows={3}
+                                value={memo}
+                                onChange={(e) => setMemo(e.target.value)}
+                                placeholder="예: 50호 변형 3점(유리액자), 100호 캔버스 2점(무액자), 광주 출발 → 서울 인사동 2층 갤러리 계단 반입, 관공서 비교견적서 필요"
+                                className="w-full p-3.5 rounded-2xl bg-white border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
+                            />
+
+                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-800 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={needsConditionReport}
+                                        onChange={(e) => setNeedsConditionReport(e.target.checked)}
+                                        className="w-4 h-4 rounded border-gray-300"
+                                    />
+                                    관공서 공식 비교견적서 · 모바일 컨디션 리포트 발급 희망
+                                </label>
+
+                                {photos.length < 5 && (
+                                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-200 hover:border-[#C5A059] text-xs font-bold text-[#121212] cursor-pointer transition-colors">
+                                        <Camera className="w-4 h-4 text-[#C5A059]" />
+                                        {uploading ? 'WebP 압축 업로드 중...' : `작품·현장 사진 첨부 (${photos.length}/5)`}
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            multiple
+                                            disabled={uploading}
+                                            onChange={handleUploadPhotos}
+                                            className="hidden"
+                                        />
+                                    </label>
+                                )}
+                            </div>
+
+                            {photos.length > 0 && (
+                                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5 pt-2">
+                                    {photos.map((p, idx) => (
+                                        <div
+                                            key={`${p.url}-${idx}`}
+                                            className="relative rounded-xl overflow-hidden border border-gray-200 bg-white"
+                                        >
+                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                            <img src={p.url} alt={p.caption || '첨부 사진'} className="w-full h-16 object-cover" />
+                                            <button
+                                                type="button"
+                                                aria-label="첨부 사진 삭제"
+                                                onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                                                className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-red-600"
+                                            >
+                                                <Trash2 className="w-3 h-3" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        {status === 'error' && (
+                            <p role="alert" className="text-xs font-bold text-red-600 text-center">
+                                {errorMsg}
+                            </p>
+                        )}
+
+                        <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
+                            <button
+                                type="submit"
+                                disabled={status === 'submitting' || uploading}
+                                className="w-full sm:flex-1 py-4 rounded-full bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
+                            >
+                                <Send className="w-4 h-4" />
+                                {status === 'submitting' ? '상담 접수 중...' : '간편 물류 상담 바로 신청하기'}
+                            </button>
+                            <a
+                                href="tel:062-224-0801"
+                                className="w-full sm:w-auto px-6 py-4 rounded-full bg-white border border-gray-300 hover:border-black text-[#121212] text-sm font-bold transition-colors flex items-center justify-center gap-2"
+                            >
+                                <PhoneCall className="w-4 h-4 text-[#C5A059]" />
+                                유선 즉시 상담 (062-224-0801)
+                            </a>
+                        </div>
+                    </form>
+                )}
+            </div>
+        </section>
+    );
+}

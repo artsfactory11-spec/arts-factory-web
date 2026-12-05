@@ -28,12 +28,20 @@ import { validateSchema, vString, vEmail, vEnum, vBoolean } from '@/lib/validati
 import { createNotificationInternal, notifyAdmins } from '@/lib/notifications';
 import {
     ArtworkItem,
+    CustomerSegment,
     DEFAULT_LOGISTICS_CONFIG,
     ElevatorType,
+    FrameMaterial,
     InstallationOption,
+    LogisticsB2GDocs,
+    LogisticsCustomLineItem,
     LogisticsPricingConfig,
+    LogisticsSiteSurvey,
     PackagingOption,
+    PartnerVehicleItem,
     Region,
+    ServicePackage,
+    ServiceScope,
     TripType,
     calculateLogisticsQuote,
 } from '@/lib/logistics-pricing';
@@ -83,10 +91,13 @@ const CREATE_QUOTE_SCHEMA = {
     insurance_enabled: vBoolean(true),
 };
 
-async function loadPricingConfigInternal(): Promise<LogisticsPricingConfig> {
+async function loadPricingConfigInternal(): Promise<{
+    config: LogisticsPricingConfig;
+    partnerVehicles: PartnerVehicleItem[];
+}> {
     const doc = await LogisticsConfig.findOne({ singletonKey: 'default' })
-        .lean<Partial<LogisticsPricingConfig> | null>();
-    if (!doc) return { ...DEFAULT_LOGISTICS_CONFIG };
+        .lean<(Partial<LogisticsPricingConfig> & { partnerVehicles?: PartnerVehicleItem[] }) | null>();
+    if (!doc) return { config: { ...DEFAULT_LOGISTICS_CONFIG }, partnerVehicles: [] };
     const merged: LogisticsPricingConfig = { ...DEFAULT_LOGISTICS_CONFIG };
     (Object.keys(DEFAULT_LOGISTICS_CONFIG) as (keyof LogisticsPricingConfig)[]).forEach((key) => {
         const val = doc[key];
@@ -94,11 +105,68 @@ async function loadPricingConfigInternal(): Promise<LogisticsPricingConfig> {
             merged[key] = val;
         }
     });
-    return merged;
+    const partnerVehicles = Array.isArray(doc.partnerVehicles)
+        ? (JSON.parse(JSON.stringify(doc.partnerVehicles)) as PartnerVehicleItem[])
+        : [];
+    return { config: merged, partnerVehicles };
+}
+
+function sanitizeCustomItems(raw?: LogisticsCustomLineItem[]): LogisticsCustomLineItem[] {
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .slice(0, 30)
+        .map((item, idx) => {
+            const label = asCleanString(item.label, 120);
+            if (!label) return null;
+            const quantity = Math.min(Math.max(Math.floor(Number(item.quantity) || 1), 1), 500);
+            const unitPrice = Number.isFinite(Number(item.unitPrice)) ? Math.round(Number(item.unitPrice)) : 0;
+            return {
+                id: asCleanString(item.id, 60) || `custom-${idx + 1}`,
+                label,
+                quantity,
+                unitPrice,
+                amount: quantity * unitPrice,
+                note: asCleanString(item.note, 200),
+            } as LogisticsCustomLineItem;
+        })
+        .filter((x): x is LogisticsCustomLineItem => Boolean(x));
+}
+
+function sanitizeArtworksList(artworks?: ArtworkItem[]): ILogisticsArtworkItem[] {
+    if (!Array.isArray(artworks)) return [];
+    const validFrames: FrameMaterial[] = ['none', 'frame_only', 'acrylic', 'glass'];
+    return artworks.slice(0, 100).map((a, idx) => {
+        const type = ['painting', 'glass_frame', 'sculpture', 'installation'].includes(a.type)
+            ? a.type
+            : 'painting';
+        const sizeTier = ['10', '30', '50', '100', '120'].includes(a.sizeTier) ? a.sizeTier : '30';
+        const frameMaterial = a.frameMaterial && validFrames.includes(a.frameMaterial) ? a.frameMaterial : undefined;
+        const quantity = Math.min(Math.max(Math.floor(Number(a.quantity) || 1), 1), 500);
+        const declaredValue = Math.max(Math.floor(Number(a.declaredValue) || 0), 0);
+
+        return {
+            id: asCleanString(a.id, 60) || `art-${idx + 1}`,
+            title: asCleanString(a.title, 200) || `작품 ${idx + 1}`,
+            type,
+            frameMaterial,
+            sizeTier,
+            width: parseNonNegativeNumber(a.width),
+            height: parseNonNegativeNumber(a.height),
+            depth: parseNonNegativeNumber(a.depth),
+            weight: parseNonNegativeNumber(a.weight),
+            details: asCleanString(a.details, 1000),
+            quantity,
+            declaredValue,
+        };
+    });
 }
 
 export interface CreateLogisticsQuoteInput {
     quoteNumber?: string;
+    customer_segment?: CustomerSegment;
+    service_package?: ServicePackage;
+    service_scope?: ServiceScope;
+    needs_condition_report?: boolean;
     organization: string;
     name: string;
     phone: string;
@@ -139,36 +207,21 @@ export async function createLogisticsQuote(input: CreateLogisticsQuoteInput) {
             return { success: false, error: '작품 내역은 최소 1개 이상 최대 100개 이하로 입력해 주세요.' };
         }
 
-        const sanitizedArtworks: ILogisticsArtworkItem[] = input.artworks.map((a, idx) => {
-            const type = ['painting', 'glass_frame', 'sculpture', 'installation'].includes(a.type)
-                ? a.type
-                : 'painting';
-            const sizeTier = ['10', '30', '50', '100', '120'].includes(a.sizeTier) ? a.sizeTier : '30';
-            const quantity = Math.min(Math.max(Math.floor(Number(a.quantity) || 1), 1), 500);
-            const declaredValue = Math.max(Math.floor(Number(a.declaredValue) || 0), 0);
-
-            return {
-                id: asCleanString(a.id, 60) || `art-${idx + 1}`,
-                title: asCleanString(a.title, 200) || `작품 ${idx + 1}`,
-                type,
-                sizeTier,
-                width: parseNonNegativeNumber(a.width),
-                height: parseNonNegativeNumber(a.height),
-                depth: parseNonNegativeNumber(a.depth),
-                weight: parseNonNegativeNumber(a.weight),
-                details: asCleanString(a.details, 1000),
-                quantity,
-                declaredValue,
-            };
-        });
+        const sanitizedArtworks = sanitizeArtworksList(input.artworks);
 
         const conn = await dbConnect();
         if (!conn) return { success: false, error: '데이터베이스 연결에 실패했습니다.' };
 
-        const pricingConfig = await loadPricingConfigInternal();
+        const { config: pricingConfig } = await loadPricingConfigInternal();
+        const serviceScope: ServiceScope =
+            input.service_scope === 'transport_and_dp' || clean.installation !== 'none'
+                ? 'transport_and_dp'
+                : 'transport_only';
+
         const calculated = calculateLogisticsQuote(
             {
                 tripType: clean.trip_type,
+                serviceScope,
                 artworks: sanitizedArtworks as ArtworkItem[],
                 originRegion: clean.origin_region,
                 destRegion: clean.dest_region,
@@ -181,6 +234,29 @@ export async function createLogisticsQuote(input: CreateLogisticsQuoteInput) {
             },
             pricingConfig
         );
+
+        const validSegments: CustomerSegment[] = ['association', 'public_b2g', 'gallery_fair', 'rental_internal'];
+        const customerSegment: CustomerSegment =
+            input.customer_segment && validSegments.includes(input.customer_segment)
+                ? input.customer_segment
+                : 'association';
+
+        const validPackages: ServicePackage[] = [
+            'basic_transport',
+            'transport_dp',
+            'regional_shuttle',
+            'crate_storage',
+        ];
+        const derivedPackage: ServicePackage =
+            input.service_package && validPackages.includes(input.service_package)
+                ? input.service_package
+                : clean.trip_type === 'consolidation'
+                ? 'regional_shuttle'
+                : clean.packaging === 'crate'
+                ? 'crate_storage'
+                : serviceScope === 'transport_and_dp'
+                ? 'transport_dp'
+                : 'basic_transport';
 
         const session = await getServerSession(authOptions);
         const userId = session?.user?.id && isValidObjectId(session.user.id) ? session.user.id : undefined;
@@ -211,6 +287,11 @@ export async function createLogisticsQuote(input: CreateLogisticsQuoteInput) {
         const quote = await LogisticsQuote.create({
             quote_number: quoteNumber,
             sign_token: signToken,
+            intake_type: 'calculator',
+            customer_segment: customerSegment,
+            service_package: derivedPackage,
+            needs_condition_report: Boolean(input.needs_condition_report || customerSegment === 'public_b2g'),
+            is_rental_cost_only: customerSegment === 'rental_internal',
             user_id: userId,
             organization: clean.organization,
             name: clean.name,
@@ -382,6 +463,7 @@ export async function updateLogisticsFinalQuote(
             installCost: number;
             ladderCost: number;
             insuranceCost: number;
+            customItems?: LogisticsCustomLineItem[];
             extraAdjustment?: number;
             adjustmentNote?: string;
         };
@@ -394,7 +476,9 @@ export async function updateLogisticsFinalQuote(
 
         if (!isValidObjectId(id)) return { success: false, error: '유효하지 않은 견적 ID입니다.' };
 
-        const existing = await LogisticsQuote.findById(id).select('status').lean<{ status: LogisticsQuoteStatus } | null>();
+        const existing = await LogisticsQuote.findById(id)
+            .select('status cost_settlement')
+            .lean<{ status: LogisticsQuoteStatus; cost_settlement?: { total_direct_cost?: number } } | null>();
         if (!existing) return { success: false, error: '물류 견적을 찾을 수 없습니다.' };
 
         const fq = data.finalQuote;
@@ -404,17 +488,19 @@ export async function updateLogisticsFinalQuote(
         const installCost = parseNonNegativeNumber(fq.installCost) ?? 0;
         const ladderCost = parseNonNegativeNumber(fq.ladderCost) ?? 0;
         const insuranceCost = parseNonNegativeNumber(fq.insuranceCost) ?? 0;
+        const customItems = sanitizeCustomItems(fq.customItems);
+        const customSum = customItems.reduce((acc, item) => acc + item.amount, 0);
         const extraAdjustment = Number.isFinite(Number(fq.extraAdjustment)) ? Math.round(Number(fq.extraAdjustment)) : 0;
 
         const subtotal = Math.max(
             0,
-            baseVehicleCost + laborCost + packagingCost + installCost + ladderCost + insuranceCost + extraAdjustment
+            baseVehicleCost + laborCost + packagingCost + installCost + ladderCost + insuranceCost + customSum + extraAdjustment
         );
         const vat = Math.round(subtotal * 0.1);
         const totalWithVat = subtotal + vat;
 
         const finalQuoteDoc: ILogisticsQuoteBreakdown = {
-            recommendedTruck: asCleanString(fq.recommendedTruck, 120) || '1톤 하이탑 무진동 특수탑차',
+            recommendedTruck: asCleanString(fq.recommendedTruck, 120) || '1톤 미술품 전용 탑차 (자체 보유)',
             handlersCount: Math.min(Math.max(Math.floor(Number(fq.handlersCount) || 2), 1), 20),
             baseVehicleCost,
             laborCost,
@@ -422,6 +508,7 @@ export async function updateLogisticsFinalQuote(
             installCost,
             ladderCost,
             insuranceCost,
+            customItems,
             extraAdjustment,
             adjustmentNote: asCleanString(fq.adjustmentNote, 500),
             subtotal,
@@ -450,17 +537,26 @@ export async function updateLogisticsFinalQuote(
             dest_detail_address: asCleanString(data.dispatch?.dest_detail_address, 300) || '',
             vehicle_info: asCleanString(data.dispatch?.vehicle_info, 150) || '',
             handler_team: asCleanString(data.dispatch?.handler_team, 150) || '',
+            is_partner_vehicle: Boolean(data.dispatch?.is_partner_vehicle),
+            partner_company: asCleanString(data.dispatch?.partner_company, 120) || '',
+            partner_driver_phone: asCleanString(data.dispatch?.partner_driver_phone, 40) || '',
             dispatch_memo: asCleanString(data.dispatch?.dispatch_memo, 1000) || '',
             packing_materials: cleanMaterials,
         };
 
+        const setPayload: Record<string, unknown> = {
+            final_quote: finalQuoteDoc,
+            dispatch: dispatchDoc,
+        };
+        if (existing.cost_settlement) {
+            setPayload['cost_settlement.net_profit_to_corp'] =
+                subtotal - (existing.cost_settlement.total_direct_cost || 0);
+        }
+
         const updated = await LogisticsQuote.findByIdAndUpdate(
             id,
             {
-                $set: {
-                    final_quote: finalQuoteDoc,
-                    dispatch: dispatchDoc,
-                },
+                $set: setPayload,
                 $push: {
                     status_history: {
                         status: existing.status,
@@ -576,15 +672,22 @@ export async function deleteLogisticsQuote(id: string) {
 export async function getLogisticsPricingConfig() {
     try {
         const conn = await dbConnect();
-        if (!conn) return { success: true, config: { ...DEFAULT_LOGISTICS_CONFIG } };
-        const config = await loadPricingConfigInternal();
-        return { success: true, config };
+        if (!conn) return { success: true, config: { ...DEFAULT_LOGISTICS_CONFIG }, partnerVehicles: [] as PartnerVehicleItem[] };
+        const { config, partnerVehicles } = await loadPricingConfigInternal();
+        return { success: true, config, partnerVehicles };
     } catch (error: unknown) {
-        return { success: false, error: getErrorMessage(error), config: { ...DEFAULT_LOGISTICS_CONFIG } };
+        return {
+            success: false,
+            error: getErrorMessage(error),
+            config: { ...DEFAULT_LOGISTICS_CONFIG },
+            partnerVehicles: [] as PartnerVehicleItem[],
+        };
     }
 }
 
-export async function updateLogisticsPricingConfig(input: Partial<LogisticsPricingConfig>) {
+export async function updateLogisticsPricingConfig(
+    input: Partial<LogisticsPricingConfig> & { partnerVehicles?: PartnerVehicleItem[] }
+) {
     try {
         const auth = await requireAdmin();
         if (!auth.ok) return { success: false, error: auth.error };
@@ -594,9 +697,14 @@ export async function updateLogisticsPricingConfig(input: Partial<LogisticsPrici
 
         for (const key of allowedKeys) {
             if (input[key] !== undefined) {
-                const num = parseNonNegativeNumber(input[key]);
-                if (num !== undefined) {
-                    updateSet[key] = num;
+                if (key === 'initialCapitalBalance') {
+                    const num = Number(input[key]);
+                    if (Number.isFinite(num)) updateSet[key] = Math.round(num);
+                } else {
+                    const num = parseNonNegativeNumber(input[key]);
+                    if (num !== undefined) {
+                        updateSet[key] = num;
+                    }
                 }
             }
         }
@@ -610,6 +718,35 @@ export async function updateLogisticsPricingConfig(input: Partial<LogisticsPrici
         if (typeof updateSet.insuranceRate === 'number' && updateSet.insuranceRate > 0.1) {
             return { success: false, error: '보험요율은 최대 10%(0.1)까지 설정 가능합니다.' };
         }
+        if (typeof updateSet.dpMinHandlers === 'number') {
+            updateSet.dpMinHandlers = Math.min(Math.max(Math.floor(updateSet.dpMinHandlers), 1), 10);
+        }
+
+        if (Array.isArray(input.partnerVehicles)) {
+            const validRegions: Region[] = ['capital', 'chungcheong', 'jeolla', 'gyeongsang', 'gangwon_jeju'];
+            updateSet.partnerVehicles = input.partnerVehicles
+                .slice(0, 50)
+                .map((pv, idx) => {
+                    const companyName = asCleanString(pv.companyName, 120);
+                    const driverName = asCleanString(pv.driverName, 80);
+                    const phone = asCleanString(pv.phone, 40);
+                    const vehicleSpec = asCleanString(pv.vehicleSpec, 120);
+                    if (!companyName || !driverName || !phone || !vehicleSpec) return null;
+                    const region: Region = validRegions.includes(pv.region) ? pv.region : 'capital';
+                    return {
+                        id: asCleanString(pv.id, 60) || `pv-${Date.now()}-${idx}`,
+                        region,
+                        companyName,
+                        driverName,
+                        phone,
+                        vehicleSpec,
+                        isAirRide: Boolean(pv.isAirRide),
+                        baseRateNote: asCleanString(pv.baseRateNote, 150) || '',
+                        memo: asCleanString(pv.memo, 300) || '',
+                    };
+                })
+                .filter(Boolean);
+        }
 
         const updated = await LogisticsConfig.findOneAndUpdate(
             { singletonKey: 'default' },
@@ -618,6 +755,7 @@ export async function updateLogisticsPricingConfig(input: Partial<LogisticsPrici
         ).lean();
 
         revalidatePath('/logistics');
+        revalidatePath('/logistics/calculator');
         revalidatePath('/admin');
 
         return { success: true, config: JSON.parse(JSON.stringify(updated)) };
@@ -859,7 +997,6 @@ export async function addLogisticsSitePhoto(
         return { success: false, error: getErrorMessage(error) };
     }
 }
-
 /**
  * 관리자 전용: 현장 실사 / 작품 컨디션 사진 삭제
  */
@@ -880,6 +1017,597 @@ export async function removeLogisticsSitePhoto(id: string, url: string) {
 
         if (!updated) return { success: false, error: '물류 견적을 찾을 수 없습니다.' };
 
+        revalidatePath('/admin');
+        return { success: true, quote: JSON.parse(JSON.stringify(updated)) };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+/**
+ * 공개: 30초 간편 상담 요청 (Consultation-First UI) -> LogisticsQuote 영구 저장
+ */
+export interface CreateQuickConsultInput {
+    customer_segment: CustomerSegment;
+    service_package: ServicePackage;
+    organization: string;
+    name: string;
+    phone: string;
+    email?: string;
+    origin_region: Region;
+    dest_region: Region;
+    desired_schedule_date?: string;
+    desired_return_date?: string;
+    approx_pieces?: number;
+    needs_condition_report?: boolean;
+    memo?: string;
+    site_photos?: { url: string; category?: 'site_survey' | 'artwork'; caption?: string }[];
+}
+
+export async function createQuickLogisticsConsult(input: CreateQuickConsultInput) {
+    try {
+        const organization = asCleanString(input.organization, 150);
+        const name = asCleanString(input.name, 100);
+        const phone = asCleanString(input.phone, 40);
+        const email = asCleanString(input.email, 200) || '';
+        if (!organization || !name || !phone) {
+            return { success: false, error: '기관/작가명, 담당자 성함, 연락처는 필수 입력 항목입니다.' };
+        }
+
+        const rlKey = `logistics_quick:${phone.replace(/[^0-9]/g, '') || name}`;
+        const rl = checkRateLimit(rlKey, 5, 5 * 60 * 1000);
+        if (!rl.allowed) {
+            return { success: false, error: `상담 요청이 너무 많습니다. ${rl.retryAfterSec}초 후 다시 시도해 주세요.` };
+        }
+
+        const conn = await dbConnect();
+        if (!conn) return { success: false, error: '데이터베이스 연결에 실패했습니다.' };
+
+        const validSegments: CustomerSegment[] = ['association', 'public_b2g', 'gallery_fair', 'rental_internal'];
+        const customerSegment: CustomerSegment = validSegments.includes(input.customer_segment)
+            ? input.customer_segment
+            : 'association';
+        const validPackages: ServicePackage[] = [
+            'basic_transport',
+            'transport_dp',
+            'regional_shuttle',
+            'crate_storage',
+        ];
+        const servicePackage: ServicePackage = validPackages.includes(input.service_package)
+            ? input.service_package
+            : 'basic_transport';
+
+        const validRegions: Region[] = ['capital', 'chungcheong', 'jeolla', 'gyeongsang', 'gangwon_jeju'];
+        const originRegion: Region = validRegions.includes(input.origin_region) ? input.origin_region : 'jeolla';
+        const destRegion: Region = validRegions.includes(input.dest_region) ? input.dest_region : 'capital';
+        const approxPieces = Math.min(Math.max(Math.floor(Number(input.approx_pieces) || 1), 0), 500);
+
+        const tripType: TripType =
+            servicePackage === 'regional_shuttle'
+                ? 'consolidation'
+                : input.desired_return_date
+                ? 'round_trip'
+                : 'one_way';
+        const installation: InstallationOption = servicePackage === 'transport_dp' ? 'laser' : 'none';
+        const packaging: PackagingOption =
+            servicePackage === 'crate_storage'
+                ? 'crate'
+                : servicePackage === 'transport_dp'
+                ? 'museum'
+                : 'standard';
+
+        const { config: pricingConfig } = await loadPricingConfigInternal();
+        const defaultHandlers = servicePackage === 'transport_dp' ? Math.max(pricingConfig.dpMinHandlers || 3, 3) : 2;
+
+        const session = await getServerSession(authOptions);
+        const userId = session?.user?.id && isValidObjectId(session.user.id) ? session.user.id : undefined;
+
+        const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+        const quoteNumber = `AF-LOG-${datePrefix}-${randomCode}`;
+        const signToken = crypto.randomBytes(24).toString('hex');
+
+        const sanitizedPhotos: ILogisticsSitePhoto[] = Array.isArray(input.site_photos)
+            ? input.site_photos
+                  .slice(0, 5)
+                  .map((p) => {
+                      const safeUrl = sanitizeSafeUrl(p.url);
+                      if (!safeUrl) return null;
+                      return {
+                          url: safeUrl,
+                          category: p.category === 'artwork' ? 'artwork' : 'site_survey',
+                          caption: asCleanString(p.caption, 200),
+                          uploadedBy: `${organization} (${name})`,
+                          uploadedAt: new Date(),
+                      } as ILogisticsSitePhoto;
+                  })
+                  .filter((p): p is ILogisticsSitePhoto => Boolean(p))
+            : [];
+
+        const quote = await LogisticsQuote.create({
+            quote_number: quoteNumber,
+            sign_token: signToken,
+            intake_type: 'quick_consult',
+            customer_segment: customerSegment,
+            service_package: servicePackage,
+            needs_condition_report: Boolean(input.needs_condition_report || customerSegment === 'public_b2g'),
+            is_rental_cost_only: customerSegment === 'rental_internal',
+            user_id: userId,
+            organization,
+            name,
+            phone,
+            email: email.toLowerCase(),
+            desired_schedule_date: asCleanString(input.desired_schedule_date, 40) || undefined,
+            desired_return_date: asCleanString(input.desired_return_date, 40) || undefined,
+            memo: asCleanString(input.memo, 3000) || undefined,
+            trip_type: tripType,
+            origin_region: originRegion,
+            dest_region: destRegion,
+            origin_elevator: 'cargo',
+            dest_elevator: 'cargo',
+            ladder_truck: false,
+            packaging,
+            installation,
+            insurance_enabled: true,
+            requires_site_survey: servicePackage === 'crate_storage' || servicePackage === 'transport_dp',
+            total_pieces: approxPieces,
+            total_value_krw: 0,
+            artworks: [],
+            site_photos: sanitizedPhotos,
+            estimated_quote: {
+                recommendedTruck: '1톤 미술품 전용 탑차 (자체 보유)',
+                handlersCount: defaultHandlers,
+                baseVehicleCost: 0,
+                laborCost: 0,
+                packagingCost: 0,
+                installCost: 0,
+                ladderCost: 0,
+                insuranceCost: 0,
+                customItems: [],
+                extraAdjustment: 0,
+                subtotal: 0,
+                vat: 0,
+                totalWithVat: 0,
+            },
+            status: 'pending',
+            status_history: [
+                {
+                    status: 'pending',
+                    actor: `${organization} (${name})`,
+                    note: `간편 상담 접수 (약 ${approxPieces}점 · 담당자 확인/실사 후 견적 산출)`,
+                    createdAt: new Date(),
+                },
+            ],
+        });
+
+        await notifyAdmins({
+            type: 'logistics',
+            title: '신규 아트물류 간편 상담이 접수되었습니다.',
+            message: `[${organization}] ${name}님 (${phone}) · 약 ${approxPieces}점`,
+            link: '/admin',
+        });
+
+        revalidatePath('/admin');
+        revalidatePath('/mypage');
+        return { success: true, quoteId: quote._id.toString(), quoteNumber: quote.quote_number };
+    } catch (error: unknown) {
+        console.error('Create Quick Consult Error:', error);
+        return { success: false, error: getErrorMessage(error, '간편 상담 접수에 실패했습니다.') };
+    }
+}
+
+/**
+ * 관리자 전용: 현장 실사 견적표 작성 및 저장 (신규 현장 생성 또는 기존 접수 건 실사 업데이트)
+ */
+export interface SaveFieldSurveyInput {
+    quoteId?: string;
+    organization: string;
+    name: string;
+    phone: string;
+    email?: string;
+    customer_segment: CustomerSegment;
+    service_package: ServicePackage;
+    needs_condition_report: boolean;
+    is_rental_cost_only: boolean;
+    trip_type: TripType;
+    origin_region: Region;
+    dest_region: Region;
+    origin_elevator: ElevatorType;
+    dest_elevator: ElevatorType;
+    ladder_truck: boolean;
+    packaging: PackagingOption;
+    installation: InstallationOption;
+    insurance_enabled: boolean;
+    desired_schedule_date?: string;
+    desired_return_date?: string;
+    memo?: string;
+    artworks: ArtworkItem[];
+    site_survey: LogisticsSiteSurvey;
+    b2g_docs?: LogisticsB2GDocs;
+    finalQuote: {
+        recommendedTruck: string;
+        handlersCount: number;
+        baseVehicleCost: number;
+        laborCost: number;
+        packagingCost: number;
+        installCost: number;
+        ladderCost: number;
+        insuranceCost: number;
+        customItems?: LogisticsCustomLineItem[];
+        extraAdjustment?: number;
+        adjustmentNote?: string;
+    };
+    dispatch?: ILogisticsDispatch;
+    newPhotos?: { url: string; category: 'site_survey' | 'artwork' | 'before_load' | 'after_install'; caption?: string }[];
+    nextStatus?: LogisticsQuoteStatus;
+}
+
+export async function saveFieldSurveyQuote(input: SaveFieldSurveyInput) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        const organization = asCleanString(input.organization, 150);
+        const name = asCleanString(input.name, 100);
+        const phone = asCleanString(input.phone, 40);
+        if (!organization || !name || !phone) {
+            return { success: false, error: '기관/작가명, 담당자, 연락처는 필수입니다.' };
+        }
+
+        const sanitizedArtworks = sanitizeArtworksList(input.artworks);
+        const totalPieces = sanitizedArtworks.reduce((acc, a) => acc + a.quantity, 0);
+        const totalValueKRW = sanitizedArtworks.reduce((acc, a) => acc + a.declaredValue * 10000, 0);
+
+        const fq = input.finalQuote;
+        const baseVehicleCost = parseNonNegativeNumber(fq.baseVehicleCost) ?? 0;
+        const laborCost = parseNonNegativeNumber(fq.laborCost) ?? 0;
+        const packagingCost = parseNonNegativeNumber(fq.packagingCost) ?? 0;
+        const installCost = parseNonNegativeNumber(fq.installCost) ?? 0;
+        const ladderCost = parseNonNegativeNumber(fq.ladderCost) ?? 0;
+        const insuranceCost = parseNonNegativeNumber(fq.insuranceCost) ?? 0;
+        const customItems = sanitizeCustomItems(fq.customItems);
+        const customSum = customItems.reduce((acc, item) => acc + item.amount, 0);
+        const extraAdjustment = Number.isFinite(Number(fq.extraAdjustment)) ? Math.round(Number(fq.extraAdjustment)) : 0;
+
+        const subtotal = Math.max(
+            0,
+            baseVehicleCost + laborCost + packagingCost + installCost + ladderCost + insuranceCost + customSum + extraAdjustment
+        );
+        const vat = Math.round(subtotal * 0.1);
+        const totalWithVat = subtotal + vat;
+
+        const finalQuoteDoc: ILogisticsQuoteBreakdown = {
+            recommendedTruck: asCleanString(fq.recommendedTruck, 120) || '1톤 미술품 전용 탑차 (자체 보유)',
+            handlersCount: Math.min(Math.max(Math.floor(Number(fq.handlersCount) || 2), 1), 20),
+            baseVehicleCost,
+            laborCost,
+            packagingCost,
+            installCost,
+            ladderCost,
+            insuranceCost,
+            customItems,
+            extraAdjustment,
+            adjustmentNote: asCleanString(fq.adjustmentNote, 500),
+            subtotal,
+            vat,
+            totalWithVat,
+            updatedBy: auth.user.email,
+            updatedAt: new Date(),
+        };
+
+        const sv = input.site_survey || {};
+        const surveyDoc: LogisticsSiteSurvey = {
+            surveyed_at: asCleanString(sv.surveyed_at, 40) || new Date().toISOString().slice(0, 10),
+            surveyed_by: asCleanString(sv.surveyed_by, 80) || auth.user.name || auth.user.email,
+            origin_floor: asCleanString(sv.origin_floor, 30),
+            origin_ev_width_cm: parseNonNegativeNumber(sv.origin_ev_width_cm),
+            origin_ev_depth_cm: parseNonNegativeNumber(sv.origin_ev_depth_cm),
+            origin_ev_height_cm: parseNonNegativeNumber(sv.origin_ev_height_cm),
+            origin_ev_load_kg: parseNonNegativeNumber(sv.origin_ev_load_kg),
+            origin_door_width_cm: parseNonNegativeNumber(sv.origin_door_width_cm),
+            origin_dock_height_m: parseNonNegativeNumber(sv.origin_dock_height_m),
+            origin_stair_note: asCleanString(sv.origin_stair_note, 300),
+            dest_floor: asCleanString(sv.dest_floor, 30),
+            dest_ev_width_cm: parseNonNegativeNumber(sv.dest_ev_width_cm),
+            dest_ev_depth_cm: parseNonNegativeNumber(sv.dest_ev_depth_cm),
+            dest_ev_height_cm: parseNonNegativeNumber(sv.dest_ev_height_cm),
+            dest_ev_load_kg: parseNonNegativeNumber(sv.dest_ev_load_kg),
+            dest_door_width_cm: parseNonNegativeNumber(sv.dest_door_width_cm),
+            dest_dock_height_m: parseNonNegativeNumber(sv.dest_dock_height_m),
+            dest_wall_type: sv.dest_wall_type,
+            dest_stair_note: asCleanString(sv.dest_stair_note, 300),
+            ladder_accessible: Boolean(sv.ladder_accessible),
+            night_or_weekend: Boolean(sv.night_or_weekend),
+            overnight_trip: Boolean(sv.overnight_trip),
+            partner_vehicle_needed: Boolean(sv.partner_vehicle_needed),
+            survey_memo: asCleanString(sv.survey_memo, 2000),
+        };
+
+        const dispatchDoc: ILogisticsDispatch = {
+            confirmed_date: asCleanString(input.dispatch?.confirmed_date, 50) || '',
+            return_date: asCleanString(input.dispatch?.return_date, 50) || '',
+            origin_detail_address: asCleanString(input.dispatch?.origin_detail_address, 300) || '',
+            dest_detail_address: asCleanString(input.dispatch?.dest_detail_address, 300) || '',
+            vehicle_info: asCleanString(input.dispatch?.vehicle_info, 150) || '',
+            handler_team: asCleanString(input.dispatch?.handler_team, 150) || '',
+            is_partner_vehicle: Boolean(input.dispatch?.is_partner_vehicle || surveyDoc.partner_vehicle_needed),
+            partner_company: asCleanString(input.dispatch?.partner_company, 120) || '',
+            partner_driver_phone: asCleanString(input.dispatch?.partner_driver_phone, 40) || '',
+            dispatch_memo: asCleanString(input.dispatch?.dispatch_memo, 1000) || '',
+            packing_materials: input.dispatch?.packing_materials || {},
+        };
+
+        const b2gDocs: LogisticsB2GDocs = {
+            comparison_quote: Boolean(input.b2g_docs?.comparison_quote),
+            business_license: Boolean(input.b2g_docs?.business_license),
+            bank_copy: Boolean(input.b2g_docs?.bank_copy),
+            insurance_cert: Boolean(input.b2g_docs?.insurance_cert),
+            pre_registration: Boolean(input.b2g_docs?.pre_registration),
+        };
+
+        const addedPhotos: ILogisticsSitePhoto[] = Array.isArray(input.newPhotos)
+            ? input.newPhotos
+                  .slice(0, 15)
+                  .map((p) => {
+                      const safeUrl = sanitizeSafeUrl(p.url);
+                      if (!safeUrl) return null;
+                      return {
+                          url: safeUrl,
+                          category: p.category || 'site_survey',
+                          caption: asCleanString(p.caption, 200),
+                          uploadedBy: auth.user.name || auth.user.email,
+                          uploadedAt: new Date(),
+                      } as ILogisticsSitePhoto;
+                  })
+                  .filter((p): p is ILogisticsSitePhoto => Boolean(p))
+            : [];
+
+        const nextStatus: LogisticsQuoteStatus =
+            input.nextStatus && VALID_STATUSES.includes(input.nextStatus) ? input.nextStatus : 'quoted';
+
+        if (input.quoteId && isValidObjectId(input.quoteId)) {
+            const existing = await LogisticsQuote.findById(input.quoteId)
+                .select('sign_token cost_settlement')
+                .lean<{ sign_token?: string; cost_settlement?: { total_direct_cost?: number } } | null>();
+            if (!existing) return { success: false, error: '대상 견적을 찾을 수 없습니다.' };
+
+            const signToken = existing.sign_token || crypto.randomBytes(24).toString('hex');
+            const setFields: Record<string, unknown> = {
+                sign_token: signToken,
+                organization,
+                name,
+                phone,
+                email: (asCleanString(input.email, 200) || '').toLowerCase(),
+                customer_segment: input.customer_segment,
+                service_package: input.service_package,
+                needs_condition_report: Boolean(input.needs_condition_report),
+                is_rental_cost_only: Boolean(input.is_rental_cost_only),
+                trip_type: input.trip_type,
+                origin_region: input.origin_region,
+                dest_region: input.dest_region,
+                origin_elevator: input.origin_elevator,
+                dest_elevator: input.dest_elevator,
+                ladder_truck: Boolean(input.ladder_truck),
+                packaging: input.packaging,
+                installation: input.installation,
+                insurance_enabled: Boolean(input.insurance_enabled),
+                desired_schedule_date: asCleanString(input.desired_schedule_date, 40) || undefined,
+                desired_return_date: asCleanString(input.desired_return_date, 40) || undefined,
+                memo: asCleanString(input.memo, 3000) || undefined,
+                total_pieces: totalPieces,
+                total_value_krw: totalValueKRW,
+                artworks: sanitizedArtworks,
+                site_survey: surveyDoc,
+                b2g_docs: b2gDocs,
+                final_quote: finalQuoteDoc,
+                dispatch: dispatchDoc,
+                status: nextStatus,
+            };
+            if (existing.cost_settlement) {
+                setFields['cost_settlement.net_profit_to_corp'] =
+                    subtotal - (existing.cost_settlement.total_direct_cost || 0);
+            }
+
+            const updateQuery: Record<string, unknown> = {
+                $set: setFields,
+                $push: {
+                    status_history: {
+                        status: nextStatus,
+                        actor: auth.user.name || auth.user.email,
+                        note: `현장 실사 견적표 저장 (확정 총액 ₩${totalWithVat.toLocaleString()})`,
+                        createdAt: new Date(),
+                    },
+                    ...(addedPhotos.length > 0 ? { site_photos: { $each: addedPhotos } } : {}),
+                },
+            };
+
+            const updated = await LogisticsQuote.findByIdAndUpdate(input.quoteId, updateQuery, {
+                new: true,
+                runValidators: true,
+            }).lean();
+
+            revalidatePath('/admin');
+            revalidatePath('/mypage');
+            return { success: true, quote: JSON.parse(JSON.stringify(updated)), signToken };
+        }
+
+        // 신규 현장 실사 견적 생성
+        const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+        const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+        const quoteNumber = `AF-LOG-${datePrefix}-${randomCode}`;
+        const signToken = crypto.randomBytes(24).toString('hex');
+
+        const created = await LogisticsQuote.create({
+            quote_number: quoteNumber,
+            sign_token: signToken,
+            intake_type: 'field_survey',
+            customer_segment: input.customer_segment,
+            service_package: input.service_package,
+            needs_condition_report: Boolean(input.needs_condition_report),
+            is_rental_cost_only: Boolean(input.is_rental_cost_only),
+            organization,
+            name,
+            phone,
+            email: (asCleanString(input.email, 200) || '').toLowerCase(),
+            desired_schedule_date: asCleanString(input.desired_schedule_date, 40) || undefined,
+            desired_return_date: asCleanString(input.desired_return_date, 40) || undefined,
+            memo: asCleanString(input.memo, 3000) || undefined,
+            trip_type: input.trip_type,
+            origin_region: input.origin_region,
+            dest_region: input.dest_region,
+            origin_elevator: input.origin_elevator,
+            dest_elevator: input.dest_elevator,
+            ladder_truck: Boolean(input.ladder_truck),
+            packaging: input.packaging,
+            installation: input.installation,
+            insurance_enabled: Boolean(input.insurance_enabled),
+            requires_site_survey: true,
+            total_pieces: totalPieces,
+            total_value_krw: totalValueKRW,
+            artworks: sanitizedArtworks,
+            estimated_quote: finalQuoteDoc,
+            final_quote: finalQuoteDoc,
+            dispatch: dispatchDoc,
+            b2g_docs: b2gDocs,
+            site_survey: surveyDoc,
+            site_photos: addedPhotos,
+            status: nextStatus,
+            status_history: [
+                {
+                    status: nextStatus,
+                    actor: auth.user.name || auth.user.email,
+                    note: `현장 실사 견적표 신규 등록 (확정 총액 ₩${totalWithVat.toLocaleString()})`,
+                    createdAt: new Date(),
+                },
+            ],
+        });
+
+        revalidatePath('/admin');
+        return { success: true, quote: JSON.parse(JSON.stringify(created)), signToken };
+    } catch (error: unknown) {
+        console.error('Save Field Survey Error:', error);
+        return { success: false, error: getErrorMessage(error, '현장 실사 견적 저장에 실패했습니다.') };
+    }
+}
+
+/**
+ * 관리자 전용: 건별 직접 실행원가(실비) 정산 & 법인 귀속 순수익 DB 저장
+ */
+export async function updateLogisticsCostSettlement(
+    id: string,
+    data: {
+        labor_cost: number;
+        fuel_toll_cost: number;
+        lodging_meal_cost: number;
+        material_cost: number;
+        partner_vehicle_cost: number;
+        misc_cost: number;
+        settled: boolean;
+        settlement_note?: string;
+    }
+) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+        if (!isValidObjectId(id)) return { success: false, error: '유효하지 않은 견적 ID입니다.' };
+
+        const existing = await LogisticsQuote.findById(id)
+            .select('status final_quote estimated_quote')
+            .lean<{
+                status: LogisticsQuoteStatus;
+                final_quote?: { subtotal?: number };
+                estimated_quote?: { subtotal?: number };
+            } | null>();
+        if (!existing) return { success: false, error: '물류 견적을 찾을 수 없습니다.' };
+
+        const labor_cost = parseNonNegativeNumber(data.labor_cost) ?? 0;
+        const fuel_toll_cost = parseNonNegativeNumber(data.fuel_toll_cost) ?? 0;
+        const lodging_meal_cost = parseNonNegativeNumber(data.lodging_meal_cost) ?? 0;
+        const material_cost = parseNonNegativeNumber(data.material_cost) ?? 0;
+        const partner_vehicle_cost = parseNonNegativeNumber(data.partner_vehicle_cost) ?? 0;
+        const misc_cost = parseNonNegativeNumber(data.misc_cost) ?? 0;
+
+        const total_direct_cost =
+            labor_cost + fuel_toll_cost + lodging_meal_cost + material_cost + partner_vehicle_cost + misc_cost;
+        const supplyPrice = existing.final_quote?.subtotal ?? existing.estimated_quote?.subtotal ?? 0;
+        const net_profit_to_corp = supplyPrice - total_direct_cost;
+
+        const updated = await LogisticsQuote.findByIdAndUpdate(
+            id,
+            {
+                $set: {
+                    cost_settlement: {
+                        labor_cost,
+                        fuel_toll_cost,
+                        lodging_meal_cost,
+                        material_cost,
+                        partner_vehicle_cost,
+                        misc_cost,
+                        total_direct_cost,
+                        net_profit_to_corp,
+                        settled: Boolean(data.settled),
+                        settled_at: data.settled ? new Date() : undefined,
+                        settlement_note: asCleanString(data.settlement_note, 500) || '',
+                    },
+                },
+                $push: {
+                    status_history: {
+                        status: existing.status,
+                        actor: auth.user.name || auth.user.email,
+                        note: `실비 원가 정산 저장 (직접원가 ₩${total_direct_cost.toLocaleString()} / 법인 순수익 ₩${net_profit_to_corp.toLocaleString()})`,
+                        createdAt: new Date(),
+                    },
+                },
+            },
+            { new: true }
+        ).lean();
+
+        revalidatePath('/admin');
+        return { success: true, quote: JSON.parse(JSON.stringify(updated)) };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+/**
+ * 관리자 전용: 파이프라인 · 서비스 상품 · 관공서(B2G) 5종 행정서류 체크 업데이트
+ */
+export async function updateLogisticsB2GAndMeta(
+    id: string,
+    data: {
+        customer_segment: CustomerSegment;
+        service_package: ServicePackage;
+        needs_condition_report: boolean;
+        is_rental_cost_only: boolean;
+        b2g_docs: LogisticsB2GDocs;
+    }
+) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+        if (!isValidObjectId(id)) return { success: false, error: '유효하지 않은 견적 ID입니다.' };
+
+        const updated = await LogisticsQuote.findByIdAndUpdate(
+            id,
+            {
+                $set: {
+                    customer_segment: data.customer_segment,
+                    service_package: data.service_package,
+                    needs_condition_report: Boolean(data.needs_condition_report),
+                    is_rental_cost_only: Boolean(data.is_rental_cost_only),
+                    b2g_docs: {
+                        comparison_quote: Boolean(data.b2g_docs?.comparison_quote),
+                        business_license: Boolean(data.b2g_docs?.business_license),
+                        bank_copy: Boolean(data.b2g_docs?.bank_copy),
+                        insurance_cert: Boolean(data.b2g_docs?.insurance_cert),
+                        pre_registration: Boolean(data.b2g_docs?.pre_registration),
+                    },
+                },
+            },
+            { new: true }
+        ).lean();
+
+        if (!updated) return { success: false, error: '물류 견적을 찾을 수 없습니다.' };
         revalidatePath('/admin');
         return { success: true, quote: JSON.parse(JSON.stringify(updated)) };
     } catch (error: unknown) {

@@ -15,6 +15,7 @@ import {
 import type {
     ArtworkItem,
     InstallationOption,
+    LogisticsCustomLineItem,
     PackagingOption,
     Region,
     TripType,
@@ -54,6 +55,7 @@ export interface PublicSignQuoteData {
         installCost: number;
         ladderCost: number;
         insuranceCost: number;
+        customItems?: LogisticsCustomLineItem[];
         extraAdjustment?: number;
         adjustmentNote?: string;
         subtotal: number;
@@ -69,6 +71,7 @@ export interface PublicSignQuoteData {
         installCost: number;
         ladderCost: number;
         insuranceCost: number;
+        customItems?: LogisticsCustomLineItem[];
         extraAdjustment?: number;
         adjustmentNote?: string;
         subtotal: number;
@@ -253,6 +256,7 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
                             installCost: activeBreakdown.installCost,
                             ladderCost: activeBreakdown.ladderCost,
                             insuranceCost: activeBreakdown.insuranceCost,
+                            customItems: activeBreakdown.customItems,
                             extraAdjustment: activeBreakdown.extraAdjustment,
                             adjustmentNote: activeBreakdown.adjustmentNote,
                             subtotal: activeBreakdown.subtotal,

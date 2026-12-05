@@ -17,7 +17,9 @@ import {
     Mail,
     Package,
     Phone,
+    Plus,
     Printer,
+    Ruler,
     Save,
     Send,
     Sparkles,
@@ -25,25 +27,38 @@ import {
     Truck,
     Upload,
     Users,
+    Wallet,
     X,
 } from 'lucide-react';
 import type {
     ArtworkItem,
+    CustomerSegment,
     ElevatorType,
     InstallationOption,
+    LogisticsB2GDocs,
+    LogisticsCostSettlement,
+    LogisticsCustomLineItem,
+    LogisticsIntakeType,
     LogisticsPhotoCategory,
+    LogisticsSiteSurvey,
     PackagingOption,
+    PartnerVehicleItem,
     Region,
+    ServicePackage,
     TripType,
 } from '@/lib/logistics-pricing';
 import {
     ART_PACKING_MATERIAL_ITEMS,
     ART_TYPE_LABELS,
+    B2G_DOC_LABELS,
+    CUSTOMER_SEGMENT_LABELS,
     ELEVATOR_LABELS,
     INSTALLATION_LABELS,
+    INTAKE_TYPE_LABELS,
     PACKAGING_LABELS,
     PHOTO_CATEGORY_LABELS,
     REGION_LABELS,
+    SERVICE_PACKAGE_LABELS,
     TRIP_TYPE_LABELS,
 } from '@/lib/logistics-pricing';
 import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
@@ -53,6 +68,8 @@ import {
     ensureLogisticsSignToken,
     removeLogisticsSitePhoto,
     saveLogisticsAdminReply,
+    updateLogisticsB2GAndMeta,
+    updateLogisticsCostSettlement,
     updateLogisticsFinalQuote,
     updateLogisticsQuoteStatus,
 } from '@/app/actions/logistics';
@@ -72,6 +89,7 @@ export interface SerializedLogisticsBreakdown {
     installCost: number;
     ladderCost: number;
     insuranceCost: number;
+    customItems?: LogisticsCustomLineItem[];
     extraAdjustment: number;
     adjustmentNote?: string;
     subtotal: number;
@@ -88,6 +106,9 @@ export interface SerializedLogisticsDispatch {
     dest_detail_address?: string;
     vehicle_info?: string;
     handler_team?: string;
+    is_partner_vehicle?: boolean;
+    partner_company?: string;
+    partner_driver_phone?: string;
     dispatch_memo?: string;
     packing_materials?: Record<string, number>;
 }
@@ -118,6 +139,11 @@ export interface SerializedLogisticsQuote {
     _id: string;
     quote_number: string;
     sign_token?: string;
+    intake_type?: LogisticsIntakeType;
+    customer_segment?: CustomerSegment;
+    service_package?: ServicePackage;
+    needs_condition_report?: boolean;
+    is_rental_cost_only?: boolean;
     user_id?: string;
     organization: string;
     name: string;
@@ -142,6 +168,9 @@ export interface SerializedLogisticsQuote {
     estimated_quote: SerializedLogisticsBreakdown;
     final_quote?: SerializedLogisticsBreakdown;
     dispatch?: SerializedLogisticsDispatch;
+    b2g_docs?: LogisticsB2GDocs;
+    site_survey?: LogisticsSiteSurvey;
+    cost_settlement?: LogisticsCostSettlement;
     site_photos?: SerializedLogisticsSitePhoto[];
     contract?: SerializedLogisticsContract;
     admin_reply?: string;
@@ -207,14 +236,18 @@ const ORDERED_STATUSES: LogisticsQuoteStatus[] = [
 
 interface AdminLogisticsDetailPanelProps {
     quote: SerializedLogisticsQuote;
+    partnerVehicles?: PartnerVehicleItem[];
     onBack: () => void;
+    onOpenSurvey?: (id: string) => void;
     onQuoteUpdated: (updated: SerializedLogisticsQuote) => void;
     onQuoteDeleted: (id: string) => void;
 }
 
 export default function AdminLogisticsDetailPanel({
     quote,
+    partnerVehicles = [],
     onBack,
+    onOpenSurvey,
     onQuoteUpdated,
     onQuoteDeleted,
 }: AdminLogisticsDetailPanelProps) {
@@ -231,8 +264,36 @@ export default function AdminLogisticsDetailPanel({
     const [installCost, setInstallCost] = useState(baseSource.installCost);
     const [ladderCost, setLadderCost] = useState(baseSource.ladderCost);
     const [insuranceCost, setInsuranceCost] = useState(baseSource.insuranceCost);
+    const [customItems, setCustomItems] = useState<LogisticsCustomLineItem[]>(baseSource.customItems || []);
     const [extraAdjustment, setExtraAdjustment] = useState(baseSource.extraAdjustment ?? 0);
     const [adjustmentNote, setAdjustmentNote] = useState(baseSource.adjustmentNote ?? '');
+
+    // Meta & B2G 5-doc checklist
+    const [customerSegment, setCustomerSegment] = useState<CustomerSegment>(
+        quote.customer_segment || 'association'
+    );
+    const [servicePackage, setServicePackage] = useState<ServicePackage>(
+        quote.service_package || 'basic_transport'
+    );
+    const [needsConditionReport, setNeedsConditionReport] = useState(Boolean(quote.needs_condition_report));
+    const [isRentalCostOnly, setIsRentalCostOnly] = useState(Boolean(quote.is_rental_cost_only));
+    const [b2gDocs, setB2gDocs] = useState<LogisticsB2GDocs>(quote.b2g_docs || {});
+    const [savingMeta, setSavingMeta] = useState(false);
+
+    // Direct cost settlement (실비 정산)
+    const [costLabor, setCostLabor] = useState(quote.cost_settlement?.labor_cost ?? 0);
+    const [costFuel, setCostFuel] = useState(quote.cost_settlement?.fuel_toll_cost ?? 0);
+    const [costLodging, setCostLodging] = useState(quote.cost_settlement?.lodging_meal_cost ?? 0);
+    const [costMaterial, setCostMaterial] = useState(quote.cost_settlement?.material_cost ?? 0);
+    const [costPartnerVeh, setCostPartnerVeh] = useState(quote.cost_settlement?.partner_vehicle_cost ?? 0);
+    const [costMisc, setCostMisc] = useState(quote.cost_settlement?.misc_cost ?? 0);
+    const [costSettled, setCostSettled] = useState(Boolean(quote.cost_settlement?.settled));
+    const [costNote, setCostNote] = useState(quote.cost_settlement?.settlement_note || '');
+    const [savingCost, setSavingCost] = useState(false);
+
+    const [isPartnerVehicle, setIsPartnerVehicle] = useState(Boolean(quote.dispatch?.is_partner_vehicle));
+    const [partnerCompany, setPartnerCompany] = useState(quote.dispatch?.partner_company || '');
+    const [partnerDriverPhone, setPartnerDriverPhone] = useState(quote.dispatch?.partner_driver_phone || '');
 
     const [confirmedDate, setConfirmedDate] = useState(
         quote.dispatch?.confirmed_date || quote.desired_schedule_date || ''
@@ -293,6 +354,7 @@ export default function AdminLogisticsDetailPanel({
     }, []);
 
     const liveTotals = useMemo(() => {
+        const customSum = customItems.reduce((acc, ci) => acc + (Number(ci.amount) || 0), 0);
         const subtotal = Math.max(
             0,
             (Number(baseVehicleCost) || 0) +
@@ -301,6 +363,7 @@ export default function AdminLogisticsDetailPanel({
                 (Number(installCost) || 0) +
                 (Number(ladderCost) || 0) +
                 (Number(insuranceCost) || 0) +
+                customSum +
                 (Number(extraAdjustment) || 0)
         );
         const vat = Math.round(subtotal * 0.1);
@@ -314,9 +377,62 @@ export default function AdminLogisticsDetailPanel({
         installCost,
         ladderCost,
         insuranceCost,
+        customItems,
         extraAdjustment,
         quote.estimated_quote.totalWithVat,
     ]);
+
+    const liveSettlement = useMemo(() => {
+        const totalDirect =
+            (Number(costLabor) || 0) +
+            (Number(costFuel) || 0) +
+            (Number(costLodging) || 0) +
+            (Number(costMaterial) || 0) +
+            (Number(costPartnerVeh) || 0) +
+            (Number(costMisc) || 0);
+        const netProfit = liveTotals.subtotal - totalDirect;
+        return { totalDirect, netProfit };
+    }, [costLabor, costFuel, costLodging, costMaterial, costPartnerVeh, costMisc, liveTotals.subtotal]);
+
+    const handleSaveMeta = async () => {
+        setSavingMeta(true);
+        const res = await updateLogisticsB2GAndMeta(quote._id, {
+            customer_segment: customerSegment,
+            service_package: servicePackage,
+            needs_condition_report: needsConditionReport,
+            is_rental_cost_only: isRentalCostOnly,
+            b2g_docs: b2gDocs,
+        });
+        setSavingMeta(false);
+        if (res.success && res.quote) {
+            onQuoteUpdated(res.quote);
+            toast.success('파이프라인 · B2G 행정서류 체크 내역이 DB에 저장되었습니다.');
+        } else {
+            toast.error(res.error || '저장에 실패했습니다.');
+        }
+    };
+
+    const handleSaveCostSettlement = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setSavingCost(true);
+        const res = await updateLogisticsCostSettlement(quote._id, {
+            labor_cost: costLabor,
+            fuel_toll_cost: costFuel,
+            lodging_meal_cost: costLodging,
+            material_cost: costMaterial,
+            partner_vehicle_cost: costPartnerVeh,
+            misc_cost: costMisc,
+            settled: costSettled,
+            settlement_note: costNote,
+        });
+        setSavingCost(false);
+        if (res.success && res.quote) {
+            onQuoteUpdated(res.quote);
+            toast.success('직접 실행원가 실비 정산 및 법인 순수익이 DB에 반영되었습니다.');
+        } else {
+            toast.error(res.error || '원가 정산 저장에 실패했습니다.');
+        }
+    };
 
     const handleStatusChange = async (nextStatus: LogisticsQuoteStatus) => {
         if (nextStatus === quote.status) return;
@@ -344,6 +460,7 @@ export default function AdminLogisticsDetailPanel({
                 installCost,
                 ladderCost,
                 insuranceCost,
+                customItems: customItems.filter((c) => c.label.trim().length > 0),
                 extraAdjustment,
                 adjustmentNote,
             },
@@ -354,6 +471,9 @@ export default function AdminLogisticsDetailPanel({
                 dest_detail_address: destDetailAddress,
                 vehicle_info: vehicleInfo,
                 handler_team: handlerTeam,
+                is_partner_vehicle: isPartnerVehicle,
+                partner_company: partnerCompany,
+                partner_driver_phone: partnerDriverPhone,
                 dispatch_memo: dispatchMemo,
                 packing_materials: packingMaterials,
             },
@@ -591,6 +711,16 @@ ${companyName} 아트물류 전담팀입니다.
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                    {onOpenSurvey && (
+                        <button
+                            type="button"
+                            onClick={() => onOpenSurvey(quote._id)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-600 text-amber-900 hover:text-white text-xs font-bold transition-colors"
+                        >
+                            <Ruler className="w-4 h-4" />
+                            현장 실사 견적표
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={handleCopySignLink}
@@ -654,6 +784,93 @@ ${companyName} 아트물류 전담팀입니다.
                             </button>
                         );
                     })}
+                </div>
+            </div>
+
+            {/* Pipeline · Service Package · B2G 5-Doc Checklist */}
+            <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
+                    <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-black text-black">
+                            수익 파이프라인 · 서비스 구분 · 관공서(B2G) 행정서류
+                        </h3>
+                        {quote.intake_type && (
+                            <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[11px] font-bold">
+                                {INTAKE_TYPE_LABELS[quote.intake_type]} 접수
+                            </span>
+                        )}
+                    </div>
+                    <button
+                        type="button"
+                        disabled={savingMeta}
+                        onClick={handleSaveMeta}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                        <Save className="w-3.5 h-3.5" />
+                        {savingMeta ? '저장 중...' : '분류 · 서류 체크 저장'}
+                    </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    <div>
+                        <label htmlFor="dt-seg" className="font-bold text-gray-600 block mb-1">수익 파이프라인</label>
+                        <select
+                            id="dt-seg"
+                            value={customerSegment}
+                            onChange={(e) => setCustomerSegment(e.target.value as CustomerSegment)}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white font-bold"
+                        >
+                            {Object.entries(CUSTOMER_SEGMENT_LABELS).map(([k, l]) => (
+                                <option key={k} value={k}>{l}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="dt-pkg" className="font-bold text-gray-600 block mb-1">서비스 상품</label>
+                        <select
+                            id="dt-pkg"
+                            value={servicePackage}
+                            onChange={(e) => setServicePackage(e.target.value as ServicePackage)}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white font-bold"
+                        >
+                            {Object.entries(SERVICE_PACKAGE_LABELS).map(([k, l]) => (
+                                <option key={k} value={k}>{l}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <label className="flex items-center gap-2 p-2.5 rounded-xl bg-gray-50 border border-gray-200 font-bold text-gray-800 cursor-pointer self-end">
+                        <input
+                            type="checkbox"
+                            checked={needsConditionReport}
+                            onChange={(e) => setNeedsConditionReport(e.target.checked)}
+                            className="w-4 h-4 rounded"
+                        />
+                        컨디션 리포트 발급 대상
+                    </label>
+                    <label className="flex items-center gap-2 p-2.5 rounded-xl bg-gray-50 border border-gray-200 font-bold text-gray-800 cursor-pointer self-end">
+                        <input
+                            type="checkbox"
+                            checked={isRentalCostOnly}
+                            onChange={(e) => setIsRentalCostOnly(e.target.checked)}
+                            className="w-4 h-4 rounded"
+                        />
+                        렌탈 실비 정산 원칙 건
+                    </label>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200 flex flex-wrap items-center gap-4 text-xs">
+                    <span className="font-black text-sky-900">관공서·기관 행정서류 5종 체크:</span>
+                    {(Object.entries(B2G_DOC_LABELS) as [keyof LogisticsB2GDocs, string][]).map(([k, label]) => (
+                        <label key={k} className="inline-flex items-center gap-1.5 font-bold text-sky-900 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={Boolean(b2gDocs[k])}
+                                onChange={(e) => setB2gDocs((prev) => ({ ...prev, [k]: e.target.checked }))}
+                                className="w-3.5 h-3.5 rounded"
+                            />
+                            {label}
+                        </label>
+                    ))}
                 </div>
             </div>
 
@@ -972,6 +1189,99 @@ ${companyName} 아트물류 전담팀입니다.
                     </div>
                 </div>
 
+                {/* Custom Flexible Line Items inside Final Quote */}
+                <div className="p-4 rounded-2xl bg-[#F4F1EE]/60 border border-gray-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                        <span className="text-xs font-black text-black">
+                            자유 견적 항목 (1박2일 출장비 · 협력 무진동 용차 · 특수 크레인 등 자유 추가)
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() =>
+                                setCustomItems((prev) => [
+                                    ...prev,
+                                    { id: `custom-${Date.now()}`, label: '', quantity: 1, unitPrice: 0, amount: 0, note: '' },
+                                ])
+                            }
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-black text-white text-xs font-bold hover:bg-[#C5A059] hover:text-black"
+                        >
+                            <Plus className="w-3.5 h-3.5" />
+                            자유 항목 추가
+                        </button>
+                    </div>
+                    {customItems.length > 0 && (
+                        <div className="space-y-2">
+                            {customItems.map((ci) => (
+                                <div key={ci.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center text-xs">
+                                    <input
+                                        type="text"
+                                        value={ci.label}
+                                        onChange={(e) =>
+                                            setCustomItems((prev) =>
+                                                prev.map((x) => (x.id === ci.id ? { ...x, label: e.target.value } : x))
+                                            )
+                                        }
+                                        placeholder="항목명"
+                                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white font-bold"
+                                    />
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        value={ci.quantity}
+                                        onChange={(e) => {
+                                            const qVal = Math.max(1, Number(e.target.value) || 1);
+                                            setCustomItems((prev) =>
+                                                prev.map((x) =>
+                                                    x.id === ci.id ? { ...x, quantity: qVal, amount: qVal * x.unitPrice } : x
+                                                )
+                                            );
+                                        }}
+                                        className="sm:col-span-1 px-2 py-1.5 rounded-lg border border-gray-200 bg-white font-mono"
+                                    />
+                                    <input
+                                        type="number"
+                                        step={1000}
+                                        value={ci.unitPrice}
+                                        onChange={(e) => {
+                                            const uVal = Number(e.target.value) || 0;
+                                            setCustomItems((prev) =>
+                                                prev.map((x) =>
+                                                    x.id === ci.id ? { ...x, unitPrice: uVal, amount: x.quantity * uVal } : x
+                                                )
+                                            );
+                                        }}
+                                        className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white font-mono font-bold"
+                                    />
+                                    <input
+                                        type="text"
+                                        value={ci.note || ''}
+                                        onChange={(e) =>
+                                            setCustomItems((prev) =>
+                                                prev.map((x) => (x.id === ci.id ? { ...x, note: e.target.value } : x))
+                                            )
+                                        }
+                                        placeholder="비고"
+                                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                    />
+                                    <div className="sm:col-span-1 text-right font-mono font-bold">
+                                        ₩{ci.amount.toLocaleString()}
+                                    </div>
+                                    <div className="sm:col-span-1 flex justify-end">
+                                        <button
+                                            type="button"
+                                            aria-label="자유 항목 삭제"
+                                            onClick={() => setCustomItems((prev) => prev.filter((x) => x.id !== ci.id))}
+                                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-600"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
                 {/* Live totals summary strip */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-gray-50 border border-gray-200 text-xs">
                     <div className="flex justify-between sm:block">
@@ -996,10 +1306,36 @@ ${companyName} 아트물류 전담팀입니다.
 
                 {/* Dispatch assignment */}
                 <div className="pt-4 border-t border-gray-100 space-y-4">
-                    <h4 className="text-sm font-black text-black flex items-center gap-2">
-                        <Calendar className="w-4 h-4 text-[#C5A059]" />
-                        배차 일정(반입·철수) 및 상세 주소 · 현장 자재
-                    </h4>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-sm font-black text-black flex items-center gap-2">
+                            <Calendar className="w-4 h-4 text-[#C5A059]" />
+                            배차 일정(반입·철수) 및 상세 주소 · 협력 용차 · 현장 자재
+                        </h4>
+                        {partnerVehicles.length > 0 && (
+                            <select
+                                defaultValue=""
+                                aria-label="협력 용차 빠른 선택"
+                                onChange={(e) => {
+                                    const pv = partnerVehicles.find((p) => p.id === e.target.value);
+                                    if (!pv) return;
+                                    setIsPartnerVehicle(true);
+                                    setPartnerCompany(pv.companyName);
+                                    setPartnerDriverPhone(pv.phone);
+                                    setRecommendedTruck(`${pv.vehicleSpec} (협력: ${pv.companyName})`);
+                                    setVehicleInfo(`${pv.vehicleSpec} / ${pv.driverName} (${pv.phone})`);
+                                    toast.info(`협력 용차(${pv.companyName})를 배차 정보에 적용했습니다.`);
+                                }}
+                                className="px-3 py-1.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-gray-800"
+                            >
+                                <option value="">+ 권역별 무진동 협력 용차 풀 선택</option>
+                                {partnerVehicles.map((pv) => (
+                                    <option key={pv.id} value={pv.id}>
+                                        [{REGION_LABELS[pv.region]}] {pv.companyName} · {pv.vehicleSpec} ({pv.driverName})
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div>
                             <label htmlFor="dp-date" className="text-xs font-bold text-gray-700 block mb-1">
@@ -1140,6 +1476,138 @@ ${companyName} 아트물류 전담팀입니다.
                     >
                         <Save className="w-4 h-4" />
                         {savingQuote ? '저장 중...' : '확정 견적 및 배차 정보 DB 저장'}
+                    </button>
+                </div>
+            </form>
+
+            {/* Direct Execution Cost Settlement (건별 실비 정산 & 법인 귀속 순수익) */}
+            <form
+                onSubmit={handleSaveCostSettlement}
+                className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5"
+            >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+                    <div>
+                        <h3 className="text-base font-black text-black flex items-center gap-2">
+                            <Wallet className="w-5 h-5 text-[#C5A059]" />
+                            건별 직접 실행원가 (실비 즉시 정산 · 법인 100% 순수익 귀속)
+                        </h3>
+                        <p className="text-xs text-gray-600 mt-1">
+                            현장 인건비·유류/통행료·1박2일 숙박/식대·포장자재·협력 용차비를 실비 정산하고 잔여 순수익을 법인 자본금(1억 목표)으로 적립합니다.
+                        </p>
+                    </div>
+                    <div className="text-right font-mono">
+                        <span className="text-xs text-gray-500 block">건별 법인 귀속 순수익 (공급가 − 직접원가)</span>
+                        <span
+                            className={`text-xl font-black ${
+                                liveSettlement.netProfit >= 0 ? 'text-emerald-700' : 'text-red-600'
+                            }`}
+                        >
+                            ₩{liveSettlement.netProfit.toLocaleString()}
+                        </span>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                    <div>
+                        <label htmlFor="cs-labor" className="text-xs font-bold text-gray-700 block mb-1">현장 인건비(원)</label>
+                        <input
+                            id="cs-labor"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={costLabor}
+                            onChange={(e) => setCostLabor(Number(e.target.value) || 0)}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="cs-fuel" className="text-xs font-bold text-gray-700 block mb-1">유류·통행료(원)</label>
+                        <input
+                            id="cs-fuel"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={costFuel}
+                            onChange={(e) => setCostFuel(Number(e.target.value) || 0)}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="cs-lodge" className="text-xs font-bold text-gray-700 block mb-1">숙박·식대(원)</label>
+                        <input
+                            id="cs-lodge"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={costLodging}
+                            onChange={(e) => setCostLodging(Number(e.target.value) || 0)}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="cs-mat" className="text-xs font-bold text-gray-700 block mb-1">포장·자재비(원)</label>
+                        <input
+                            id="cs-mat"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={costMaterial}
+                            onChange={(e) => setCostMaterial(Number(e.target.value) || 0)}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="cs-pv" className="text-xs font-bold text-gray-700 block mb-1">협력 용차비(원)</label>
+                        <input
+                            id="cs-pv"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={costPartnerVeh}
+                            onChange={(e) => setCostPartnerVeh(Number(e.target.value) || 0)}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="cs-misc" className="text-xs font-bold text-gray-700 block mb-1">기타 실비(원)</label>
+                        <input
+                            id="cs-misc"
+                            type="number"
+                            min={0}
+                            step={1000}
+                            value={costMisc}
+                            onChange={(e) => setCostMisc(Number(e.target.value) || 0)}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
+                        />
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+                    <div className="flex flex-wrap items-center gap-4 flex-1 min-w-[240px]">
+                        <label className="inline-flex items-center gap-2 text-xs font-bold text-emerald-800 cursor-pointer shrink-0">
+                            <input
+                                type="checkbox"
+                                checked={costSettled}
+                                onChange={(e) => setCostSettled(e.target.checked)}
+                                className="w-4 h-4 rounded"
+                            />
+                            실비 정산 완료 (법인 계좌 순수익 귀속)
+                        </label>
+                        <input
+                            type="text"
+                            value={costNote}
+                            onChange={(e) => setCostNote(e.target.value)}
+                            placeholder="정산 메모 (예: 외부 용역 2인 일당 40만 이체 완료, 1박2일 숙박 영수증 첨부)"
+                            className="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-gray-200 text-xs"
+                        />
+                    </div>
+                    <button
+                        type="submit"
+                        disabled={savingCost}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                        <Save className="w-4 h-4" />
+                        {savingCost ? '정산 저장 중...' : `실비 정산 DB 저장 (원가 ₩${liveSettlement.totalDirect.toLocaleString()})`}
                     </button>
                 </div>
             </form>
@@ -1534,6 +2002,7 @@ ${companyName} 아트물류 전담팀입니다.
                                         installCost,
                                         ladderCost,
                                         insuranceCost,
+                                        customItems,
                                         extraAdjustment,
                                         adjustmentNote,
                                         subtotal: liveTotals.subtotal,

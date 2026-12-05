@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Printer } from 'lucide-react';
-import type { ArtworkItem } from '@/lib/logistics-pricing';
+import type { ArtworkItem, LogisticsCustomLineItem } from '@/lib/logistics-pricing';
 
 export interface PrintableQuoteData {
     originRegion: string;
@@ -17,6 +17,7 @@ export interface PrintableQuoteData {
     installCost: number;
     ladderCost: number;
     insuranceCost: number;
+    customItems?: LogisticsCustomLineItem[];
     extraAdjustment?: number;
     adjustmentNote?: string;
     subtotal: number;
@@ -236,8 +237,8 @@ export default function PrintableQuoteDocument({
                         </thead>
                         <tbody>
                             <tr>
-                                <td className="border border-gray-200 p-2 text-center font-bold">특수차량 운임</td>
-                                <td className="border border-gray-200 p-2">{quoteData.recommendedTruck} 무진동 항온항습 운송</td>
+                                <td className="border border-gray-200 p-2 text-center font-bold">미술품 전용 운임</td>
+                                <td className="border border-gray-200 p-2">{quoteData.recommendedTruck} 안전 결박·완충 운송</td>
                                 <td className="border border-gray-200 p-2 text-center">1식</td>
                                 <td className="border border-gray-200 p-2 text-right">{quoteData.baseVehicleCost.toLocaleString()}</td>
                             </tr>
@@ -279,6 +280,20 @@ export default function PrintableQuoteDocument({
                                     <td className="border border-gray-200 p-2 text-right">{quoteData.insuranceCost.toLocaleString()}</td>
                                 </tr>
                             )}
+                            {quoteData.customItems &&
+                                quoteData.customItems.map((ci, idx) => (
+                                    <tr key={ci.id || idx}>
+                                        <td className="border border-gray-200 p-2 text-center font-bold">추가 항목</td>
+                                        <td className="border border-gray-200 p-2">
+                                            {ci.label}
+                                            {ci.note ? ` (${ci.note})` : ''}
+                                        </td>
+                                        <td className="border border-gray-200 p-2 text-center">{ci.quantity}</td>
+                                        <td className="border border-gray-200 p-2 text-right">
+                                            {ci.amount.toLocaleString()}
+                                        </td>
+                                    </tr>
+                                ))}
                             {typeof quoteData.extraAdjustment === 'number' && quoteData.extraAdjustment !== 0 && (
                                 <tr>
                                     <td className="border border-gray-200 p-2 text-center font-bold">

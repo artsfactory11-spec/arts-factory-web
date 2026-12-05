@@ -1,17 +1,22 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Plus, Truck, Users, Printer, FileSpreadsheet, Building, AlertCircle } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 import LogisticsQuoteModal from './LogisticsQuoteModal';
 import ArtworkItemCard from './ArtworkItemCard';
 import {
     ArtworkItem,
+    CustomerSegment,
+    CUSTOMER_SEGMENT_LABELS,
     TripType,
     Region,
     ElevatorType,
     PackagingOption,
     InstallationOption,
+    ServicePackage,
+    ServiceScope,
     LogisticsPricingConfig,
     DEFAULT_LOGISTICS_CONFIG,
     REGION_LABELS,
@@ -33,12 +38,32 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
     const roundTripPct = Math.round(activeConfig.roundTripDiscountRate * 100);
     const consolidationPct = Math.round(activeConfig.consolidationDiscountRate * 100);
     const insurancePct = Number((activeConfig.insuranceRate * 100).toFixed(2));
-    const [tripType, setTripType] = useState<TripType>('round_trip');
+    const dpMinHandlers = activeConfig.dpMinHandlers || 3;
+
+    const searchParams = useSearchParams();
+    const initialService = searchParams.get('service') as ServicePackage | null;
+
+    const [customerSegment, setCustomerSegment] = useState<CustomerSegment>('association');
+    const [serviceScope, setServiceScope] = useState<ServiceScope>(() =>
+        initialService === 'basic_transport' ||
+        initialService === 'regional_shuttle' ||
+        initialService === 'crate_storage'
+            ? 'transport_only'
+            : 'transport_and_dp'
+    );
+    const [tripType, setTripType] = useState<TripType>(() =>
+        initialService === 'regional_shuttle'
+            ? 'consolidation'
+            : initialService === 'basic_transport'
+            ? 'one_way'
+            : 'round_trip'
+    );
     const [artworks, setArtworks] = useState<ArtworkItem[]>([
         {
             id: 'art-1',
             title: '작품 1 (예: 유채 캔버스)',
             type: 'painting',
+            frameMaterial: 'none',
             sizeTier: '50',
             width: 116,
             height: 91,
@@ -47,16 +72,46 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
             declaredValue: 2000,
         },
     ]);
-    const [originRegion, setOriginRegion] = useState<Region>('capital');
+    const [originRegion, setOriginRegion] = useState<Region>('jeolla');
     const [destRegion, setDestRegion] = useState<Region>('capital');
     const [originElevator, setOriginElevator] = useState<ElevatorType>('cargo');
     const [destElevator, setDestElevator] = useState<ElevatorType>('passenger');
     const [ladderTruck, setLadderTruck] = useState<boolean>(false);
-    const [packaging, setPackaging] = useState<PackagingOption>('museum');
-    const [installation, setInstallation] = useState<InstallationOption>('laser');
+    const [packaging, setPackaging] = useState<PackagingOption>(() =>
+        initialService === 'crate_storage'
+            ? 'crate'
+            : initialService === 'basic_transport' || initialService === 'regional_shuttle'
+            ? 'standard'
+            : 'museum'
+    );
+    const [installation, setInstallation] = useState<InstallationOption>(() =>
+        initialService === 'basic_transport' ||
+        initialService === 'regional_shuttle' ||
+        initialService === 'crate_storage'
+            ? 'none'
+            : 'laser'
+    );
     const [insuranceEnabled, setInsuranceEnabled] = useState<boolean>(true);
     const [isQuoteModalOpen, setIsQuoteModalOpen] = useState(false);
     const [quoteModalInitialTab, setQuoteModalInitialTab] = useState<'form' | 'print'>('form');
+
+    const handleScopeChange = (nextScope: ServiceScope) => {
+        setServiceScope(nextScope);
+        if (nextScope === 'transport_only') {
+            setInstallation('none');
+        } else if (installation === 'none') {
+            setInstallation('laser');
+        }
+    };
+
+    const derivedPackage: ServicePackage =
+        tripType === 'consolidation'
+            ? 'regional_shuttle'
+            : packaging === 'crate'
+            ? 'crate_storage'
+            : serviceScope === 'transport_and_dp'
+            ? 'transport_dp'
+            : 'basic_transport';
 
     const handleAddArtwork = () => {
         setArtworks((prev) => [
@@ -100,6 +155,7 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
             calculateLogisticsQuote(
                 {
                     tripType,
+                    serviceScope,
                     artworks,
                     originRegion,
                     destRegion,
@@ -107,13 +163,14 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                     destElevator,
                     ladderTruck,
                     packaging,
-                    installation,
+                    installation: serviceScope === 'transport_only' ? 'none' : installation,
                     insuranceEnabled,
                 },
                 activeConfig
             ),
         [
             tripType,
+            serviceScope,
             artworks,
             originRegion,
             destRegion,
@@ -145,17 +202,84 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
                     {/* Left: Input Form */}
                     <div className="lg:col-span-7 space-y-12">
-                        {/* 1. 운송 유형 선택 */}
-                        <div className="bg-white p-8 rounded-3xl border border-[#121212]/10 shadow-sm space-y-4">
+                        {/* 1. 의뢰 구분 · 서비스 범위(운송단독 vs DP) · 운송 유형 */}
+                        <div className="bg-white p-8 rounded-3xl border border-[#121212]/10 shadow-sm space-y-6">
                             <div className="flex items-center justify-between">
                                 <h3 className="text-lg font-bold text-[#121212] flex items-center gap-2">
                                     <span className="w-6 h-6 rounded-full bg-[#121212] text-white text-xs font-bold flex items-center justify-center">1</span>
-                                    운송 유형 선택
+                                    서비스 범위 (운송 단독 vs 설치 DP) 및 운송 유형
                                 </h3>
-                                <span className="text-xs text-gray-600 font-medium">단독 배차 및 정기 혼적 지원</span>
+                                <span className="text-xs text-gray-600 font-medium">단가표는 관리자 실시간 연동</span>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                            {/* 의뢰 구분 */}
+                            <div className="space-y-2">
+                                <span className="text-xs font-bold text-gray-700 block">의뢰 고객 구분</span>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    {(Object.entries(CUSTOMER_SEGMENT_LABELS) as [CustomerSegment, string][]).map(([k, label]) => (
+                                        <button
+                                            key={k}
+                                            type="button"
+                                            onClick={() => setCustomerSegment(k)}
+                                            className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                                                customerSegment === k
+                                                    ? 'bg-[#121212] text-white border-[#121212]'
+                                                    : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-400'
+                                            }`}
+                                        >
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* 운송 단독 vs 전시장 설치(DP) 명확 분리 */}
+                            <div className="space-y-2">
+                                <span className="text-xs font-bold text-gray-700 block">
+                                    작업 범위 선택 (현장 인력 기준 분리)
+                                </span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={() => handleScopeChange('transport_only')}
+                                        className={`p-4 rounded-2xl border text-left transition-all ${
+                                            serviceScope === 'transport_only'
+                                                ? 'border-[#121212] bg-[#121212] text-white shadow-md'
+                                                : 'border-gray-200 bg-white text-gray-800 hover:border-gray-300'
+                                        }`}
+                                    >
+                                        <span className="text-xs font-bold uppercase tracking-wider block opacity-70">
+                                            Transport Only · 2인 기준
+                                        </span>
+                                        <p className="text-base font-bold mt-1">운송 단독 (지정 장소 하차)</p>
+                                        <p className={`text-xs mt-1 ${serviceScope === 'transport_only' ? 'text-gray-300' : 'text-gray-600'}`}>
+                                            전시장 벽면 설치(DP) 미포함 · 합리적 운송 전용
+                                        </p>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleScopeChange('transport_and_dp')}
+                                        className={`p-4 rounded-2xl border text-left transition-all relative ${
+                                            serviceScope === 'transport_and_dp'
+                                                ? 'border-[#C5A059] bg-[#121212] text-white shadow-md ring-2 ring-[#C5A059]/30'
+                                                : 'border-gray-200 bg-white text-gray-800 hover:border-gray-300'
+                                        }`}
+                                    >
+                                        <span className="absolute top-2 right-2 px-2 py-0.5 bg-[#C5A059] text-[#121212] text-[11px] font-black rounded-full">
+                                            {dpMinHandlers}인 1조 필수
+                                        </span>
+                                        <span className="text-xs font-bold uppercase tracking-wider block opacity-70">
+                                            Transport + Display (DP)
+                                        </span>
+                                        <p className="text-base font-bold mt-1">전시 운송 + 벽면 설치 (DP)</p>
+                                        <p className={`text-xs mt-1 ${serviceScope === 'transport_and_dp' ? 'text-[#C5A059]' : 'text-gray-600'}`}>
+                                            2인 고정 + 1인 수평·큐레이션 레이저 시공
+                                        </p>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                                 <button
                                     type="button"
                                     onClick={() => setTripType('one_way')}
@@ -382,7 +506,14 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                             </div>
 
                             <div className="space-y-2">
-                                <p className="text-xs font-bold text-gray-700">전시장 벽면 설치 (DP)</p>
+                                <p className="text-xs font-bold text-gray-700">
+                                    전시장 벽면 설치 (DP){' '}
+                                    {serviceScope === 'transport_only' && (
+                                        <span className="text-gray-500 font-normal">
+                                            — 상단에서 &apos;전시 운송 + 설치(DP)&apos; 선택 시 활성화
+                                        </span>
+                                    )}
+                                </p>
                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                     {[
                                         { id: 'none' as const, title: '단순 하차 및 인계', sub: '전시장 내부 안전 안착' },
@@ -392,7 +523,10 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                                         <button
                                             key={opt.id}
                                             type="button"
-                                            onClick={() => setInstallation(opt.id)}
+                                            onClick={() => {
+                                                setInstallation(opt.id);
+                                                setServiceScope(opt.id === 'none' ? 'transport_only' : 'transport_and_dp');
+                                            }}
                                             className={`p-3.5 rounded-2xl border text-left text-xs sm:text-sm transition-all ${
                                                 installation === opt.id
                                                     ? opt.accent
@@ -484,7 +618,7 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
 
                             <div className="space-y-3 text-xs sm:text-sm">
                                 <div className="flex justify-between items-center text-gray-300">
-                                    <span>무진동 특수탑차 운임 ({tripType === 'round_trip' ? `왕복 ${roundTripPct}% DC` : quote.consolidationApplied ? `지방 혼적 ${consolidationPct}% DC` : tripType === 'consolidation' ? '동일권역 단독 편도' : '편도'})</span>
+                                    <span>미술품 전용 탑차 운임 ({tripType === 'round_trip' ? `왕복 ${roundTripPct}% DC` : quote.consolidationApplied ? `지방 혼적 ${consolidationPct}% DC` : tripType === 'consolidation' ? '동일권역 단독 편도' : '편도'})</span>
                                     <span className="font-bold text-white">₩ {quote.baseVehicleCost.toLocaleString()}</span>
                                 </div>
                                 <div className="flex justify-between items-center text-gray-300">
@@ -577,6 +711,9 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                 initialTab={quoteModalInitialTab}
                 onClose={() => setIsQuoteModalOpen(false)}
                 quoteData={{
+                    customerSegment,
+                    serviceScope,
+                    servicePackage: derivedPackage,
                     tripType,
                     originRegionCode: originRegion,
                     destRegionCode: destRegion,
@@ -587,7 +724,7 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                     ladderTruck,
                     artworks,
                     packaging,
-                    installation,
+                    installation: serviceScope === 'transport_only' ? 'none' : installation,
                     insuranceEnabled,
                     ...quote,
                 }}
