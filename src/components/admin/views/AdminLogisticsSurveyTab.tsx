@@ -45,7 +45,7 @@ import {
 } from '@/lib/logistics-pricing';
 import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
 import { saveFieldSurveyQuote } from '@/app/actions/logistics';
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { useToast } from '@/components/common/UIProvider';
 import type { SerializedLogisticsQuote } from './AdminLogisticsDetailPanel';
 
@@ -179,7 +179,11 @@ export default function AdminLogisticsSurveyTab({
     const [handlerTeam, setHandlerTeam] = useState(initialQuote?.dispatch?.handler_team || '');
     const [dispatchMemo, setDispatchMemo] = useState(initialQuote?.dispatch?.dispatch_memo || '');
 
-    const [nextStatus, setNextStatus] = useState<LogisticsQuoteStatus>('quoted');
+    const [nextStatus, setNextStatus] = useState<LogisticsQuoteStatus>(
+        initialQuote && !['pending', 'reviewing'].includes(initialQuote.status)
+            ? initialQuote.status
+            : 'quoted'
+    );
     const [saving, setSaving] = useState(false);
     const [savedResult, setSavedResult] = useState<{ quoteId: string; quoteNumber: string; signToken: string } | null>(
         null
@@ -209,6 +213,7 @@ export default function AdminLogisticsSurveyTab({
             setInsuranceCost(0);
             setExtraAdjustment(0);
             setAdjustmentNote('');
+            setNextStatus('quoted');
             return;
         }
         setOrganization(q.organization);
@@ -255,6 +260,7 @@ export default function AdminLogisticsSurveyTab({
         setVehicleInfo(q.dispatch?.vehicle_info || '');
         setHandlerTeam(q.dispatch?.handler_team || '');
         setDispatchMemo(q.dispatch?.dispatch_memo || '');
+        setNextStatus(['pending', 'reviewing'].includes(q.status) ? 'quoted' : q.status);
         setNewPhotos([]);
     };
 
@@ -824,6 +830,22 @@ export default function AdminLogisticsSurveyTab({
                                 className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
                             />
                         </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                            <input
+                                type="number"
+                                placeholder="EV적재중량(kg)"
+                                value={survey.origin_ev_load_kg || ''}
+                                onChange={(e) => setSurvey({ ...survey, origin_ev_load_kg: Number(e.target.value) || undefined })}
+                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                            />
+                            <input
+                                type="text"
+                                placeholder="출발지 계단·회전각·동선 메모"
+                                value={survey.origin_stair_note || ''}
+                                onChange={(e) => setSurvey({ ...survey, origin_stair_note: e.target.value })}
+                                className="sm:col-span-2 px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                            />
+                        </div>
                     </div>
 
                     {/* Destination Survey */}
@@ -904,6 +926,30 @@ export default function AdminLogisticsSurveyTab({
                                     <option key={k} value={k}>{l}</option>
                                 ))}
                             </select>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                            <input
+                                type="number"
+                                placeholder="EV적재중량(kg)"
+                                value={survey.dest_ev_load_kg || ''}
+                                onChange={(e) => setSurvey({ ...survey, dest_ev_load_kg: Number(e.target.value) || undefined })}
+                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                            />
+                            <input
+                                type="number"
+                                step="0.1"
+                                placeholder="도착 하역고m"
+                                value={survey.dest_dock_height_m || ''}
+                                onChange={(e) => setSurvey({ ...survey, dest_dock_height_m: Number(e.target.value) || undefined })}
+                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                            />
+                            <input
+                                type="text"
+                                placeholder="도착지 계단·반입 동선 메모"
+                                value={survey.dest_stair_note || ''}
+                                onChange={(e) => setSurvey({ ...survey, dest_stair_note: e.target.value })}
+                                className="col-span-2 px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                            />
                         </div>
                     </div>
                 </div>
@@ -1141,7 +1187,10 @@ export default function AdminLogisticsSurveyTab({
                                 <button
                                     type="button"
                                     aria-label="사진 제거"
-                                    onClick={() => setNewPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                                    onClick={() => {
+                                        void deleteStorageFileByUrl(p.url);
+                                        setNewPhotos((prev) => prev.filter((_, i) => i !== idx));
+                                    }}
                                     className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-red-600"
                                 >
                                     <Trash2 className="w-3 h-3" />

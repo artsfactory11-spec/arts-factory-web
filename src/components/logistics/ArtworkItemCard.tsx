@@ -9,7 +9,7 @@ import {
     FrameMaterial,
     formatKoreanCurrency,
 } from '@/lib/logistics-pricing';
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 
 interface ArtworkItemCardProps {
     art: ArtworkItem;
@@ -77,6 +77,8 @@ export default function ArtworkItemCard({
     };
 
     const handleRemovePhoto = (targetIdx: number) => {
+        const targetUrl = photos[targetIdx];
+        if (targetUrl) void deleteStorageFileByUrl(targetUrl);
         onUpdate(
             art.id,
             'photos',

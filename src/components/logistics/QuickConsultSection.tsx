@@ -25,7 +25,7 @@ import {
     ServicePackage,
 } from '@/lib/logistics-pricing';
 import { createQuickLogisticsConsult } from '@/app/actions/logistics';
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 
 export default function QuickConsultSection() {
     const [customerSegment, setCustomerSegment] = useState<CustomerSegment>('association');
@@ -517,7 +517,10 @@ export default function QuickConsultSection() {
                                             <button
                                                 type="button"
                                                 aria-label="첨부 사진 삭제"
-                                                onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                                                onClick={() => {
+                                                    void deleteStorageFileByUrl(p.url);
+                                                    setPhotos((prev) => prev.filter((_, i) => i !== idx));
+                                                }}
                                                 className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-red-600"
                                             >
                                                 <Trash2 className="w-3 h-3" />

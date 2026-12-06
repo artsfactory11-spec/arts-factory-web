@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, CheckCircle2, Printer, Building2, User, Phone, Mail, Calendar, Camera, ImagePlus, Trash2 } from 'lucide-react';
 import { createLogisticsQuote } from '@/app/actions/logistics';
 import { getSettings } from '@/app/actions/settings';
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import type {
     ArtworkItem,
     CustomerSegment,
@@ -515,9 +515,10 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                         <button
                                                             type="button"
                                                             aria-label="첨부 사진 삭제"
-                                                            onClick={() =>
-                                                                setAttachedPhotos((prev) => prev.filter((_, i) => i !== idx))
-                                                            }
+                                                            onClick={() => {
+                                                                void deleteStorageFileByUrl(p.url);
+                                                                setAttachedPhotos((prev) => prev.filter((_, i) => i !== idx));
+                                                            }}
                                                             className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-red-600"
                                                         >
                                                             <Trash2 className="w-3 h-3" />

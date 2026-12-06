@@ -22,6 +22,7 @@ import type {
 } from '@/lib/logistics-pricing';
 import { REGION_LABELS, TRIP_TYPE_LABELS } from '@/lib/logistics-pricing';
 import { signLogisticsContract } from '@/app/actions/logistics';
+import { uploadDataUrlAsWebP } from '@/lib/upload';
 import { useToast } from '@/components/common/UIProvider';
 import PrintableQuoteDocument from './PrintableQuoteDocument';
 import SignaturePad from './SignaturePad';
@@ -92,6 +93,7 @@ export interface PublicSignQuoteData {
         signed_at?: string;
         signer_name?: string;
         signature_data_url?: string;
+        signature_storage_url?: string;
         agreed_terms?: boolean;
     };
     createdAt: string;
@@ -159,9 +161,22 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
         }
 
         setSubmitting(true);
+        let signatureStorageUrl: string | undefined;
+        try {
+            const uploaded = await uploadDataUrlAsWebP(
+                signatureDataUrl,
+                'signatures',
+                `logistics_${quote.quote_number}`
+            );
+            signatureStorageUrl = uploaded.downloadURL;
+        } catch (storageErr) {
+            console.warn('Signature Firebase Storage upload fallback:', storageErr);
+        }
+
         const res = await signLogisticsContract(quote.sign_token, {
             signerName: signerName.trim(),
             signatureDataUrl,
+            signatureStorageUrl,
             agreedTerms,
         });
         setSubmitting(false);

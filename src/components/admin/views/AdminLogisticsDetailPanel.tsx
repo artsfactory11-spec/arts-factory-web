@@ -74,7 +74,7 @@ import {
     updateLogisticsQuoteStatus,
 } from '@/app/actions/logistics';
 import { getSettings } from '@/app/actions/settings';
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import PrintableQuoteDocument from '@/components/logistics/PrintableQuoteDocument';
@@ -125,6 +125,7 @@ export interface SerializedLogisticsContract {
     signed_at?: string;
     signer_name?: string;
     signature_data_url?: string;
+    signature_storage_url?: string;
     agreed_terms?: boolean;
 }
 
@@ -568,15 +569,16 @@ export default function AdminLogisticsDetailPanel({
     const handleDeletePhoto = async (url: string) => {
         const ok = await confirm({
             title: '현장·작품 사진 삭제',
-            message: '선택한 사진을 이 견적 기록에서 삭제하시겠습니까?',
+            message: '선택한 사진을 DB 및 Firebase Storage에서 영구 삭제하시겠습니까?',
             confirmText: '삭제',
             danger: true,
         });
         if (!ok) return;
         const res = await removeLogisticsSitePhoto(quote._id, url);
         if (res.success && res.quote) {
+            await deleteStorageFileByUrl(res.deletedUrl || url);
             onQuoteUpdated(res.quote);
-            toast.success('사진이 삭제되었습니다.');
+            toast.success('사진이 DB 및 Firebase Storage에서 삭제되었습니다.');
         } else {
             toast.error(res.error || '사진 삭제에 실패했습니다.');
         }
@@ -663,14 +665,17 @@ ${companyName} 아트물류 전담팀입니다.
     const handleDelete = async () => {
         const ok = await confirm({
             title: '물류 견적 삭제',
-            message: `견적번호 ${quote.quote_number} (${quote.organization}) 내역을 영구 삭제하시겠습니까?`,
+            message: `견적번호 ${quote.quote_number} (${quote.organization}) 내역과 첨부된 Firebase Storage 사진을 영구 삭제하시겠습니까?`,
             confirmText: '영구 삭제',
             danger: true,
         });
         if (!ok) return;
         const res = await deleteLogisticsQuote(quote._id);
         if (res.success) {
-            toast.success('물류 견적이 삭제되었습니다.');
+            if (Array.isArray(res.deletedFileUrls) && res.deletedFileUrls.length > 0) {
+                await Promise.allSettled(res.deletedFileUrls.map((u) => deleteStorageFileByUrl(u)));
+            }
+            toast.success('물류 견적 및 관련 첨부 파일이 삭제되었습니다.');
             onQuoteDeleted(quote._id);
         } else {
             toast.error(res.error || '삭제에 실패했습니다.');
@@ -1766,17 +1771,30 @@ ${companyName} 아트물류 전담팀입니다.
                             <strong>서명자:</strong> {quote.contract.signer_name} ·{' '}
                             <strong>서명일시:</strong> {new Date(quote.contract.signed_at).toLocaleString('ko-KR')}
                         </p>
-                        {quote.sign_token && (
-                            <a
-                                href={`/logistics/sign/${quote.sign_token}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-bold text-black hover:underline pt-1"
-                            >
-                                서명된 전자계약서 열기
-                                <ExternalLink className="w-3.5 h-3.5" />
-                            </a>
-                        )}
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                            {quote.sign_token && (
+                                <a
+                                    href={`/logistics/sign/${quote.sign_token}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-bold text-black hover:underline"
+                                >
+                                    서명된 전자계약서 열기
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                            )}
+                            {quote.contract.signature_storage_url && (
+                                <a
+                                    href={quote.contract.signature_storage_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline"
+                                >
+                                    서명 원본(Storage) 보기
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                            )}
+                        </div>
                     </div>
                     <div className="bg-gray-50 border border-gray-200 rounded-2xl p-2.5">
                         {/* eslint-disable-next-line @next/next/no-img-element */}

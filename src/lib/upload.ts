@@ -1,6 +1,6 @@
 import imageCompression from 'browser-image-compression';
 import { storage } from './firebase';
-import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
+import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from "firebase/storage";
 import UTIF from 'utif';
 
 interface UploadOptions {
@@ -207,4 +207,53 @@ export async function uploadImageAsWebP(
         console.error("WebP conversion or upload error:", error);
         throw error;
     }
+}
+
+/**
+ * Firebase Storage 다운로드 URL(또는 gs:// URL)에 해당하는 실제 저장 파일을 안전하게 삭제합니다.
+ * 이미 삭제된 파일이거나 Firebase Storage URL이 아닌 경우 예외를 던지지 않고 false를 반환합니다.
+ */
+export async function deleteStorageFileByUrl(downloadUrl?: string | null): Promise<boolean> {
+    if (!downloadUrl || typeof downloadUrl !== 'string') return false;
+    const trimmed = downloadUrl.trim();
+    const isFirebaseUrl =
+        trimmed.startsWith('https://firebasestorage.googleapis.com/') ||
+        trimmed.startsWith('https://storage.googleapis.com/') ||
+        trimmed.startsWith('gs://');
+    if (!isFirebaseUrl) return false;
+
+    try {
+        const fileRef = ref(storage, trimmed);
+        await deleteObject(fileRef);
+        return true;
+    } catch (error: unknown) {
+        const code = (error as { code?: string })?.code;
+        if (code !== 'storage/object-not-found') {
+            console.warn('Firebase Storage delete warning:', code || error);
+        }
+        return false;
+    }
+}
+
+/**
+ * 캔버스 서명 등 data:image/... URL을 File로 변환한 뒤 WebP로 압축하여 Firebase Storage에 저장합니다.
+ */
+export async function uploadDataUrlAsWebP(
+    dataUrl: string,
+    folder: string,
+    fileNameBase = 'signature',
+    options: UploadOptions = {}
+) {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const ext = blob.type === 'image/png' ? 'png' : 'jpg';
+    const file = new File([blob], `${fileNameBase}.${ext}`, {
+        type: blob.type || 'image/png',
+    });
+    return uploadImageAsWebP(file, folder, {
+        maxSizeMB: 0.3,
+        maxWidthOrHeight: 1200,
+        initialQuality: 0.9,
+        ...options,
+    });
 }

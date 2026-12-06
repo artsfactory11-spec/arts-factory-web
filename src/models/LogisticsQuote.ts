@@ -80,6 +80,7 @@ export interface ILogisticsContract {
     signed_at?: Date;
     signer_name?: string;
     signature_data_url?: string;
+    signature_storage_url?: string;
     agreed_terms?: boolean;
 }
 
@@ -355,6 +356,7 @@ const LogisticsQuoteSchema = new Schema<ILogisticsQuote>(
             signed_at: { type: Date },
             signer_name: { type: String, trim: true },
             signature_data_url: { type: String },
+            signature_storage_url: { type: String, trim: true },
             agreed_terms: { type: Boolean, default: false },
         },
         status: {
