@@ -245,8 +245,22 @@ export default function PrintableWorkOrderDocument({
                                 <tr key={a.id || idx}>
                                     <td className="border border-gray-300 p-1.5 text-center font-mono">{idx + 1}</td>
                                     <td className="border border-gray-300 p-1.5">
-                                        <span className="font-bold block">{a.title}</span>
-                                        <span className="text-[10px] text-gray-600">{ART_TYPE_LABELS[a.type] || a.type}</span>
+                                        <div className="flex items-center gap-2">
+                                            {a.photos && a.photos.length > 0 && (
+                                                /* eslint-disable-next-line @next/next/no-img-element */
+                                                <img
+                                                    src={a.photos[0]}
+                                                    alt={a.title}
+                                                    className="w-9 h-9 rounded object-cover border border-gray-200 shrink-0"
+                                                />
+                                            )}
+                                            <div>
+                                                <span className="font-bold block">{a.title}</span>
+                                                <span className="text-[10px] text-gray-600">
+                                                    {ART_TYPE_LABELS[a.type] || a.type}
+                                                </span>
+                                            </div>
+                                        </div>
                                     </td>
                                     <td className="border border-gray-300 p-1.5 font-mono text-[10px]">
                                         {a.type === 'painting'

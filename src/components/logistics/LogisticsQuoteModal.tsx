@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Send, CheckCircle2, Printer, Building2, User, Phone, Mail, Calendar, Camera, Trash2 } from 'lucide-react';
+import { X, Send, CheckCircle2, Printer, Building2, User, Phone, Mail, Calendar, Camera, ImagePlus, Trash2 } from 'lucide-react';
 import { createLogisticsQuote } from '@/app/actions/logistics';
 import { getSettings } from '@/app/actions/settings';
 import { uploadImageAsWebP } from '@/lib/upload';
@@ -84,9 +84,10 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
         memo: '',
     });
     const [attachedPhotos, setAttachedPhotos] = useState<
-        { url: string; category: 'site_survey' | 'artwork'; caption?: string }[]
+        { url: string; category: 'site_survey' | 'artwork'; caption?: string; sizeKB?: number }[]
     >([]);
     const [uploadingPhotos, setUploadingPhotos] = useState(false);
+    const [photoProgressText, setPhotoProgressText] = useState('');
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const [errorMessage, setErrorMessage] = useState('');
     const [savedQuoteNumber, setSavedQuoteNumber] = useState<string | null>(null);
@@ -121,18 +122,41 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
 
     const todayStr = new Date().toISOString().split('T')[0];
 
-    const handleAttachPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const artworkPhotoCount = quoteData.artworks.reduce(
+        (acc, item) => acc + (item.photos?.length || 0),
+        0
+    );
+
+    const handleAttachPhotos = async (
+        e: React.ChangeEvent<HTMLInputElement>,
+        source: 'camera' | 'file'
+    ) => {
         const files = Array.from(e.target.files || []);
         if (files.length === 0) return;
         const remaining = Math.max(0, 5 - attachedPhotos.length);
-        if (remaining === 0) return;
+        if (remaining === 0) {
+            e.target.value = '';
+            return;
+        }
+        const targets = files.slice(0, remaining);
 
         setUploadingPhotos(true);
         setErrorMessage('');
         try {
-            const uploaded: { url: string; category: 'site_survey' | 'artwork'; caption?: string }[] = [];
-            for (const file of files.slice(0, remaining)) {
-                const { downloadURL } = await uploadImageAsWebP(file, 'logistics', {
+            const uploaded: {
+                url: string;
+                category: 'site_survey' | 'artwork';
+                caption?: string;
+                sizeKB?: number;
+            }[] = [];
+            for (let i = 0; i < targets.length; i += 1) {
+                const file = targets[i];
+                setPhotoProgressText(
+                    targets.length > 1
+                        ? `WebP 압축 중 (${i + 1}/${targets.length})...`
+                        : 'WebP 압축 중...'
+                );
+                const { downloadURL, compressedSize } = await uploadImageAsWebP(file, 'logistics', {
                     maxSizeMB: 0.8,
                     maxWidthOrHeight: 1600,
                     initialQuality: 0.82,
@@ -140,7 +164,11 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                 uploaded.push({
                     url: downloadURL,
                     category: 'site_survey',
-                    caption: file.name.slice(0, 80),
+                    caption:
+                        source === 'camera'
+                            ? `현장 촬영 (${new Date().toLocaleDateString('ko-KR')})`
+                            : file.name.slice(0, 80),
+                    sizeKB: Math.max(1, Math.round(compressedSize / 1024)),
                 });
             }
             setAttachedPhotos((prev) => [...prev, ...uploaded]);
@@ -149,6 +177,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
             setErrorMessage(err instanceof Error ? err.message : '사진 업로드 중 오류가 발생했습니다.');
         } finally {
             setUploadingPhotos(false);
+            setPhotoProgressText('');
             e.target.value = '';
         }
     };
@@ -181,7 +210,10 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                 installation: quoteData.installation,
                 insurance_enabled: quoteData.insuranceEnabled,
                 artworks: quoteData.artworks,
-                site_photos: attachedPhotos.length > 0 ? attachedPhotos : undefined,
+                site_photos:
+                    attachedPhotos.length > 0
+                        ? attachedPhotos.map(({ url, category, caption }) => ({ url, category, caption }))
+                        : undefined,
             });
             if (res.success) {
                 setSavedQuoteNumber(res.quoteNumber ?? null);
@@ -417,26 +449,57 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                         )}
                                     </div>
 
-                                    {/* 현장·작품 참고 사진 첨부 (WebP 자동 압축, 최대 5장) */}
-                                    <div className="space-y-2">
-                                        <div className="flex items-center justify-between">
+                                    {/* 현장·전시장 참고 사진 첨부 (선택, WebP 자동 압축, 최대 5장) */}
+                                    <div className="space-y-2.5">
+                                        {artworkPhotoCount > 0 && (
+                                            <div className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+                                                ✓ 계산기에서 작품별로 첨부하신 사진 총 {artworkPhotoCount}장이 함께 전달됩니다.
+                                            </div>
+                                        )}
+                                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                                             <span className="text-xs font-bold text-gray-700">
-                                                현장·작품 참고 사진 첨부 (선택, 최대 5장 · WebP 자동 압축)
+                                                출발지·전시장 현장 사진 추가 (선택, 최대 5장 · WebP 자동 압축)
                                             </span>
-                                            {attachedPhotos.length < 5 && (
-                                                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F1EE] hover:bg-[#e5dfd8] text-[#121212] text-xs font-bold cursor-pointer transition-colors">
-                                                    <Camera className="w-3.5 h-3.5 text-[#C5A059]" />
-                                                    {uploadingPhotos ? '압축 업로드 중...' : '사진 추가'}
-                                                    <input
-                                                        type="file"
-                                                        accept="image/*"
-                                                        multiple
-                                                        disabled={uploadingPhotos}
-                                                        onChange={handleAttachPhotos}
-                                                        className="hidden"
-                                                    />
-                                                </label>
-                                            )}
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                {attachedPhotos.length < 5 ? (
+                                                    <>
+                                                        <label
+                                                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold cursor-pointer transition-colors ${
+                                                                uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
+                                                            }`}
+                                                        >
+                                                            <Camera className="w-3.5 h-3.5 text-[#C5A059]" />
+                                                            {uploadingPhotos ? photoProgressText || '압축 중...' : '사진 촬영'}
+                                                            <input
+                                                                type="file"
+                                                                accept="image/*"
+                                                                capture="environment"
+                                                                disabled={uploadingPhotos}
+                                                                onChange={(e) => handleAttachPhotos(e, 'camera')}
+                                                                className="hidden"
+                                                            />
+                                                        </label>
+                                                        <label
+                                                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F1EE] hover:bg-[#e5dfd8] text-[#121212] text-xs font-bold cursor-pointer transition-colors ${
+                                                                uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
+                                                            }`}
+                                                        >
+                                                            <ImagePlus className="w-3.5 h-3.5 text-[#C5A059]" />
+                                                            파일 선택 ({attachedPhotos.length}/5)
+                                                            <input
+                                                                type="file"
+                                                                accept="image/*"
+                                                                multiple
+                                                                disabled={uploadingPhotos}
+                                                                onChange={(e) => handleAttachPhotos(e, 'file')}
+                                                                className="hidden"
+                                                            />
+                                                        </label>
+                                                    </>
+                                                ) : (
+                                                    <span className="text-xs font-bold text-emerald-700">첨부 완료 (5/5)</span>
+                                                )}
+                                            </div>
                                         </div>
                                         {attachedPhotos.length > 0 && (
                                             <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -444,6 +507,11 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                     <div key={`${p.url}-${idx}`} className="relative rounded-xl overflow-hidden border border-gray-200">
                                                         {/* eslint-disable-next-line @next/next/no-img-element */}
                                                         <img src={p.url} alt={p.caption || '참고 사진'} className="w-full h-16 object-cover" />
+                                                        {p.sizeKB && (
+                                                            <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/70 text-[9px] font-mono text-white">
+                                                                WebP·{p.sizeKB}KB
+                                                            </span>
+                                                        )}
                                                         <button
                                                             type="button"
                                                             aria-label="첨부 사진 삭제"

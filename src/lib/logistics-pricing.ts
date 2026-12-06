@@ -11,6 +11,7 @@ export interface ArtworkItem {
     depth?: number;
     weight?: number;
     details?: string;
+    photos?: string[]; // Optional WebP URLs attached per artwork (max 3)
     quantity: number;
     declaredValue: number; // in 만원 (10,000 KRW)
 }

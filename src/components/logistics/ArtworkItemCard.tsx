@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { Trash2, AlertCircle, RotateCcw } from 'lucide-react';
+import React, { useState } from 'react';
+import { Trash2, AlertCircle, RotateCcw, Camera, ImagePlus } from 'lucide-react';
 import { motion } from 'framer-motion';
 import {
     ArtworkItem,
@@ -9,6 +9,7 @@ import {
     FrameMaterial,
     formatKoreanCurrency,
 } from '@/lib/logistics-pricing';
+import { uploadImageAsWebP } from '@/lib/upload';
 
 interface ArtworkItemCardProps {
     art: ArtworkItem;
@@ -29,6 +30,59 @@ export default function ArtworkItemCard({
 }: ArtworkItemCardProps) {
     const isHighValue = (Number(art.declaredValue) || 0) >= 100000;
     const prefix = `logistics-art-${art.id}`;
+    const photos = art.photos || [];
+    const [uploading, setUploading] = useState(false);
+    const [uploadProgressText, setUploadProgressText] = useState('');
+    const [uploadError, setUploadError] = useState('');
+    const [sizeMap, setSizeMap] = useState<Record<string, number>>({});
+
+    const handleUploadArtworkPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        const remaining = Math.max(0, 3 - photos.length);
+        if (remaining === 0) {
+            e.target.value = '';
+            return;
+        }
+        const targets = files.slice(0, remaining);
+        setUploading(true);
+        setUploadError('');
+        try {
+            const newUrls: string[] = [];
+            const newSizes: Record<string, number> = {};
+            for (let i = 0; i < targets.length; i += 1) {
+                const file = targets[i];
+                setUploadProgressText(
+                    targets.length > 1
+                        ? `WebP 압축 중 (${i + 1}/${targets.length})...`
+                        : 'WebP 압축 중...'
+                );
+                const { downloadURL, compressedSize } = await uploadImageAsWebP(file, 'logistics', {
+                    maxSizeMB: 0.8,
+                    maxWidthOrHeight: 1600,
+                    initialQuality: 0.82,
+                });
+                newUrls.push(downloadURL);
+                newSizes[downloadURL] = Math.max(1, Math.round(compressedSize / 1024));
+            }
+            setSizeMap((prev) => ({ ...prev, ...newSizes }));
+            onUpdate(art.id, 'photos', [...photos, ...newUrls]);
+        } catch (err) {
+            setUploadError(err instanceof Error ? err.message : '사진 업로드 중 오류가 발생했습니다.');
+        } finally {
+            setUploading(false);
+            setUploadProgressText('');
+            e.target.value = '';
+        }
+    };
+
+    const handleRemovePhoto = (targetIdx: number) => {
+        onUpdate(
+            art.id,
+            'photos',
+            photos.filter((_, i) => i !== targetIdx)
+        );
+    };
 
     return (
         <motion.div
@@ -372,6 +426,101 @@ export default function ArtworkItemCard({
                         />
                     </div>
                 )}
+
+                {/* 작품별 참고 사진 첨부 (선택 사항 · WebP 자동 압축) */}
+                <div className="pt-3 border-t border-gray-200/80 space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <div>
+                            <span className="text-xs font-bold text-gray-700 block">
+                                작품 사진 첨부 <span className="text-gray-500 font-medium">(선택 사항 · 최대 3장)</span>
+                            </span>
+                            <span className="text-[11px] text-gray-500">
+                                사진을 올려주시면 액자·포장·설치 견적이 더욱 정확해집니다. (WebP 자동 경량 압축)
+                            </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {photos.length < 3 ? (
+                                <>
+                                    <label
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold cursor-pointer transition-colors ${
+                                            uploading ? 'opacity-60 pointer-events-none' : ''
+                                        }`}
+                                        title="모바일에서 카메라를 바로 실행해 촬영하며 WebP로 자동 압축됩니다"
+                                    >
+                                        <Camera className="w-3.5 h-3.5 text-[#C5A059]" />
+                                        {uploading ? uploadProgressText || '압축 중...' : '사진 촬영'}
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            capture="environment"
+                                            disabled={uploading}
+                                            onChange={handleUploadArtworkPhotos}
+                                            className="hidden"
+                                        />
+                                    </label>
+                                    <label
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-gray-300 hover:border-[#C5A059] text-[#121212] text-xs font-bold cursor-pointer transition-colors ${
+                                            uploading ? 'opacity-60 pointer-events-none' : ''
+                                        }`}
+                                        title="기기에 저장된 작품 사진을 선택하며 WebP로 자동 압축됩니다"
+                                    >
+                                        <ImagePlus className="w-3.5 h-3.5 text-[#C5A059]" />
+                                        파일 선택 ({photos.length}/3)
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            multiple
+                                            disabled={uploading}
+                                            onChange={handleUploadArtworkPhotos}
+                                            className="hidden"
+                                        />
+                                    </label>
+                                </>
+                            ) : (
+                                <span className="inline-flex items-center px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-700">
+                                    사진 첨부 완료 (3/3)
+                                </span>
+                            )}
+                        </div>
+                    </div>
+
+                    {uploadError && (
+                        <p role="alert" className="text-xs font-bold text-red-600">
+                            {uploadError}
+                        </p>
+                    )}
+
+                    {photos.length > 0 && (
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                            {photos.map((url, idx) => (
+                                <div
+                                    key={`${url}-${idx}`}
+                                    className="relative rounded-xl overflow-hidden border border-gray-200 bg-white"
+                                >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                        src={url}
+                                        alt={`${art.title || `작품 ${index + 1}`} 첨부 사진 ${idx + 1}`}
+                                        className="w-full h-16 object-cover"
+                                    />
+                                    {sizeMap[url] && (
+                                        <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/70 text-[9px] font-mono text-white">
+                                            WebP·{sizeMap[url]}KB
+                                        </span>
+                                    )}
+                                    <button
+                                        type="button"
+                                        aria-label="작품 사진 삭제"
+                                        onClick={() => handleRemovePhoto(idx)}
+                                        className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-red-600"
+                                    >
+                                        <Trash2 className="w-3 h-3" />
+                                    </button>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
             </div>
         </motion.div>
     );

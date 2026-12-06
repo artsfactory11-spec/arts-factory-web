@@ -30,6 +30,7 @@ export interface ILogisticsArtworkItem {
     depth?: number;
     weight?: number;
     details?: string;
+    photos?: string[];
     quantity: number;
     declaredValue: number;
 }
@@ -159,6 +160,7 @@ const ArtworkItemSchema = new Schema(
         depth: { type: Number, min: 0 },
         weight: { type: Number, min: 0 },
         details: { type: String, trim: true },
+        photos: { type: [String], default: [] },
         quantity: { type: Number, required: true, min: 1, default: 1 },
         declaredValue: { type: Number, required: true, min: 0, default: 0 },
     },

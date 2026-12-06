@@ -144,6 +144,17 @@ function sanitizeArtworksList(artworks?: ArtworkItem[]): ILogisticsArtworkItem[]
         const quantity = Math.min(Math.max(Math.floor(Number(a.quantity) || 1), 1), 500);
         const declaredValue = Math.max(Math.floor(Number(a.declaredValue) || 0), 0);
 
+        const sanitizedPhotos = Array.isArray(a.photos)
+            ? Array.from(
+                  new Set(
+                      a.photos
+                          .slice(0, 3)
+                          .map((u) => sanitizeSafeUrl(u))
+                          .filter((u): u is string => Boolean(u))
+                  )
+              )
+            : [];
+
         return {
             id: asCleanString(a.id, 60) || `art-${idx + 1}`,
             title: asCleanString(a.title, 200) || `작품 ${idx + 1}`,
@@ -155,6 +166,7 @@ function sanitizeArtworksList(artworks?: ArtworkItem[]): ILogisticsArtworkItem[]
             depth: parseNonNegativeNumber(a.depth),
             weight: parseNonNegativeNumber(a.weight),
             details: asCleanString(a.details, 1000),
+            photos: sanitizedPhotos,
             quantity,
             declaredValue,
         };
@@ -283,6 +295,23 @@ export async function createLogisticsQuote(input: CreateLogisticsQuoteInput) {
                   })
                   .filter((p): p is ILogisticsSitePhoto => Boolean(p))
             : [];
+
+        // 작품별로 첨부된 선택 사진도 site_photos에 중복 없이 동기화하여 관리자 갤러리·작업지시서에서 바로 확인 가능하게 함
+        const existingPhotoUrls = new Set(sanitizedPhotos.map((p) => p.url));
+        sanitizedArtworks.forEach((art, idx) => {
+            if (!Array.isArray(art.photos)) return;
+            art.photos.forEach((url) => {
+                if (sanitizedPhotos.length >= 20 || existingPhotoUrls.has(url)) return;
+                existingPhotoUrls.add(url);
+                sanitizedPhotos.push({
+                    url,
+                    category: 'artwork',
+                    caption: `[작품 #${idx + 1}] ${art.title}`,
+                    uploadedBy: `${clean.organization} (${clean.name})`,
+                    uploadedAt: new Date(),
+                });
+            });
+        });
 
         const quote = await LogisticsQuote.create({
             quote_number: quoteNumber,

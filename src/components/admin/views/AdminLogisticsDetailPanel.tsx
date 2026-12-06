@@ -999,7 +999,7 @@ ${companyName} 아트물류 전담팀입니다.
                         <thead className="bg-gray-50 text-gray-600 font-bold border-b border-gray-200">
                             <tr>
                                 <th className="p-3 text-center w-12">No.</th>
-                                <th className="p-3">작품명</th>
+                                <th className="p-3">작품명 · 사진</th>
                                 <th className="p-3">유형</th>
                                 <th className="p-3">규격 / 실측 치수</th>
                                 <th className="p-3 text-center">수량</th>
@@ -1011,7 +1011,30 @@ ${companyName} 아트물류 전담팀입니다.
                             {quote.artworks.map((a, idx) => (
                                 <tr key={a.id || idx} className="hover:bg-gray-50/70">
                                     <td className="p-3 text-center text-gray-500 font-mono">{idx + 1}</td>
-                                    <td className="p-3 font-bold text-black">{a.title}</td>
+                                    <td className="p-3">
+                                        <span className="font-bold text-black block">{a.title}</span>
+                                        {a.photos && a.photos.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                                {a.photos.map((url, pIdx) => (
+                                                    <a
+                                                        key={`${url}-${pIdx}`}
+                                                        href={url}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        title="작품 사진 원본 보기"
+                                                        className="block w-11 h-11 rounded-lg overflow-hidden border border-gray-200 hover:border-[#C5A059] transition-colors shrink-0"
+                                                    >
+                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                        <img
+                                                            src={url}
+                                                            alt={`${a.title} 사진 ${pIdx + 1}`}
+                                                            className="w-full h-full object-cover"
+                                                        />
+                                                    </a>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </td>
                                     <td className="p-3 text-gray-700">{ART_TYPE_LABELS[a.type] || a.type}</td>
                                     <td className="p-3 font-mono text-gray-700">
                                         {a.type === 'painting'
