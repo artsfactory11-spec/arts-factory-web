@@ -406,7 +406,7 @@ export function calculateLogisticsQuote(
         hasInstallation;
     const recommendedTruck = is2_5Ton
         ? '2.5톤 무진동 특수탑차 (협력 용차 연계)'
-        : '1톤 미술품 전용 탑차 (자체 보유)';
+        : '1톤 미술품 전용 탑차';
 
     let handlersCount = 2;
     const hasStairs = originElevator === 'stairs' || destElevator === 'stairs';

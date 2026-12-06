@@ -529,7 +529,7 @@ export async function updateLogisticsFinalQuote(
         const totalWithVat = subtotal + vat;
 
         const finalQuoteDoc: ILogisticsQuoteBreakdown = {
-            recommendedTruck: asCleanString(fq.recommendedTruck, 120) || '1톤 미술품 전용 탑차 (자체 보유)',
+            recommendedTruck: asCleanString(fq.recommendedTruck, 120) || '1톤 미술품 전용 탑차',
             handlersCount: Math.min(Math.max(Math.floor(Number(fq.handlersCount) || 2), 1), 20),
             baseVehicleCost,
             laborCost,
@@ -1184,7 +1184,7 @@ export async function createQuickLogisticsConsult(input: CreateQuickConsultInput
             artworks: [],
             site_photos: sanitizedPhotos,
             estimated_quote: {
-                recommendedTruck: '1톤 미술품 전용 탑차 (자체 보유)',
+                recommendedTruck: '1톤 미술품 전용 탑차',
                 handlersCount: defaultHandlers,
                 baseVehicleCost: 0,
                 laborCost: 0,
@@ -1306,7 +1306,7 @@ export async function saveFieldSurveyQuote(input: SaveFieldSurveyInput) {
         const totalWithVat = subtotal + vat;
 
         const finalQuoteDoc: ILogisticsQuoteBreakdown = {
-            recommendedTruck: asCleanString(fq.recommendedTruck, 120) || '1톤 미술품 전용 탑차 (자체 보유)',
+            recommendedTruck: asCleanString(fq.recommendedTruck, 120) || '1톤 미술품 전용 탑차',
             handlersCount: Math.min(Math.max(Math.floor(Number(fq.handlersCount) || 2), 1), 20),
             baseVehicleCost,
             laborCost,

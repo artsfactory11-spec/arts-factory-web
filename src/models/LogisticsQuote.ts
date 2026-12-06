@@ -181,7 +181,7 @@ const CustomLineItemSchema = new Schema(
 
 const QuoteBreakdownSchema = new Schema(
     {
-        recommendedTruck: { type: String, required: true, default: '1톤 미술품 전용 탑차 (자체 보유)' },
+        recommendedTruck: { type: String, required: true, default: '1톤 미술품 전용 탑차' },
         handlersCount: { type: Number, required: true, min: 1, default: 2 },
         baseVehicleCost: { type: Number, required: true, min: 0, default: 0 },
         laborCost: { type: Number, required: true, min: 0, default: 0 },

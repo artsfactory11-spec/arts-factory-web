@@ -158,7 +158,7 @@ export default function AdminLogisticsSurveyTab({
     // Flexible Quote breakdown + Custom line items
     const baseQuote = initialQuote?.final_quote ?? initialQuote?.estimated_quote;
     const [recommendedTruck, setRecommendedTruck] = useState(
-        baseQuote?.recommendedTruck || '1톤 미술품 전용 탑차 (자체 보유)'
+        baseQuote?.recommendedTruck || '1톤 미술품 전용 탑차'
     );
     const [handlersCount, setHandlersCount] = useState(baseQuote?.handlersCount || 3);
     const [baseVehicleCost, setBaseVehicleCost] = useState(baseQuote?.baseVehicleCost || 0);
