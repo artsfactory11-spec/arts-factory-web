@@ -10,7 +10,7 @@ export const revalidate = 60;
 export const metadata: Metadata = {
     title: '실시간 아트물류 자동 견적 계산기 | Arts Factory',
     description:
-        '작품 규격, 액자 재질(유리·아크릴·무유리·프레임만), 운송 단독(2인) 및 전시장 설치 DP(3인 1조) 옵션을 선택해 실시간 예상 견적과 공식 비교견적서를 즉시 산출하세요.',
+        '작품 규격, 액자 재질(유리·아크릴·무유리·프레임만), 운송 단독(2인) 및 전시장 설치 DP(3인 1조) 옵션을 선택해 실시간 예상 견적과 항목별 예상 견적서를 즉시 산출해 보세요.',
 };
 
 export default async function LogisticsCalculatorPage() {

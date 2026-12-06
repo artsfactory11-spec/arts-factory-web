@@ -255,7 +255,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                     <div className="bg-[#121212] text-white p-6 sm:p-8 flex items-center justify-between border-b border-white/10 shrink-0 print:hidden">
                         <div>
                             <span className="text-xs font-bold text-[#C5A059] uppercase tracking-[0.2em] block mb-1">
-                                Official Quotation Service
+                                Estimated Quotation Service
                             </span>
                             <h2 className="text-xl sm:text-2xl font-serif font-bold">
                                 미술품 전문 물류 견적서 및 상담 접수
@@ -284,7 +284,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                             }`}
                         >
                             <Send className="w-4 h-4 text-[#C5A059]" />
-                            정식 견적서 발급·상담 신청
+                            예상 견적 접수·상담 신청
                         </button>
                         <button
                             type="button"
@@ -298,7 +298,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                             }`}
                         >
                             <Printer className="w-4 h-4 text-[#C5A059]" />
-                            공식 비교견적서 서식 인쇄 / PDF 저장
+                            예상 견적서 인쇄 / PDF 저장
                         </button>
                     </div>
 
@@ -318,7 +318,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                         </div>
                                     )}
                                     <p className="text-sm text-gray-700 max-w-md mx-auto leading-relaxed">
-                                        물류 상담이 정상적으로 저장되었습니다. 담당자가 확인 후 기재해주신 연락처·이메일로 <strong>공식 비교견적서</strong>와 상세 일정을 안내해 드리겠습니다. (로그인 회원은 마이페이지에서도 확정 견적과 답변을 확인하실 수 있습니다.)
+                                        물류 상담이 정상적으로 저장되었습니다. 담당자가 확인 후 기재해주신 연락처·이메일로 <strong>상세 견적서(비교견적서)</strong>와 일정을 안내해 드리겠습니다. (로그인 회원은 마이페이지에서도 견적 검토 결과와 답변을 확인하실 수 있습니다.)
                                     </p>
                                     <div className="pt-6 flex items-center justify-center gap-3">
                                         <button
@@ -556,7 +556,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                         ) : (
                                             <>
                                                 <Send className="w-4 h-4" />
-                                                정식 비교견적서 발급 및 상담 신청
+                                                예상 견적 접수 및 상담 신청
                                             </>
                                         )}
                                     </button>

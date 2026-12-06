@@ -161,7 +161,7 @@ export default function QuickConsultSection() {
                     </h2>
                     <p className="text-sm sm:text-base text-gray-700 mt-3 leading-relaxed font-medium">
                         작품마다 액자 재질(유리·아크릴·무유리·프레임만)과 규격이 달라 일일이 입력하기 번거로우신가요?
-                        <br className="hidden sm:inline" /> 기본 정보와 사진만 남겨주시면 전담 실무자가 유선 상담 및 현장 실사로 정확한 확정 견적을 안내합니다.
+                        <br className="hidden sm:inline" /> 기본 정보와 사진만 남겨주시면 전담 실무자가 유선 상담 및 현장 실사로 정확한 맞춤 견적을 안내합니다.
                     </p>
                 </div>
 
@@ -442,7 +442,7 @@ export default function QuickConsultSection() {
                                         onChange={(e) => setNeedsConditionReport(e.target.checked)}
                                         className="w-4 h-4 rounded border-gray-300"
                                     />
-                                    관공서 공식 비교견적서 · 모바일 컨디션 리포트 발급 희망
+                                    관공서 제출용 비교견적서 · 모바일 컨디션 리포트 발급 희망
                                 </label>
 
                                 <div className="flex flex-wrap items-center gap-2">

@@ -91,7 +91,7 @@ export default function LogisticsHero() {
                                     <ArrowRight className="w-4 h-4 text-[#C5A059] transition-transform group-hover:translate-x-1" />
                                 </p>
                                 <p className="text-xs text-gray-600 mt-1.5 leading-relaxed">
-                                    작품 호수·액자 재질·설치(DP) 옵션을 직접 선택해 즉시 예상 견적과 공식 비교견적서를 출력합니다.
+                                    작품 호수·액자 재질·설치(DP) 옵션을 직접 선택해 즉시 예상 견적과 예상 견적서(PDF)를 확인·출력합니다.
                                 </p>
                             </div>
                         </Link>

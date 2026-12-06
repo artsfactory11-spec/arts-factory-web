@@ -195,7 +195,7 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                         실시간 아트 물류 자동 견적 계산기
                     </h2>
                     <p className="text-sm sm:text-base text-gray-700 mt-4 leading-relaxed font-medium">
-                        작품 유형별 세부 실측 치수와 이동 환경을 선택하시면 즉시 투입 차량, 전문 인력 및 항목별 공식 산출 견적을 확인할 수 있습니다.
+                        작품 유형별 세부 실측 치수와 이동 환경을 선택하시면 즉시 투입 차량, 전문 인력 및 항목별 예상 견적을 확인할 수 있습니다.
                     </p>
                 </div>
 
@@ -572,7 +572,7 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                                     <span className="text-xs font-bold text-[#C5A059] uppercase tracking-[0.2em] block mb-1">
                                         Estimated Quotation
                                     </span>
-                                    <h3 className="text-2xl font-serif font-bold text-white">예상 공식 견적서</h3>
+                                    <h3 className="text-2xl font-serif font-bold text-white">실시간 예상 견적서</h3>
                                 </div>
                                 <div className="px-3 py-1 bg-white/10 rounded-full text-xs font-bold text-gray-300">
                                     실시간 산출
@@ -585,7 +585,7 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                                     <div>
                                         <span className="text-white font-bold block">현장 실측 상담 필요 품목 포함</span>
                                         <p className="text-xs text-gray-300 font-normal mt-0.5">
-                                            대형·설치 작품이 포함되어 전문 테크니션 팀의 공간 실측 후 최종 확정 견적이 안내됩니다.
+                                            대형·설치 작품이 포함되어 전문 테크니션 팀의 공간 실측 후 최종 견적이 안내됩니다.
                                         </p>
                                     </div>
                                 </div>
@@ -683,7 +683,7 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                                     className="w-full py-4 bg-[#C5A059] hover:bg-[#b08e4c] text-[#121212] font-bold text-sm rounded-full transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#C5A059]/20"
                                 >
                                     <FileSpreadsheet className="w-4 h-4" />
-                                    공식 비교견적서 즉시 발급 / 상담 신청
+                                    예상 견적 접수 / 상담 신청
                                 </button>
                                 <button
                                     type="button"
@@ -694,7 +694,7 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                                     className="w-full py-3.5 bg-white/10 hover:bg-white/15 text-white font-bold text-xs sm:text-sm rounded-full transition-all flex items-center justify-center gap-2"
                                 >
                                     <Printer className="w-4 h-4" />
-                                    공식 견적서 서식 인쇄 / PDF 저장
+                                    예상 견적서 인쇄 / PDF 저장
                                 </button>
                             </div>
 

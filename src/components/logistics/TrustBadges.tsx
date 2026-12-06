@@ -22,8 +22,8 @@ const badges = [
     {
         icon: FileCheck,
         title: '관공서·공공기관 비교견적 대응',
-        enTitle: 'Official Public B2G Documentation',
-        desc: '지자체·경찰서·법원·문화재단 등 공공기관 예산 집행에 필요한 공식 비교견적서, 사업자등록증, 통장사본, 보험증권, 차량·인원 사전등록 서류를 신속 발급합니다.',
+        enTitle: 'Public B2G Documentation',
+        desc: '지자체·경찰서·법원·문화재단 등 공공기관 예산 집행에 필요한 제출용 비교견적서, 사업자등록증, 통장사본, 보험증권, 차량·인원 사전등록 서류를 신속 발급합니다.',
         highlight: '공공기관 반출입 규정 및 감사 완벽 대응',
     },
     {

@@ -87,12 +87,12 @@ export default function PrintableQuoteDocument({
                 <div className="flex justify-between items-start border-b-2 border-black pb-4">
                     <div>
                         <h2 className="text-2xl font-serif font-black tracking-tight">
-                            {isFinalized ? '미 술 품  물 류  확 정  견 적 서' : '미 술 품  물 류  견 적 서'}
+                            {isFinalized ? '미 술 품  물 류  확 정  견 적 서' : '미 술 품  물 류  예 상  견 적 서'}
                         </h2>
                         <p className="text-xs text-gray-600 mt-1">
                             {isFinalized
                                 ? 'Final Confirmed Fine Art Logistics & Installation Quotation'
-                                : 'Official Fine Art Logistics & Installation Quotation'}
+                                : 'Estimated Fine Art Logistics & Installation Quotation'}
                         </p>
                     </div>
                     <div className="text-right text-xs space-y-0.5">
