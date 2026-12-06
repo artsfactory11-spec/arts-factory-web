@@ -8,6 +8,7 @@ import {
     Copy,
     ExternalLink,
     FileSignature,
+    ImagePlus,
     Plus,
     Ruler,
     Save,
@@ -144,9 +145,15 @@ export default function AdminLogisticsSurveyTab({
 
     // Photos captured on site
     const [newPhotos, setNewPhotos] = useState<
-        { url: string; category: 'site_survey' | 'artwork' | 'before_load' | 'after_install'; caption?: string }[]
+        {
+            url: string;
+            category: 'site_survey' | 'artwork' | 'before_load' | 'after_install';
+            caption?: string;
+            sizeKB?: number;
+        }[]
     >([]);
     const [uploadingPhotos, setUploadingPhotos] = useState(false);
+    const [uploadProgressText, setUploadProgressText] = useState('');
 
     // Flexible Quote breakdown + Custom line items
     const baseQuote = initialQuote?.final_quote ?? initialQuote?.estimated_quote;
@@ -332,34 +339,51 @@ export default function AdminLogisticsSurveyTab({
         );
     };
 
-    const handleCapturePhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleCapturePhotos = async (
+        e: React.ChangeEvent<HTMLInputElement>,
+        source: 'camera' | 'file'
+    ) => {
         const files = Array.from(e.target.files || []);
         if (files.length === 0) return;
+        const targets = files.slice(0, 8);
         setUploadingPhotos(true);
         try {
             const uploaded: {
                 url: string;
                 category: 'site_survey' | 'artwork' | 'before_load' | 'after_install';
                 caption?: string;
+                sizeKB?: number;
             }[] = [];
-            for (const file of files.slice(0, 8)) {
-                const { downloadURL } = await uploadImageAsWebP(file, 'logistics', {
+            for (let i = 0; i < targets.length; i += 1) {
+                const file = targets[i];
+                setUploadProgressText(
+                    targets.length > 1
+                        ? `WebP 압축 중 (${i + 1}/${targets.length})...`
+                        : 'WebP 압축 중...'
+                );
+                const { downloadURL, compressedSize } = await uploadImageAsWebP(file, 'logistics', {
                     maxSizeMB: 0.8,
                     maxWidthOrHeight: 1600,
                     initialQuality: 0.82,
                 });
+                const todayStr = new Date().toLocaleDateString('ko-KR');
                 uploaded.push({
                     url: downloadURL,
                     category: 'site_survey',
-                    caption: `현장 실사 (${new Date().toLocaleDateString('ko-KR')})`,
+                    caption:
+                        source === 'camera'
+                            ? `현장 촬영 (${todayStr})`
+                            : file.name.slice(0, 80) || `현장 실사 (${todayStr})`,
+                    sizeKB: Math.max(1, Math.round(compressedSize / 1024)),
                 });
             }
             setNewPhotos((prev) => [...prev, ...uploaded]);
-            toast.success(`${uploaded.length}장의 현장 사진을 WebP로 압축 첨부했습니다.`);
+            toast.success(`${uploaded.length}장의 현장 사진을 WebP로 최적화 첨부했습니다.`);
         } catch (err) {
             toast.error(err instanceof Error ? err.message : '현장 사진 업로드 실패');
         } finally {
             setUploadingPhotos(false);
+            setUploadProgressText('');
             e.target.value = '';
         }
     };
@@ -454,7 +478,7 @@ export default function AdminLogisticsSurveyTab({
                 partner_driver_phone: partnerDriverPhone,
                 dispatch_memo: dispatchMemo,
             },
-            newPhotos,
+            newPhotos: newPhotos.map(({ url, category, caption }) => ({ url, category, caption })),
             nextStatus,
         });
         setSaving(false);
@@ -943,16 +967,37 @@ export default function AdminLogisticsSurveyTab({
                         3. 현장 작품 실측 명세 ({artworks.length}개 품목) &amp; 현장 촬영 (WebP)
                     </h4>
                     <div className="flex flex-wrap items-center gap-2">
-                        <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F4F1EE] hover:bg-[#e5dfd8] text-xs font-bold text-black cursor-pointer">
+                        <label
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-xs font-bold text-white cursor-pointer transition-colors ${
+                                uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
+                            }`}
+                            title="모바일에서 후면 카메라를 즉시 실행해 촬영하며 WebP로 자동 압축됩니다"
+                        >
                             <Camera className="w-4 h-4 text-[#C5A059]" />
-                            {uploadingPhotos ? 'WebP 압축 중...' : `현장 사진 촬영/첨부 (${newPhotos.length})`}
+                            {uploadingPhotos ? uploadProgressText || 'WebP 압축 중...' : '사진 촬영'}
                             <input
                                 type="file"
                                 accept="image/*"
                                 capture="environment"
+                                disabled={uploadingPhotos}
+                                onChange={(e) => handleCapturePhotos(e, 'camera')}
+                                className="hidden"
+                            />
+                        </label>
+                        <label
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F4F1EE] hover:bg-[#e5dfd8] text-xs font-bold text-black cursor-pointer transition-colors ${
+                                uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
+                            }`}
+                            title="앨범 또는 폴더에서 여러 장을 선택해 WebP로 자동 압축 첨부합니다"
+                        >
+                            <ImagePlus className="w-4 h-4 text-[#C5A059]" />
+                            파일 선택 ({newPhotos.length})
+                            <input
+                                type="file"
+                                accept="image/*"
                                 multiple
                                 disabled={uploadingPhotos}
-                                onChange={handleCapturePhotos}
+                                onChange={(e) => handleCapturePhotos(e, 'file')}
                                 className="hidden"
                             />
                         </label>
@@ -1087,7 +1132,12 @@ export default function AdminLogisticsSurveyTab({
                         {newPhotos.map((p, idx) => (
                             <div key={`${p.url}-${idx}`} className="relative rounded-xl overflow-hidden border border-gray-200">
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={p.url} alt="현장 실사" className="w-full h-16 object-cover" />
+                                <img src={p.url} alt={p.caption || '현장 실사'} className="w-full h-16 object-cover" />
+                                {p.sizeKB && (
+                                    <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-mono text-white">
+                                        WebP · {p.sizeKB}KB
+                                    </span>
+                                )}
                                 <button
                                     type="button"
                                     aria-label="사진 제거"

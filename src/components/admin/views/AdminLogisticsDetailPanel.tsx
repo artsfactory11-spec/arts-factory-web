@@ -13,6 +13,7 @@ import {
     Copy,
     ExternalLink,
     FileSignature,
+    ImagePlus,
     Link2,
     Mail,
     Package,
@@ -25,7 +26,6 @@ import {
     Sparkles,
     Trash2,
     Truck,
-    Upload,
     Users,
     Wallet,
     X,
@@ -323,6 +323,7 @@ export default function AdminLogisticsDetailPanel({
     const [photoCategory, setPhotoCategory] = useState<LogisticsPhotoCategory>('site_survey');
     const [photoCaption, setPhotoCaption] = useState('');
     const [uploadingPhotos, setUploadingPhotos] = useState(false);
+    const [photoProgressText, setPhotoProgressText] = useState('');
 
     const [savingStatus, setSavingStatus] = useState(false);
     const [savingQuote, setSavingQuote] = useState(false);
@@ -507,40 +508,59 @@ export default function AdminLogisticsDetailPanel({
         }
     };
 
-    const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handlePhotoUpload = async (
+        e: React.ChangeEvent<HTMLInputElement>,
+        source: 'camera' | 'file'
+    ) => {
         const files = Array.from(e.target.files || []);
         if (files.length === 0) return;
+        const targets = files.slice(0, 6);
         setUploadingPhotos(true);
         let uploadedCount = 0;
+        let totalCompressedKB = 0;
         let latestQuote: SerializedLogisticsQuote | null = null;
 
         try {
-            for (const file of files.slice(0, 6)) {
-                const { downloadURL } = await uploadImageAsWebP(file, 'logistics', {
+            for (let i = 0; i < targets.length; i += 1) {
+                const file = targets[i];
+                setPhotoProgressText(
+                    targets.length > 1
+                        ? `WebP 압축 중 (${i + 1}/${targets.length})...`
+                        : 'WebP 압축 중...'
+                );
+                const { downloadURL, compressedSize } = await uploadImageAsWebP(file, 'logistics', {
                     maxSizeMB: 0.8,
                     maxWidthOrHeight: 1600,
                     initialQuality: 0.82,
                 });
+                const defaultCaption =
+                    source === 'camera'
+                        ? `현장 촬영 (${new Date().toLocaleDateString('ko-KR')})`
+                        : undefined;
                 const res = await addLogisticsSitePhoto(quote._id, {
                     url: downloadURL,
                     category: photoCategory,
-                    caption: photoCaption.trim() || undefined,
+                    caption: photoCaption.trim() || defaultCaption,
                 });
                 if (res.success && res.quote) {
                     latestQuote = res.quote;
                     uploadedCount += 1;
+                    totalCompressedKB += Math.max(1, Math.round(compressedSize / 1024));
                 }
             }
             if (latestQuote) {
                 onQuoteUpdated(latestQuote);
                 setPhotoCaption('');
-                toast.success(`${uploadedCount}장의 사진이 WebP로 압축되어 DB에 저장되었습니다.`);
+                toast.success(
+                    `${uploadedCount}장의 사진이 WebP(총 ${totalCompressedKB}KB)로 최적화되어 저장되었습니다.`
+                );
             }
         } catch (err) {
             console.error(err);
             toast.error(err instanceof Error ? err.message : '사진 업로드에 실패했습니다.');
         } finally {
             setUploadingPhotos(false);
+            setPhotoProgressText('');
             e.target.value = '';
         }
     };
@@ -1791,18 +1811,42 @@ ${companyName} 아트물류 전담팀입니다.
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs focus:outline-none focus:ring-1 focus:ring-black"
                         />
                     </div>
-                    <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold cursor-pointer transition-colors">
-                        <Upload className="w-4 h-4" />
-                        {uploadingPhotos ? 'WebP 압축 업로드 중...' : '사진 첨부 (WebP)'}
-                        <input
-                            type="file"
-                            accept="image/*"
-                            multiple
-                            disabled={uploadingPhotos}
-                            onChange={handlePhotoUpload}
-                            className="hidden"
-                        />
-                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <label
+                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold cursor-pointer transition-colors ${
+                                uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
+                            }`}
+                            title="모바일에서 후면 카메라를 즉시 실행해 촬영하며 WebP로 자동 압축됩니다"
+                        >
+                            <Camera className="w-4 h-4 text-[#C5A059]" />
+                            {uploadingPhotos ? photoProgressText || 'WebP 압축 중...' : '사진 촬영'}
+                            <input
+                                type="file"
+                                accept="image/*"
+                                capture="environment"
+                                disabled={uploadingPhotos}
+                                onChange={(e) => handlePhotoUpload(e, 'camera')}
+                                className="hidden"
+                            />
+                        </label>
+                        <label
+                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-gray-300 hover:border-black text-black text-xs font-bold cursor-pointer transition-colors ${
+                                uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
+                            }`}
+                            title="앨범 또는 폴더에서 여러 장을 선택해 WebP로 자동 압축 업로드합니다"
+                        >
+                            <ImagePlus className="w-4 h-4 text-[#C5A059]" />
+                            파일 선택 (WebP)
+                            <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                disabled={uploadingPhotos}
+                                onChange={(e) => handlePhotoUpload(e, 'file')}
+                                className="hidden"
+                            />
+                        </label>
+                    </div>
                 </div>
 
                 {!quote.site_photos || quote.site_photos.length === 0 ? (

@@ -6,6 +6,7 @@ import {
     Send,
     CheckCircle2,
     Camera,
+    ImagePlus,
     Trash2,
     Calculator,
     PhoneCall,
@@ -40,31 +41,58 @@ export default function QuickConsultSection() {
     const [approxPieces, setApproxPieces] = useState(5);
     const [needsConditionReport, setNeedsConditionReport] = useState(false);
     const [memo, setMemo] = useState('');
-    const [photos, setPhotos] = useState<{ url: string; category: 'site_survey' | 'artwork'; caption?: string }[]>([]);
+    const [photos, setPhotos] = useState<
+        { url: string; category: 'site_survey' | 'artwork'; caption?: string; sizeKB?: number }[]
+    >([]);
     const [uploading, setUploading] = useState(false);
+    const [uploadProgressText, setUploadProgressText] = useState('');
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const [errorMsg, setErrorMsg] = useState('');
     const [quoteNumber, setQuoteNumber] = useState<string | null>(null);
 
-    const handleUploadPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleUploadPhotos = async (
+        e: React.ChangeEvent<HTMLInputElement>,
+        source: 'camera' | 'file'
+    ) => {
         const files = Array.from(e.target.files || []);
         if (files.length === 0) return;
         const remaining = Math.max(0, 5 - photos.length);
-        if (remaining === 0) return;
+        if (remaining === 0) {
+            e.target.value = '';
+            return;
+        }
+        const targets = files.slice(0, remaining);
         setUploading(true);
         setErrorMsg('');
         try {
-            const uploaded: { url: string; category: 'site_survey' | 'artwork'; caption?: string }[] = [];
-            for (const file of files.slice(0, remaining)) {
-                const { downloadURL } = await uploadImageAsWebP(file, 'logistics', {
+            const uploaded: {
+                url: string;
+                category: 'site_survey' | 'artwork';
+                caption?: string;
+                sizeKB?: number;
+            }[] = [];
+            for (let i = 0; i < targets.length; i += 1) {
+                const file = targets[i];
+                setUploadProgressText(
+                    targets.length > 1
+                        ? `WebP 최적화 업로드 중 (${i + 1}/${targets.length})...`
+                        : 'WebP 최적화 업로드 중...'
+                );
+                const { downloadURL, compressedSize } = await uploadImageAsWebP(file, 'logistics', {
                     maxSizeMB: 0.8,
                     maxWidthOrHeight: 1600,
                     initialQuality: 0.82,
                 });
+                const todayStr = new Date().toLocaleDateString('ko-KR');
+                const caption =
+                    source === 'camera'
+                        ? `모바일 현장 촬영 (${todayStr})`
+                        : file.name.slice(0, 80);
                 uploaded.push({
                     url: downloadURL,
-                    category: 'artwork',
-                    caption: file.name.slice(0, 80),
+                    category: source === 'camera' ? 'site_survey' : 'artwork',
+                    caption,
+                    sizeKB: Math.max(1, Math.round(compressedSize / 1024)),
                 });
             }
             setPhotos((prev) => [...prev, ...uploaded]);
@@ -72,6 +100,7 @@ export default function QuickConsultSection() {
             setErrorMsg(err instanceof Error ? err.message : '사진 업로드 중 오류가 발생했습니다.');
         } finally {
             setUploading(false);
+            setUploadProgressText('');
             e.target.value = '';
         }
     };
@@ -94,7 +123,10 @@ export default function QuickConsultSection() {
             approx_pieces: approxPieces,
             needs_condition_report: needsConditionReport,
             memo: memo || undefined,
-            site_photos: photos.length > 0 ? photos : undefined,
+            site_photos:
+                photos.length > 0
+                    ? photos.map(({ url, category, caption }) => ({ url, category, caption }))
+                    : undefined,
         });
 
         if (res.success) {
@@ -402,7 +434,7 @@ export default function QuickConsultSection() {
                                 className="w-full p-3.5 rounded-2xl bg-white border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
                             />
 
-                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
                                 <label className="inline-flex items-center gap-2 text-xs font-bold text-gray-800 cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -413,24 +445,63 @@ export default function QuickConsultSection() {
                                     관공서 공식 비교견적서 · 모바일 컨디션 리포트 발급 희망
                                 </label>
 
-                                {photos.length < 5 && (
-                                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-200 hover:border-[#C5A059] text-xs font-bold text-[#121212] cursor-pointer transition-colors">
-                                        <Camera className="w-4 h-4 text-[#C5A059]" />
-                                        {uploading ? 'WebP 압축 업로드 중...' : `작품·현장 사진 첨부 (${photos.length}/5)`}
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            multiple
-                                            disabled={uploading}
-                                            onChange={handleUploadPhotos}
-                                            className="hidden"
-                                        />
-                                    </label>
-                                )}
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {photos.length < 5 ? (
+                                        <>
+                                            <label
+                                                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-xs font-bold text-white cursor-pointer transition-colors ${
+                                                    uploading ? 'opacity-60 pointer-events-none' : ''
+                                                }`}
+                                                title="모바일에서 카메라를 바로 실행해 촬영하며, 웹 규격(WebP)으로 자동 압축됩니다"
+                                            >
+                                                <Camera className="w-4 h-4 text-[#C5A059]" />
+                                                {uploading ? uploadProgressText || 'WebP 압축 중...' : '사진 촬영'}
+                                                <input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    capture="environment"
+                                                    disabled={uploading}
+                                                    onChange={(e) => handleUploadPhotos(e, 'camera')}
+                                                    className="hidden"
+                                                />
+                                            </label>
+                                            <label
+                                                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-300 hover:border-[#C5A059] text-xs font-bold text-[#121212] cursor-pointer transition-colors ${
+                                                    uploading ? 'opacity-60 pointer-events-none' : ''
+                                                }`}
+                                                title="앨범 또는 기기에 저장된 사진 여러 장을 선택하며, 웹 규격(WebP)으로 자동 압축됩니다"
+                                            >
+                                                <ImagePlus className="w-4 h-4 text-[#C5A059]" />
+                                                파일 선택 ({photos.length}/5)
+                                                <input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    multiple
+                                                    disabled={uploading}
+                                                    onChange={(e) => handleUploadPhotos(e, 'file')}
+                                                    className="hidden"
+                                                />
+                                            </label>
+                                        </>
+                                    ) : (
+                                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700">
+                                            사진 첨부 완료 (5/5)
+                                        </span>
+                                    )}
+                                </div>
                             </div>
+                            <p className="text-[11px] text-gray-500">
+                                ※ 촬영하거나 선택한 사진은 브라우저에서 웹 규격(최대 1600px · WebP)으로 자동 경량 압축되어 관리자에게 안전하게 전달됩니다. (최대 5장)
+                            </p>
+
+                            {errorMsg && status !== 'error' && (
+                                <p role="alert" className="text-xs font-bold text-red-600">
+                                    {errorMsg}
+                                </p>
+                            )}
 
                             {photos.length > 0 && (
-                                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5 pt-2">
+                                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5 pt-1">
                                     {photos.map((p, idx) => (
                                         <div
                                             key={`${p.url}-${idx}`}
@@ -438,6 +509,11 @@ export default function QuickConsultSection() {
                                         >
                                             {/* eslint-disable-next-line @next/next/no-img-element */}
                                             <img src={p.url} alt={p.caption || '첨부 사진'} className="w-full h-16 object-cover" />
+                                            {p.sizeKB && (
+                                                <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-mono text-white">
+                                                    WebP · {p.sizeKB}KB
+                                                </span>
+                                            )}
                                             <button
                                                 type="button"
                                                 aria-label="첨부 사진 삭제"

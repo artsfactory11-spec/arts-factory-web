@@ -18,8 +18,12 @@ const ALLOWED_MIME_TYPES = new Set([
     'image/webp',
     'image/gif',
     'image/tiff',
+    'image/avif',
+    'image/bmp',
+    'image/heic',
+    'image/heif',
 ]);
-const ALLOWED_EXT_REGEX = /\.(jpe?g|png|webp|gif|tiff?)$/i;
+const ALLOWED_EXT_REGEX = /\.(jpe?g|png|webp|gif|tiff?|avif|bmp|heic|heif)$/i;
 const MAX_RAW_FILE_BYTES = 30 * 1024 * 1024; // 30MB raw input limit
 
 async function convertTiffToPngFile(tiffFile: File): Promise<File> {
@@ -89,16 +93,25 @@ export async function uploadImageAsWebP(
         throw new Error('파일 크기는 30MB를 초과할 수 없습니다.');
     }
 
-    const isAllowedMime = file.type ? ALLOWED_MIME_TYPES.has(file.type.toLowerCase()) : false;
+    const lowerMime = (file.type || '').toLowerCase();
+    const isAllowedMime = lowerMime
+        ? ALLOWED_MIME_TYPES.has(lowerMime) || lowerMime.startsWith('image/')
+        : false;
     const isAllowedExt = ALLOWED_EXT_REGEX.test(file.name);
-    if (!isAllowedMime && !isAllowedExt) {
-        throw new Error('지원하지 않는 이미지 형식입니다. (JPG, PNG, WebP, GIF, TIFF만 가능)');
+    const isExtensionlessMobileCapture = !lowerMime && !file.name.includes('.');
+    if (!isAllowedMime && !isAllowedExt && !isExtensionlessMobileCapture) {
+        throw new Error('지원하지 않는 이미지 형식입니다. (JPG, PNG, WebP, GIF, TIFF 등 이미지 파일만 가능)');
     }
+
+    const isHeic =
+        lowerMime === 'image/heic' ||
+        lowerMime === 'image/heif' ||
+        /\.(heic|heif)$/i.test(file.name);
 
     try {
         let fileToCompress = file;
         const isTiff =
-            file.type === 'image/tiff' ||
+            lowerMime === 'image/tiff' ||
             file.name.toLowerCase().endsWith('.tif') ||
             file.name.toLowerCase().endsWith('.tiff');
 
@@ -106,22 +119,45 @@ export async function uploadImageAsWebP(
             fileToCompress = await convertTiffToPngFile(file);
         }
 
-        const compressionOptions = {
+        const baseCompressionOptions = {
             maxSizeMB,
             maxWidthOrHeight,
             initialQuality,
-            useWebWorker: true,
             fileType: 'image/webp' as const,
+            exifOrientation: undefined,
         };
 
-        const compressedFile = await imageCompression(fileToCompress, compressionOptions);
+        let compressedFile: File;
+        try {
+            compressedFile = await imageCompression(fileToCompress, {
+                ...baseCompressionOptions,
+                useWebWorker: true,
+            });
+        } catch (workerErr) {
+            // 카카오톡·네이버 인앱 브라우저 등 WebWorker 제한 환경 폴백
+            try {
+                compressedFile = await imageCompression(fileToCompress, {
+                    ...baseCompressionOptions,
+                    useWebWorker: false,
+                });
+            } catch {
+                if (isHeic) {
+                    throw new Error(
+                        '이 브라우저에서 HEIC 원본 파일을 직접 변환할 수 없습니다. 아이폰 카메라 설정을 "높은 호환성(JPG)"으로 변경하거나 JPG/PNG 파일로 업로드해 주세요.'
+                    );
+                }
+                throw workerErr;
+            }
+        }
+
         const outputMime =
             compressedFile.type === 'image/webp'
                 ? 'image/webp'
                 : compressedFile.type || 'image/webp';
         const outputExt = outputMime === 'image/webp' ? 'webp' : outputMime.split('/')[1] || 'webp';
 
-        const baseName = fileToCompress.name.split('.')[0].replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 40) || 'image';
+        const rawBase = fileToCompress.name.replace(/\.[^.]+$/, '');
+        const baseName = rawBase.replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 40) || 'photo';
         const randomSuffix = Math.random().toString(36).substring(2, 8);
         const storagePath = `${cleanFolder}/${Date.now()}_${randomSuffix}_${baseName}.${outputExt}`;
         const storageRef = ref(storage, storagePath);
@@ -131,7 +167,16 @@ export async function uploadImageAsWebP(
             cacheControl: 'public, max-age=31536000, immutable',
         });
 
-        return new Promise<{ downloadURL: string; storagePath: string }>((resolve, reject) => {
+        const originalSize = file.size;
+        const compressedSize = compressedFile.size;
+
+        return new Promise<{
+            downloadURL: string;
+            storagePath: string;
+            originalSize: number;
+            compressedSize: number;
+            mimeType: string;
+        }>((resolve, reject) => {
             uploadTask.on(
                 'state_changed',
                 (snapshot) => {
@@ -145,7 +190,13 @@ export async function uploadImageAsWebP(
                 async () => {
                     try {
                         const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-                        resolve({ downloadURL, storagePath });
+                        resolve({
+                            downloadURL,
+                            storagePath,
+                            originalSize,
+                            compressedSize,
+                            mimeType: outputMime,
+                        });
                     } catch (err) {
                         reject(err);
                     }
