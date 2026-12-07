@@ -325,6 +325,22 @@ export default function AdminLogisticsDetailPanel({
     const [photoCaption, setPhotoCaption] = useState('');
     const [uploadingPhotos, setUploadingPhotos] = useState(false);
     const [photoProgressText, setPhotoProgressText] = useState('');
+    const [previewPhoto, setPreviewPhoto] = useState<{
+        url: string;
+        caption?: string;
+        categoryLabel?: string;
+        uploadedBy?: string;
+        uploadedAt?: string;
+    } | null>(null);
+
+    useEffect(() => {
+        if (!previewPhoto) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setPreviewPhoto(null);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [previewPhoto]);
 
     const [savingStatus, setSavingStatus] = useState(false);
     const [savingQuote, setSavingQuote] = useState(false);
@@ -709,6 +725,20 @@ ${companyName} 아트물류 전담팀입니다.
                             >
                                 {LOGISTICS_STATUS_META[quote.status].label}
                             </span>
+                            {quote.intake_type && (
+                                <span className="px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-bold border border-gray-200">
+                                    {INTAKE_TYPE_LABELS[quote.intake_type]} 접수
+                                </span>
+                            )}
+                            {quote.site_photos && quote.site_photos.length > 0 && (
+                                <a
+                                    href="#customer-attached-photos"
+                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#F4F1EE] text-[#121212] border border-[#C5A059]/40 hover:bg-[#C5A059]/20 transition-colors"
+                                >
+                                    <Camera className="w-3.5 h-3.5 text-[#C5A059]" />
+                                    첨부 사진 {quote.site_photos.length}장
+                                </a>
+                            )}
                             {quote.requires_site_survey && (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
                                     <AlertTriangle className="w-3.5 h-3.5" />
@@ -812,99 +842,19 @@ ${companyName} 아트물류 전담팀입니다.
                 </div>
             </div>
 
-            {/* Pipeline · Service Package · B2G 5-Doc Checklist */}
-            <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
-                    <div className="flex items-center gap-2">
+            {/* Client & Route Summary (상담 파악 최우선 영역) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+                    <div className="flex items-center justify-between border-b border-gray-100 pb-3">
                         <h3 className="text-sm font-black text-black">
-                            수익 파이프라인 · 서비스 구분 · 관공서(B2G) 행정서류
+                            신청 기관 및 담당자 정보
                         </h3>
                         {quote.intake_type && (
-                            <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[11px] font-bold">
-                                {INTAKE_TYPE_LABELS[quote.intake_type]} 접수
+                            <span className="px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[11px] font-bold">
+                                {INTAKE_TYPE_LABELS[quote.intake_type]}
                             </span>
                         )}
                     </div>
-                    <button
-                        type="button"
-                        disabled={savingMeta}
-                        onClick={handleSaveMeta}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors disabled:opacity-50"
-                    >
-                        <Save className="w-3.5 h-3.5" />
-                        {savingMeta ? '저장 중...' : '분류 · 서류 체크 저장'}
-                    </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                    <div>
-                        <label htmlFor="dt-seg" className="font-bold text-gray-600 block mb-1">수익 파이프라인</label>
-                        <select
-                            id="dt-seg"
-                            value={customerSegment}
-                            onChange={(e) => setCustomerSegment(e.target.value as CustomerSegment)}
-                            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white font-bold"
-                        >
-                            {Object.entries(CUSTOMER_SEGMENT_LABELS).map(([k, l]) => (
-                                <option key={k} value={k}>{l}</option>
-                            ))}
-                        </select>
-                    </div>
-                    <div>
-                        <label htmlFor="dt-pkg" className="font-bold text-gray-600 block mb-1">서비스 상품</label>
-                        <select
-                            id="dt-pkg"
-                            value={servicePackage}
-                            onChange={(e) => setServicePackage(e.target.value as ServicePackage)}
-                            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white font-bold"
-                        >
-                            {Object.entries(SERVICE_PACKAGE_LABELS).map(([k, l]) => (
-                                <option key={k} value={k}>{l}</option>
-                            ))}
-                        </select>
-                    </div>
-                    <label className="flex items-center gap-2 p-2.5 rounded-xl bg-gray-50 border border-gray-200 font-bold text-gray-800 cursor-pointer self-end">
-                        <input
-                            type="checkbox"
-                            checked={needsConditionReport}
-                            onChange={(e) => setNeedsConditionReport(e.target.checked)}
-                            className="w-4 h-4 rounded"
-                        />
-                        컨디션 리포트 발급 대상
-                    </label>
-                    <label className="flex items-center gap-2 p-2.5 rounded-xl bg-gray-50 border border-gray-200 font-bold text-gray-800 cursor-pointer self-end">
-                        <input
-                            type="checkbox"
-                            checked={isRentalCostOnly}
-                            onChange={(e) => setIsRentalCostOnly(e.target.checked)}
-                            className="w-4 h-4 rounded"
-                        />
-                        렌탈 실비 정산 원칙 건
-                    </label>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200 flex flex-wrap items-center gap-4 text-xs">
-                    <span className="font-black text-sky-900">관공서·기관 행정서류 5종 체크:</span>
-                    {(Object.entries(B2G_DOC_LABELS) as [keyof LogisticsB2GDocs, string][]).map(([k, label]) => (
-                        <label key={k} className="inline-flex items-center gap-1.5 font-bold text-sky-900 cursor-pointer">
-                            <input
-                                type="checkbox"
-                                checked={Boolean(b2gDocs[k])}
-                                onChange={(e) => setB2gDocs((prev) => ({ ...prev, [k]: e.target.checked }))}
-                                className="w-3.5 h-3.5 rounded"
-                            />
-                            {label}
-                        </label>
-                    ))}
-                </div>
-            </div>
-
-            {/* Client & Route Summary */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
-                    <h3 className="text-sm font-black text-black border-b border-gray-100 pb-3">
-                        신청 기관 및 담당자 정보
-                    </h3>
                     <div className="grid grid-cols-2 gap-4 text-xs sm:text-sm">
                         <div>
                             <span className="text-xs text-gray-500 block">기관 / 기업명</span>
@@ -922,13 +872,20 @@ ${companyName} 아트물류 전담팀입니다.
                         </div>
                         <div>
                             <span className="text-xs text-gray-500 block">이메일</span>
-                            <a href={`mailto:${quote.email}`} className="font-bold text-black hover:underline break-all">
-                                {quote.email}
-                            </a>
+                            {quote.email ? (
+                                <a href={`mailto:${quote.email}`} className="font-bold text-black hover:underline break-all">
+                                    {quote.email}
+                                </a>
+                            ) : (
+                                <span className="text-gray-400">미입력</span>
+                            )}
                         </div>
                         <div>
-                            <span className="text-xs text-gray-500 block">희망 운송일</span>
-                            <span className="font-bold text-black">{quote.desired_schedule_date || '협의 필요'}</span>
+                            <span className="text-xs text-gray-500 block">희망 반입일 / 철수일</span>
+                            <span className="font-bold text-black">
+                                {quote.desired_schedule_date || '협의 필요'}
+                                {quote.desired_return_date ? ` ~ ${quote.desired_return_date}` : ''}
+                            </span>
                         </div>
                         <div>
                             <span className="text-xs text-gray-500 block">회원 연동</span>
@@ -938,8 +895,8 @@ ${companyName} 아트물류 전담팀입니다.
                         </div>
                     </div>
                     {quote.memo && (
-                        <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 text-xs text-gray-800 whitespace-pre-wrap">
-                            <span className="font-bold text-gray-600 block mb-1">고객 추가 요청사항</span>
+                        <div className="p-4 rounded-2xl bg-[#F4F1EE]/70 border border-[#C5A059]/30 text-xs text-gray-900 whitespace-pre-wrap leading-relaxed">
+                            <span className="font-black text-[#8f6f2e] block mb-1">고객 추가 요청사항</span>
                             {quote.memo}
                         </div>
                     )}
@@ -989,9 +946,90 @@ ${companyName} 아트물류 전담팀입니다.
                 </div>
             </div>
 
-            {/* Artwork Manifest Table */}
+            {/* 고객 · 현장 첨부 사진 즉시 확인 영역 (상담 파악 동선 최상단 통합) */}
+            {quote.site_photos && quote.site_photos.length > 0 && (
+                <div
+                    id="customer-attached-photos"
+                    className="bg-white p-6 rounded-3xl border border-[#C5A059]/30 shadow-sm space-y-4"
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
+                        <div>
+                            <h3 className="text-sm font-black text-black flex items-center gap-2">
+                                <Camera className="w-4 h-4 text-[#C5A059]" />
+                                고객 · 현장 첨부 사진 ({quote.site_photos.length}장)
+                            </h3>
+                            <p className="text-[11px] text-gray-600 mt-0.5">
+                                사진을 클릭하면 페이지 이탈 없이 크게 확대해 작품 상태·액자 재질·현장 동선을 바로 확인할 수 있습니다.
+                            </p>
+                        </div>
+                        <a
+                            href="#admin-photo-manager"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-black hover:text-white text-gray-800 text-xs font-bold transition-colors"
+                        >
+                            <ImagePlus className="w-3.5 h-3.5" />
+                            현장 사진 추가 등록
+                        </a>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+                        {quote.site_photos.map((photo, idx) => (
+                            <div
+                                key={`top-${photo.url}-${idx}`}
+                                className="rounded-2xl border border-gray-200 overflow-hidden bg-white group hover:border-[#C5A059] transition-colors"
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setPreviewPhoto({
+                                            url: photo.url,
+                                            caption: photo.caption,
+                                            categoryLabel: PHOTO_CATEGORY_LABELS[photo.category],
+                                            uploadedBy: photo.uploadedBy,
+                                            uploadedAt: photo.uploadedAt,
+                                        })
+                                    }
+                                    className="block w-full text-left focus:outline-none"
+                                    title="클릭하여 크게 보기"
+                                >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                        src={photo.url}
+                                        alt={photo.caption || PHOTO_CATEGORY_LABELS[photo.category]}
+                                        className="w-full h-32 object-cover group-hover:scale-105 transition-transform duration-300"
+                                    />
+                                </button>
+                                <div className="p-2.5 space-y-1">
+                                    <div className="flex items-center justify-between gap-1">
+                                        <span className="px-2 py-0.5 rounded-full bg-[#F4F1EE] text-gray-800 text-[10px] font-bold truncate">
+                                            {PHOTO_CATEGORY_LABELS[photo.category]}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDeletePhoto(photo.url)}
+                                            aria-label="사진 삭제"
+                                            className="p-1 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
+                                        >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                    {photo.caption && (
+                                        <p className="text-[11px] font-bold text-gray-800 line-clamp-1" title={photo.caption}>
+                                            {photo.caption}
+                                        </p>
+                                    )}
+                                    <p className="text-[10px] text-gray-500 truncate">
+                                        {photo.uploadedBy || '담당자'} ·{' '}
+                                        {new Date(photo.uploadedAt).toLocaleDateString('ko-KR')}
+                                    </p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {/* Artwork Manifest Table (or Quick Consult Survey Prompt) */}
             <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-black text-black">
                         운송 대상 작품 명세 ({quote.artworks.length}개 품목 · 총 {quote.total_pieces}점)
                     </h3>
@@ -999,68 +1037,96 @@ ${companyName} 아트물류 전담팀입니다.
                         평가액 합계: ₩{quote.total_value_krw.toLocaleString()}
                     </span>
                 </div>
-                <div className="overflow-x-auto border border-gray-200 rounded-2xl">
-                    <table className="w-full text-xs text-left">
-                        <thead className="bg-gray-50 text-gray-600 font-bold border-b border-gray-200">
-                            <tr>
-                                <th className="p-3 text-center w-12">No.</th>
-                                <th className="p-3">작품명 · 사진</th>
-                                <th className="p-3">유형</th>
-                                <th className="p-3">규격 / 실측 치수</th>
-                                <th className="p-3 text-center">수량</th>
-                                <th className="p-3 text-right">평가액</th>
-                                <th className="p-3">비고 / 특이사항</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                            {quote.artworks.map((a, idx) => (
-                                <tr key={a.id || idx} className="hover:bg-gray-50/70">
-                                    <td className="p-3 text-center text-gray-500 font-mono">{idx + 1}</td>
-                                    <td className="p-3">
-                                        <span className="font-bold text-black block">{a.title}</span>
-                                        {a.photos && a.photos.length > 0 && (
-                                            <div className="flex flex-wrap gap-1.5 mt-1.5">
-                                                {a.photos.map((url, pIdx) => (
-                                                    <a
-                                                        key={`${url}-${pIdx}`}
-                                                        href={url}
-                                                        target="_blank"
-                                                        rel="noopener noreferrer"
-                                                        title="작품 사진 원본 보기"
-                                                        className="block w-11 h-11 rounded-lg overflow-hidden border border-gray-200 hover:border-[#C5A059] transition-colors shrink-0"
-                                                    >
-                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                        <img
-                                                            src={url}
-                                                            alt={`${a.title} 사진 ${pIdx + 1}`}
-                                                            className="w-full h-full object-cover"
-                                                        />
-                                                    </a>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </td>
-                                    <td className="p-3 text-gray-700">{ART_TYPE_LABELS[a.type] || a.type}</td>
-                                    <td className="p-3 font-mono text-gray-700">
-                                        {a.type === 'painting'
-                                            ? `${a.sizeTier}호 (${a.width || '-'}×${a.height || '-'}${a.depth ? `×${a.depth}` : ''}cm)`
-                                            : a.type === 'installation'
-                                            ? '현장 실측 필요'
-                                            : `${a.width || '-'}×${a.height || '-'}${a.depth ? `×${a.depth}` : ''}cm`}
-                                    </td>
-                                    <td className="p-3 text-center font-bold">{a.quantity}점</td>
-                                    <td className="p-3 text-right font-mono">
-                                        ₩{((a.declaredValue || 0) * 10000).toLocaleString()}
-                                    </td>
-                                    <td className="p-3 text-gray-600">
-                                        {a.weight ? `중량 ${a.weight}kg ` : ''}
-                                        {a.details || '-'}
-                                    </td>
+                {quote.artworks.length === 0 ? (
+                    <div className="p-5 rounded-2xl bg-[#F4F1EE]/60 border border-dashed border-[#C5A059]/50 flex flex-wrap items-center justify-between gap-4">
+                        <div className="space-y-1">
+                            <p className="text-xs sm:text-sm font-bold text-black">
+                                간편 상담으로 접수된 건(예상 {quote.total_pieces}점)으로, 세부 작품 규격이 아직 등록되지 않았습니다.
+                            </p>
+                            <p className="text-xs text-gray-600">
+                                상단의 고객 요청 메모와 첨부 사진을 확인하신 뒤 현장 실사 견적표에서 작품별 치수·액자 재질을 입력해 주세요.
+                            </p>
+                        </div>
+                        {onOpenSurvey && (
+                            <button
+                                type="button"
+                                onClick={() => onOpenSurvey(quote._id)}
+                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors shrink-0"
+                            >
+                                <Ruler className="w-4 h-4" />
+                                현장 실사 견적표에서 작품 입력
+                            </button>
+                        )}
+                    </div>
+                ) : (
+                    <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                        <table className="w-full text-xs text-left">
+                            <thead className="bg-gray-50 text-gray-600 font-bold border-b border-gray-200">
+                                <tr>
+                                    <th className="p-3 text-center w-12">No.</th>
+                                    <th className="p-3">작품명 · 사진</th>
+                                    <th className="p-3">유형</th>
+                                    <th className="p-3">규격 / 실측 치수</th>
+                                    <th className="p-3 text-center">수량</th>
+                                    <th className="p-3 text-right">평가액</th>
+                                    <th className="p-3">비고 / 특이사항</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {quote.artworks.map((a, idx) => (
+                                    <tr key={a.id || idx} className="hover:bg-gray-50/70">
+                                        <td className="p-3 text-center text-gray-500 font-mono">{idx + 1}</td>
+                                        <td className="p-3">
+                                            <span className="font-bold text-black block">{a.title}</span>
+                                            {a.photos && a.photos.length > 0 && (
+                                                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                                    {a.photos.map((url, pIdx) => (
+                                                        <button
+                                                            key={`${url}-${pIdx}`}
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setPreviewPhoto({
+                                                                    url,
+                                                                    caption: `[작품 #${idx + 1}] ${a.title}`,
+                                                                    categoryLabel: '작품 사진',
+                                                                })
+                                                            }
+                                                            title="클릭하여 크게 보기"
+                                                            className="block w-11 h-11 rounded-lg overflow-hidden border border-gray-200 hover:border-[#C5A059] transition-colors shrink-0"
+                                                        >
+                                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                            <img
+                                                                src={url}
+                                                                alt={`${a.title} 사진 ${pIdx + 1}`}
+                                                                className="w-full h-full object-cover"
+                                                            />
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td className="p-3 text-gray-700">{ART_TYPE_LABELS[a.type] || a.type}</td>
+                                        <td className="p-3 font-mono text-gray-700">
+                                            {a.type === 'painting'
+                                                ? `${a.sizeTier}호 (${a.width || '-'}×${a.height || '-'}${a.depth ? `×${a.depth}` : ''}cm)`
+                                                : a.type === 'installation'
+                                                ? '현장 실측 필요'
+                                                : `${a.width || '-'}×${a.height || '-'}${a.depth ? `×${a.depth}` : ''}cm`}
+                                        </td>
+                                        <td className="p-3 text-center font-bold">{a.quantity}점</td>
+                                        <td className="p-3 text-right font-mono">
+                                            ₩{((a.declaredValue || 0) * 10000).toLocaleString()}
+                                        </td>
+                                        <td className="p-3 text-gray-600">
+                                            {a.weight ? `중량 ${a.weight}kg ` : ''}
+                                            {a.details || '-'}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
             </div>
 
             {/* Final Quote Adjustment + Dispatch Form */}
@@ -1528,6 +1594,93 @@ ${companyName} 아트물류 전담팀입니다.
                 </div>
             </form>
 
+            {/* Pipeline · Service Package · B2G 5-Doc Checklist */}
+            <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
+                    <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-black text-black">
+                            수익 파이프라인 · 서비스 구분 · 관공서(B2G) 행정서류
+                        </h3>
+                        {quote.intake_type && (
+                            <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[11px] font-bold">
+                                {INTAKE_TYPE_LABELS[quote.intake_type]} 접수
+                            </span>
+                        )}
+                    </div>
+                    <button
+                        type="button"
+                        disabled={savingMeta}
+                        onClick={handleSaveMeta}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors disabled:opacity-50"
+                    >
+                        <Save className="w-3.5 h-3.5" />
+                        {savingMeta ? '저장 중...' : '분류 · 서류 체크 저장'}
+                    </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    <div>
+                        <label htmlFor="dt-seg" className="font-bold text-gray-600 block mb-1">수익 파이프라인</label>
+                        <select
+                            id="dt-seg"
+                            value={customerSegment}
+                            onChange={(e) => setCustomerSegment(e.target.value as CustomerSegment)}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white font-bold"
+                        >
+                            {Object.entries(CUSTOMER_SEGMENT_LABELS).map(([k, l]) => (
+                                <option key={k} value={k}>{l}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="dt-pkg" className="font-bold text-gray-600 block mb-1">서비스 상품</label>
+                        <select
+                            id="dt-pkg"
+                            value={servicePackage}
+                            onChange={(e) => setServicePackage(e.target.value as ServicePackage)}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white font-bold"
+                        >
+                            {Object.entries(SERVICE_PACKAGE_LABELS).map(([k, l]) => (
+                                <option key={k} value={k}>{l}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <label className="flex items-center gap-2 p-2.5 rounded-xl bg-gray-50 border border-gray-200 font-bold text-gray-800 cursor-pointer self-end">
+                        <input
+                            type="checkbox"
+                            checked={needsConditionReport}
+                            onChange={(e) => setNeedsConditionReport(e.target.checked)}
+                            className="w-4 h-4 rounded"
+                        />
+                        컨디션 리포트 발급 대상
+                    </label>
+                    <label className="flex items-center gap-2 p-2.5 rounded-xl bg-gray-50 border border-gray-200 font-bold text-gray-800 cursor-pointer self-end">
+                        <input
+                            type="checkbox"
+                            checked={isRentalCostOnly}
+                            onChange={(e) => setIsRentalCostOnly(e.target.checked)}
+                            className="w-4 h-4 rounded"
+                        />
+                        렌탈 실비 정산 원칙 건
+                    </label>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200 flex flex-wrap items-center gap-4 text-xs">
+                    <span className="font-black text-sky-900">관공서·기관 행정서류 5종 체크:</span>
+                    {(Object.entries(B2G_DOC_LABELS) as [keyof LogisticsB2GDocs, string][]).map(([k, label]) => (
+                        <label key={k} className="inline-flex items-center gap-1.5 font-bold text-sky-900 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={Boolean(b2gDocs[k])}
+                                onChange={(e) => setB2gDocs((prev) => ({ ...prev, [k]: e.target.checked }))}
+                                className="w-3.5 h-3.5 rounded"
+                            />
+                            {label}
+                        </label>
+                    ))}
+                </div>
+            </div>
+
             {/* Direct Execution Cost Settlement (건별 실비 정산 & 법인 귀속 순수익) */}
             <form
                 onSubmit={handleSaveCostSettlement}
@@ -1808,15 +1961,18 @@ ${companyName} 아트물류 전담팀입니다.
             )}
 
             {/* Site Survey & Condition Report Photos (WebP Auto Compression) */}
-            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5">
+            <div
+                id="admin-photo-manager"
+                className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5"
+            >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
                     <div>
                         <h3 className="text-base font-black text-black flex items-center gap-2">
                             <Camera className="w-5 h-5 text-[#C5A059]" />
-                            현장 실사 · 작품 컨디션 사진 ({quote.site_photos?.length || 0}장)
+                            관리자 현장 실사 · 컨디션 사진 추가 등록 및 관리 ({quote.site_photos?.length || 0}장)
                         </h3>
                         <p className="text-xs text-gray-600 mt-1">
-                            업로드 시 브라우저에서 자동으로 WebP 경량 압축 후 Firebase Storage와 MongoDB에 저장되며, 현장 작업지시서에도 자동 첨부됩니다.
+                            업로드 시 브라우저에서 자동으로 WebP 경량 압축 후 Firebase Storage와 MongoDB에 저장되며, 상단 첨부 사진 및 현장 작업지시서에도 자동 연동됩니다.
                         </p>
                     </div>
                 </div>
@@ -1901,14 +2057,27 @@ ${companyName} 아트물류 전담팀입니다.
                                 key={`${photo.url}-${idx}`}
                                 className="rounded-2xl border border-gray-200 overflow-hidden bg-white group"
                             >
-                                <a href={photo.url} target="_blank" rel="noopener noreferrer" className="block">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setPreviewPhoto({
+                                            url: photo.url,
+                                            caption: photo.caption,
+                                            categoryLabel: PHOTO_CATEGORY_LABELS[photo.category],
+                                            uploadedBy: photo.uploadedBy,
+                                            uploadedAt: photo.uploadedAt,
+                                        })
+                                    }
+                                    className="block w-full text-left focus:outline-none"
+                                    title="클릭하여 크게 보기"
+                                >
                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                     <img
                                         src={photo.url}
                                         alt={photo.caption || PHOTO_CATEGORY_LABELS[photo.category]}
                                         className="w-full h-36 object-cover group-hover:scale-105 transition-transform duration-300"
                                     />
-                                </a>
+                                </button>
                                 <div className="p-3 space-y-1">
                                     <div className="flex items-center justify-between gap-1">
                                         <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[10px] font-bold">
@@ -2102,6 +2271,73 @@ ${companyName} 아트물류 전담팀입니다.
                         </div>
                     </div>
                 </div>,
+                    document.body
+                )}
+
+            {/* Inline Photo Lightbox Modal */}
+            {previewPhoto &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="첨부 사진 크게 보기"
+                        onClick={() => setPreviewPhoto(null)}
+                        className="fixed inset-0 z-[130] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8"
+                    >
+                        <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="relative max-w-4xl w-full bg-[#121212] rounded-3xl overflow-hidden border border-white/15 shadow-2xl"
+                        >
+                            <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-white/10 text-white">
+                                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                    {previewPhoto.categoryLabel && (
+                                        <span className="px-2.5 py-0.5 rounded-full bg-[#C5A059] text-black text-[11px] font-black shrink-0">
+                                            {previewPhoto.categoryLabel}
+                                        </span>
+                                    )}
+                                    <span className="text-xs sm:text-sm font-bold truncate">
+                                        {previewPhoto.caption || '첨부 사진'}
+                                    </span>
+                                    {previewPhoto.uploadedBy && (
+                                        <span className="text-[11px] text-gray-400 shrink-0">
+                                            · {previewPhoto.uploadedBy}
+                                            {previewPhoto.uploadedAt
+                                                ? ` (${new Date(previewPhoto.uploadedAt).toLocaleDateString('ko-KR')})`
+                                                : ''}
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <a
+                                        href={previewPhoto.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition-colors"
+                                    >
+                                        원본 열기
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                    </a>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPreviewPhoto(null)}
+                                        aria-label="사진 닫기"
+                                        className="p-1.5 rounded-full text-gray-300 hover:text-white hover:bg-white/10 transition-colors"
+                                    >
+                                        <X className="w-5 h-5" />
+                                    </button>
+                                </div>
+                            </div>
+                            <div className="bg-black flex items-center justify-center p-3 sm:p-5">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                    src={previewPhoto.url}
+                                    alt={previewPhoto.caption || '첨부 사진 확대'}
+                                    className="max-h-[75vh] max-w-full w-auto object-contain rounded-xl"
+                                />
+                            </div>
+                        </div>
+                    </div>,
                     document.body
                 )}
         </div>
