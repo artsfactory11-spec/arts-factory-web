@@ -15,6 +15,7 @@ import {
     updateLogisticsPricingConfig,
 } from '@/app/actions/logistics';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
+import CurrencyInput from '@/components/common/CurrencyInput';
 
 interface NumberFieldProps {
     id: string;
@@ -27,21 +28,31 @@ interface NumberFieldProps {
 }
 
 function NumberField({ id, label, value, unit, step = 1000, onChange, hint }: NumberFieldProps) {
+    const isCurrency = unit === '원';
     return (
         <div>
             <label htmlFor={id} className="text-xs font-bold text-gray-700 block mb-1">
                 {label}
             </label>
             <div className="relative">
-                <input
-                    id={id}
-                    type="number"
-                    min={0}
-                    step={step}
-                    value={value}
-                    onChange={(e) => onChange(Number(e.target.value) || 0)}
-                    className="w-full px-3.5 py-2.5 pr-12 rounded-xl border border-gray-200 bg-white text-sm font-mono font-bold text-black focus:outline-none focus:ring-1 focus:ring-black"
-                />
+                {isCurrency ? (
+                    <CurrencyInput
+                        id={id}
+                        value={value}
+                        onChange={onChange}
+                        className="w-full px-3.5 py-2.5 pr-12 rounded-xl border border-gray-200 bg-white text-sm font-mono font-bold text-black focus:outline-none focus:ring-1 focus:ring-black"
+                    />
+                ) : (
+                    <input
+                        id={id}
+                        type="number"
+                        min={0}
+                        step={step}
+                        value={value}
+                        onChange={(e) => onChange(Number(e.target.value) || 0)}
+                        className="w-full px-3.5 py-2.5 pr-12 rounded-xl border border-gray-200 bg-white text-sm font-mono font-bold text-black focus:outline-none focus:ring-1 focus:ring-black"
+                    />
+                )}
                 <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-500">
                     {unit}
                 </span>
@@ -551,12 +562,11 @@ export default function AdminLogisticsConfigTab({ onSaved }: AdminLogisticsConfi
                             기초 자본 잔고 (기존 부채 시 음수 입력 가능)
                         </label>
                         <div className="relative">
-                            <input
+                            <CurrencyInput
                                 id="cfg-cap-init"
-                                type="number"
-                                step={100000}
+                                allowNegative
                                 value={config.initialCapitalBalance}
-                                onChange={(e) => updateField('initialCapitalBalance', Number(e.target.value) || 0)}
+                                onChange={(v) => updateField('initialCapitalBalance', v)}
                                 className="w-full px-3.5 py-2.5 pr-12 rounded-xl border border-gray-200 bg-white text-sm font-mono font-bold text-black focus:outline-none focus:ring-1 focus:ring-black"
                             />
                             <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-500">

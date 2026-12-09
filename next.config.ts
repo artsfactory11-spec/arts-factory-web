@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
         hostname: 'images.unsplash.com',
       },
     ],
-    unoptimized: false,
+    unoptimized: true,
   },
   experimental: {
     serverActions: {

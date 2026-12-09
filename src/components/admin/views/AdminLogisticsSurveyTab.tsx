@@ -47,6 +47,7 @@ import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
 import { saveFieldSurveyQuote } from '@/app/actions/logistics';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { useToast } from '@/components/common/UIProvider';
+import CurrencyInput from '@/components/common/CurrencyInput';
 import type { SerializedLogisticsQuote } from './AdminLogisticsDetailPanel';
 
 interface AdminLogisticsSurveyTabProps {
@@ -1145,14 +1146,13 @@ export default function AdminLogisticsSurveyTab({
                                 }
                                 className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white font-bold"
                             />
-                            <input
-                                type="number"
-                                min={0}
+                            <CurrencyInput
                                 placeholder="평가(만)"
+                                aria-label="작품 평가액(만원)"
                                 value={a.declaredValue}
-                                onChange={(e) =>
+                                onChange={(val) =>
                                     setArtworks((prev) =>
-                                        prev.map((x, i) => (i === idx ? { ...x, declaredValue: Math.max(0, Number(e.target.value) || 0) } : x))
+                                        prev.map((x, i) => (i === idx ? { ...x, declaredValue: Math.max(0, val) } : x))
                                     )
                                 }
                                 className="col-span-1 sm:col-span-2 px-2 py-1.5 rounded-lg border border-gray-200 bg-white font-mono"
@@ -1297,65 +1297,53 @@ export default function AdminLogisticsSurveyTab({
                     </div>
                     <div>
                         <label htmlFor="sv-vc" className="text-xs font-bold text-gray-700 block mb-1">차량 운임(원)</label>
-                        <input
+                        <CurrencyInput
                             id="sv-vc"
-                            type="number"
-                            step={1000}
                             value={baseVehicleCost}
-                            onChange={(e) => setBaseVehicleCost(Number(e.target.value) || 0)}
+                            onChange={setBaseVehicleCost}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
                         />
                     </div>
                     <div>
                         <label htmlFor="sv-lc" className="text-xs font-bold text-gray-700 block mb-1">인건비(원)</label>
-                        <input
+                        <CurrencyInput
                             id="sv-lc"
-                            type="number"
-                            step={1000}
                             value={laborCost}
-                            onChange={(e) => setLaborCost(Number(e.target.value) || 0)}
+                            onChange={setLaborCost}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
                         />
                     </div>
                     <div>
                         <label htmlFor="sv-pc" className="text-xs font-bold text-gray-700 block mb-1">포장비(원)</label>
-                        <input
+                        <CurrencyInput
                             id="sv-pc"
-                            type="number"
-                            step={1000}
                             value={packagingCost}
-                            onChange={(e) => setPackagingCost(Number(e.target.value) || 0)}
+                            onChange={setPackagingCost}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
                         />
                     </div>
                     <div>
                         <label htmlFor="sv-ic" className="text-xs font-bold text-gray-700 block mb-1">설치 DP비(원)</label>
-                        <input
+                        <CurrencyInput
                             id="sv-ic"
-                            type="number"
-                            step={1000}
                             value={installCost}
-                            onChange={(e) => setInstallCost(Number(e.target.value) || 0)}
+                            onChange={setInstallCost}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
                         />
                     </div>
                     <div>
                         <label htmlFor="sv-lad" className="text-xs font-bold text-gray-700 block mb-1">사다리차/보험(원)</label>
                         <div className="grid grid-cols-2 gap-1.5">
-                            <input
+                            <CurrencyInput
                                 id="sv-lad"
-                                type="number"
-                                step={1000}
                                 value={ladderCost}
-                                onChange={(e) => setLadderCost(Number(e.target.value) || 0)}
+                                onChange={setLadderCost}
                                 placeholder="사다리"
                                 className="w-full px-2 py-2 rounded-xl border border-gray-200 text-xs font-mono font-bold"
                             />
-                            <input
-                                type="number"
-                                step={1000}
+                            <CurrencyInput
                                 value={insuranceCost}
-                                onChange={(e) => setInsuranceCost(Number(e.target.value) || 0)}
+                                onChange={setInsuranceCost}
                                 placeholder="보험"
                                 aria-label="보험료"
                                 className="w-full px-2 py-2 rounded-xl border border-gray-200 text-xs font-mono font-bold"
@@ -1401,12 +1389,12 @@ export default function AdminLogisticsSurveyTab({
                                         }
                                         className="sm:col-span-1 px-2 py-1.5 rounded-lg border border-gray-200 bg-white font-mono"
                                     />
-                                    <input
-                                        type="number"
-                                        step={1000}
+                                    <CurrencyInput
+                                        allowNegative
                                         value={ci.unitPrice}
-                                        onChange={(e) => handleUpdateCustomItem(ci.id, 'unitPrice', Number(e.target.value) || 0)}
+                                        onChange={(val) => handleUpdateCustomItem(ci.id, 'unitPrice', val)}
                                         placeholder="단가(음수=할인)"
+                                        aria-label="자유 항목 단가"
                                         className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white font-mono font-bold"
                                     />
                                     <input
@@ -1441,12 +1429,11 @@ export default function AdminLogisticsSurveyTab({
                         <label htmlFor="sv-adj" className="text-xs font-bold text-gray-700 block mb-1">
                             총액 할인/할증 (원, 음수=할인)
                         </label>
-                        <input
+                        <CurrencyInput
                             id="sv-adj"
-                            type="number"
-                            step={1000}
+                            allowNegative
                             value={extraAdjustment}
-                            onChange={(e) => setExtraAdjustment(Number(e.target.value) || 0)}
+                            onChange={setExtraAdjustment}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
                         />
                     </div>

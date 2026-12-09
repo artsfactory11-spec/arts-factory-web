@@ -76,6 +76,7 @@ import {
 import { getSettings } from '@/app/actions/settings';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
+import CurrencyInput from '@/components/common/CurrencyInput';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import PrintableQuoteDocument from '@/components/logistics/PrintableQuoteDocument';
 import PrintableWorkOrderDocument from '@/components/logistics/PrintableWorkOrderDocument';
@@ -1193,13 +1194,10 @@ ${companyName} 아트물류 전담팀입니다.
                         <label htmlFor="fq-vehicle-cost" className="text-xs font-bold text-gray-700 block mb-1">
                             특수차량 운임 (원)
                         </label>
-                        <input
+                        <CurrencyInput
                             id="fq-vehicle-cost"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={baseVehicleCost}
-                            onChange={(e) => setBaseVehicleCost(Number(e.target.value) || 0)}
+                            onChange={setBaseVehicleCost}
                             className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
                         />
                     </div>
@@ -1208,13 +1206,10 @@ ${companyName} 아트물류 전담팀입니다.
                         <label htmlFor="fq-labor-cost" className="text-xs font-bold text-gray-700 block mb-1">
                             전문 핸들러 인건비 (원)
                         </label>
-                        <input
+                        <CurrencyInput
                             id="fq-labor-cost"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={laborCost}
-                            onChange={(e) => setLaborCost(Number(e.target.value) || 0)}
+                            onChange={setLaborCost}
                             className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
                         />
                     </div>
@@ -1222,13 +1217,10 @@ ${companyName} 아트물류 전담팀입니다.
                         <label htmlFor="fq-pkg-cost" className="text-xs font-bold text-gray-700 block mb-1">
                             특수 포장비 (원)
                         </label>
-                        <input
+                        <CurrencyInput
                             id="fq-pkg-cost"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={packagingCost}
-                            onChange={(e) => setPackagingCost(Number(e.target.value) || 0)}
+                            onChange={setPackagingCost}
                             className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
                         />
                     </div>
@@ -1236,13 +1228,10 @@ ${companyName} 아트물류 전담팀입니다.
                         <label htmlFor="fq-inst-cost" className="text-xs font-bold text-gray-700 block mb-1">
                             전시장 설치비 (원)
                         </label>
-                        <input
+                        <CurrencyInput
                             id="fq-inst-cost"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={installCost}
-                            onChange={(e) => setInstallCost(Number(e.target.value) || 0)}
+                            onChange={setInstallCost}
                             className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
                         />
                     </div>
@@ -1250,13 +1239,10 @@ ${companyName} 아트물류 전담팀입니다.
                         <label htmlFor="fq-ladder-cost" className="text-xs font-bold text-gray-700 block mb-1">
                             사다리차 장비비 (원)
                         </label>
-                        <input
+                        <CurrencyInput
                             id="fq-ladder-cost"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={ladderCost}
-                            onChange={(e) => setLadderCost(Number(e.target.value) || 0)}
+                            onChange={setLadderCost}
                             className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
                         />
                     </div>
@@ -1265,13 +1251,10 @@ ${companyName} 아트물류 전담팀입니다.
                         <label htmlFor="fq-ins-cost" className="text-xs font-bold text-gray-700 block mb-1">
                             동산물류 적하보험료 (원)
                         </label>
-                        <input
+                        <CurrencyInput
                             id="fq-ins-cost"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={insuranceCost}
-                            onChange={(e) => setInsuranceCost(Number(e.target.value) || 0)}
+                            onChange={setInsuranceCost}
                             className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
                         />
                     </div>
@@ -1279,12 +1262,11 @@ ${companyName} 아트물류 전담팀입니다.
                         <label htmlFor="fq-extra" className="text-xs font-bold text-gray-700 block mb-1">
                             추가 조정 / 할인 (원, 음수=할인)
                         </label>
-                        <input
+                        <CurrencyInput
                             id="fq-extra"
-                            type="number"
-                            step={1000}
+                            allowNegative
                             value={extraAdjustment}
-                            onChange={(e) => setExtraAdjustment(Number(e.target.value) || 0)}
+                            onChange={setExtraAdjustment}
                             className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-mono font-bold focus:outline-none focus:ring-1 focus:ring-black"
                         />
                     </div>
@@ -1352,18 +1334,18 @@ ${companyName} 아트물류 전담팀입니다.
                                         }}
                                         className="sm:col-span-1 px-2 py-1.5 rounded-lg border border-gray-200 bg-white font-mono"
                                     />
-                                    <input
-                                        type="number"
-                                        step={1000}
+                                    <CurrencyInput
+                                        allowNegative
                                         value={ci.unitPrice}
-                                        onChange={(e) => {
-                                            const uVal = Number(e.target.value) || 0;
+                                        onChange={(uVal) => {
                                             setCustomItems((prev) =>
                                                 prev.map((x) =>
                                                     x.id === ci.id ? { ...x, unitPrice: uVal, amount: x.quantity * uVal } : x
                                                 )
                                             );
                                         }}
+                                        placeholder="단가(원)"
+                                        aria-label="자유 항목 단가"
                                         className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white font-mono font-bold"
                                     />
                                     <input
@@ -1711,73 +1693,55 @@ ${companyName} 아트물류 전담팀입니다.
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                     <div>
                         <label htmlFor="cs-labor" className="text-xs font-bold text-gray-700 block mb-1">현장 인건비(원)</label>
-                        <input
+                        <CurrencyInput
                             id="cs-labor"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={costLabor}
-                            onChange={(e) => setCostLabor(Number(e.target.value) || 0)}
+                            onChange={setCostLabor}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
                         />
                     </div>
                     <div>
                         <label htmlFor="cs-fuel" className="text-xs font-bold text-gray-700 block mb-1">유류·통행료(원)</label>
-                        <input
+                        <CurrencyInput
                             id="cs-fuel"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={costFuel}
-                            onChange={(e) => setCostFuel(Number(e.target.value) || 0)}
+                            onChange={setCostFuel}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
                         />
                     </div>
                     <div>
                         <label htmlFor="cs-lodge" className="text-xs font-bold text-gray-700 block mb-1">숙박·식대(원)</label>
-                        <input
+                        <CurrencyInput
                             id="cs-lodge"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={costLodging}
-                            onChange={(e) => setCostLodging(Number(e.target.value) || 0)}
+                            onChange={setCostLodging}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
                         />
                     </div>
                     <div>
                         <label htmlFor="cs-mat" className="text-xs font-bold text-gray-700 block mb-1">포장·자재비(원)</label>
-                        <input
+                        <CurrencyInput
                             id="cs-mat"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={costMaterial}
-                            onChange={(e) => setCostMaterial(Number(e.target.value) || 0)}
+                            onChange={setCostMaterial}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
                         />
                     </div>
                     <div>
                         <label htmlFor="cs-pv" className="text-xs font-bold text-gray-700 block mb-1">협력 용차비(원)</label>
-                        <input
+                        <CurrencyInput
                             id="cs-pv"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={costPartnerVeh}
-                            onChange={(e) => setCostPartnerVeh(Number(e.target.value) || 0)}
+                            onChange={setCostPartnerVeh}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
                         />
                     </div>
                     <div>
                         <label htmlFor="cs-misc" className="text-xs font-bold text-gray-700 block mb-1">기타 실비(원)</label>
-                        <input
+                        <CurrencyInput
                             id="cs-misc"
-                            type="number"
-                            min={0}
-                            step={1000}
                             value={costMisc}
-                            onChange={(e) => setCostMisc(Number(e.target.value) || 0)}
+                            onChange={setCostMisc}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs sm:text-sm font-mono font-bold"
                         />
                     </div>
