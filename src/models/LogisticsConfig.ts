@@ -1,12 +1,14 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import {
     DEFAULT_LOGISTICS_CONFIG,
+    DEFAULT_LOGISTICS_CONSULT_PHONE,
     LogisticsPricingConfig,
     PartnerVehicleItem,
 } from '@/lib/logistics-pricing';
 
 export interface ILogisticsConfig extends LogisticsPricingConfig, Document {
     singletonKey: string;
+    consultPhone?: string;
     partnerVehicles?: PartnerVehicleItem[];
     updatedBy?: string;
     createdAt: Date;
@@ -70,6 +72,7 @@ const LogisticsConfigSchema = new Schema<ILogisticsConfig>(
         monthlyAdminReserve: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.monthlyAdminReserve, min: 0 },
         licenseCapitalTarget: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.licenseCapitalTarget, min: 0 },
         initialCapitalBalance: { type: Number, default: DEFAULT_LOGISTICS_CONFIG.initialCapitalBalance },
+        consultPhone: { type: String, default: DEFAULT_LOGISTICS_CONSULT_PHONE, trim: true },
         partnerVehicles: { type: [PartnerVehicleSchema], default: [] },
         updatedBy: { type: String },
     },

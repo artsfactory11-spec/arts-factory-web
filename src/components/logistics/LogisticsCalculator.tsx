@@ -31,9 +31,10 @@ export { ART_TYPE_LABELS, SIZE_LABELS, formatKoreanCurrency };
 
 interface LogisticsCalculatorProps {
     pricingConfig?: LogisticsPricingConfig;
+    consultPhone?: string;
 }
 
-export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculatorProps) {
+export default function LogisticsCalculator({ pricingConfig, consultPhone }: LogisticsCalculatorProps) {
     const activeConfig = pricingConfig ?? DEFAULT_LOGISTICS_CONFIG;
     const roundTripPct = Math.round(activeConfig.roundTripDiscountRate * 100);
     const consolidationPct = Math.round(activeConfig.consolidationDiscountRate * 100);
@@ -710,6 +711,7 @@ export default function LogisticsCalculator({ pricingConfig }: LogisticsCalculat
                 isOpen={isQuoteModalOpen}
                 initialTab={quoteModalInitialTab}
                 onClose={() => setIsQuoteModalOpen(false)}
+                consultPhone={consultPhone}
                 quoteData={{
                     customerSegment,
                     serviceScope,

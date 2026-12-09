@@ -25,6 +25,7 @@ interface LogisticsQuoteModalProps {
     isOpen: boolean;
     onClose: () => void;
     initialTab?: 'form' | 'print';
+    consultPhone?: string;
     quoteData: {
         customerSegment?: CustomerSegment;
         serviceScope?: ServiceScope;
@@ -57,7 +58,7 @@ interface LogisticsQuoteModalProps {
     };
 }
 
-export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'form', quoteData }: LogisticsQuoteModalProps) {
+export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'form', consultPhone, quoteData }: LogisticsQuoteModalProps) {
     const [activeTab, setActiveTab] = useState<'form' | 'print'>(initialTab);
     const tabSyncKey = `${isOpen}-${initialTab}`;
     const [prevTabSyncKey, setPrevTabSyncKey] = useState(tabSyncKey);
@@ -543,7 +544,8 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
 
                                     {status === 'error' && (
                                         <p role="alert" className="text-xs text-red-600 font-bold text-center">
-                                            {errorMessage || '접수 중 일시적인 오류가 발생했습니다. 다시 시도해 주시거나 유선(062-224-0801)으로 문의해 주세요.'}
+                                            {errorMessage ||
+                                                `접수 중 일시적인 오류가 발생했습니다. 다시 시도해 주시거나 유선(${consultPhone || settings?.phone || '062-224-0801'})으로 문의해 주세요.`}
                                         </p>
                                     )}
 

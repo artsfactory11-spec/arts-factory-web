@@ -136,6 +136,14 @@ export interface LogisticsPricingConfig {
     initialCapitalBalance: number;
 }
 
+export const DEFAULT_LOGISTICS_CONSULT_PHONE = '062-224-0801';
+
+export function formatTelHref(phone?: string | null): string {
+    const raw = (phone || DEFAULT_LOGISTICS_CONSULT_PHONE).trim();
+    const cleaned = raw.replace(/\./g, '-').replace(/[^0-9+\-]/g, '');
+    return cleaned || DEFAULT_LOGISTICS_CONSULT_PHONE;
+}
+
 export const DEFAULT_LOGISTICS_CONFIG: LogisticsPricingConfig = {
     local1Ton: 280000,
     local2_5Ton: 420000,

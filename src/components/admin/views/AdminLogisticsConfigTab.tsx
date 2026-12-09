@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Plus, RotateCcw, Save, Sliders, Trash2, Truck, Wallet } from 'lucide-react';
+import { PhoneCall, Plus, RotateCcw, Save, Sliders, Trash2, Truck, Wallet } from 'lucide-react';
 import {
     DEFAULT_LOGISTICS_CONFIG,
+    DEFAULT_LOGISTICS_CONSULT_PHONE,
     LogisticsPricingConfig,
     PartnerVehicleItem,
     REGION_LABELS,
@@ -58,6 +59,8 @@ export default function AdminLogisticsConfigTab({ onSaved }: AdminLogisticsConfi
     const toast = useToast();
     const confirm = useConfirm();
     const [config, setConfig] = useState<LogisticsPricingConfig>({ ...DEFAULT_LOGISTICS_CONFIG });
+    const [consultPhone, setConsultPhone] = useState<string>('');
+    const [effectiveConsultPhone, setEffectiveConsultPhone] = useState<string>(DEFAULT_LOGISTICS_CONSULT_PHONE);
     const [partnerVehicles, setPartnerVehicles] = useState<PartnerVehicleItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -69,6 +72,8 @@ export default function AdminLogisticsConfigTab({ onSaved }: AdminLogisticsConfi
             if (res.success && res.config) {
                 setConfig(res.config);
                 setPartnerVehicles(res.partnerVehicles || []);
+                setConsultPhone(res.rawConsultPhone ?? res.consultPhone ?? '');
+                setEffectiveConsultPhone(res.consultPhone || DEFAULT_LOGISTICS_CONSULT_PHONE);
             }
             setLoading(false);
         });
@@ -120,15 +125,20 @@ export default function AdminLogisticsConfigTab({ onSaved }: AdminLogisticsConfi
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setSaving(true);
-        const res = await updateLogisticsPricingConfig({ ...config, partnerVehicles });
+        const res = await updateLogisticsPricingConfig({ ...config, consultPhone, partnerVehicles });
         setSaving(false);
         if (res.success) {
             const validPartners = partnerVehicles.filter(
                 (pv) => pv.companyName.trim() && pv.driverName.trim() && pv.phone.trim() && pv.vehicleSpec.trim()
             );
             setPartnerVehicles(validPartners);
+            const refreshed = await getLogisticsPricingConfig();
+            if (refreshed.success) {
+                setConsultPhone(refreshed.rawConsultPhone ?? '');
+                setEffectiveConsultPhone(refreshed.consultPhone || DEFAULT_LOGISTICS_CONSULT_PHONE);
+            }
             onSaved?.(config, validPartners);
-            toast.success('물류 단가표·고정비·협력 용차 풀이 DB에 저장되었습니다.');
+            toast.success('상담 전화번호·단가표·고정비·협력 용차 풀이 DB에 저장되었습니다.');
         } else {
             toast.error(res.error || '단가표 저장에 실패했습니다.');
         }
@@ -177,6 +187,41 @@ export default function AdminLogisticsConfigTab({ onSaved }: AdminLogisticsConfi
                         <Save className="w-4 h-4" />
                         {saving ? '저장 중...' : '단가표 DB 저장'}
                     </button>
+                </div>
+            </div>
+
+            {/* 0. 아트물류 전담 상담 전화번호 설정 */}
+            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-[#C5A059]/30 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                    <h4 className="text-sm font-black text-black flex items-center gap-2">
+                        <PhoneCall className="w-4 h-4 text-[#C5A059]" />
+                        아트물류 전담 상담 연결 전화번호
+                    </h4>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F4F1EE] text-xs font-mono font-bold text-[#121212]">
+                        현재 공개 적용 번호: <span className="text-[#9e7c38]">{effectiveConsultPhone}</span>
+                    </span>
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                    <div>
+                        <label htmlFor="cfg-consult-phone" className="text-xs font-bold text-gray-700 block mb-1">
+                            물류 전담 직통번호 / 담당자 연락처
+                        </label>
+                        <input
+                            id="cfg-consult-phone"
+                            type="tel"
+                            value={consultPhone}
+                            onChange={(e) => setConsultPhone(e.target.value)}
+                            placeholder="예: 062-224-0801 또는 010-1234-5678"
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-mono font-bold text-black focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                        <p className="text-[11px] text-gray-500 mt-1.5">
+                            저장 즉시 공개 `/logistics` 페이지의 <strong>[유선 즉시 상담]</strong>과 하단 <strong>[전담 센터 연결]</strong> 버튼에 반영됩니다.
+                        </p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-xs text-gray-700 leading-relaxed">
+                        <p className="font-bold text-black mb-1">※ 자동 폴백 안내</p>
+                        입력란을 비워두고 저장하면 <strong>[플랫폼 설정]</strong>에 등록된 회사 대표번호로 자동 연결됩니다. 물류 전담 직통 전화나 현장 담당자 휴대폰을 별도 운영하실 때 입력해 주세요.
+                    </div>
                 </div>
             </div>
 

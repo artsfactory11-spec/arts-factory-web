@@ -3,7 +3,7 @@ import { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft, MessageSquareText } from 'lucide-react';
 import LogisticsCalculator from '@/components/logistics/LogisticsCalculator';
-import { fetchLogisticsConfig } from '@/lib/queries';
+import { fetchLogisticsPageConfig } from '@/lib/queries';
 
 export const revalidate = 60;
 
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default async function LogisticsCalculatorPage() {
-    const pricingConfig = await fetchLogisticsConfig();
+    const { config: pricingConfig, consultPhone } = await fetchLogisticsPageConfig();
 
     return (
         <main className="min-h-screen bg-[#F4F1EE] text-[#121212] selection:bg-[#C5A059] selection:text-white">
@@ -45,7 +45,7 @@ export default async function LogisticsCalculatorPage() {
                     </div>
                 }
             >
-                <LogisticsCalculator pricingConfig={pricingConfig} />
+                <LogisticsCalculator pricingConfig={pricingConfig} consultPhone={consultPhone} />
             </Suspense>
         </main>
     );

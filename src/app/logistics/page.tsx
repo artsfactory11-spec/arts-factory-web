@@ -5,7 +5,7 @@ import ServiceLineup from '@/components/logistics/ServiceLineup';
 import TrustBadges from '@/components/logistics/TrustBadges';
 import LogisticsSOP from '@/components/logistics/LogisticsSOP';
 import LogisticsFAQ from '@/components/logistics/LogisticsFAQ';
-import { fetchLogisticsConfig } from '@/lib/queries';
+import { fetchLogisticsPageConfig } from '@/lib/queries';
 
 export const revalidate = 60;
 
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export default async function LogisticsPage() {
-    const pricingConfig = await fetchLogisticsConfig();
+    const { config: pricingConfig, consultPhone } = await fetchLogisticsPageConfig();
 
     return (
         <main className="min-h-screen bg-[#F4F1EE] text-[#121212] selection:bg-[#C5A059] selection:text-white">
@@ -30,7 +30,7 @@ export default async function LogisticsPage() {
             <LogisticsHero />
 
             {/* 2. ① 30초 간편 상담 요청 (#quick-consult) */}
-            <QuickConsultSection />
+            <QuickConsultSection consultPhone={consultPhone} />
 
             {/* 3. 4대 아트물류 서비스 상품 라인업 & 자동 견적 연결 */}
             <ServiceLineup pricingConfig={pricingConfig} />
@@ -42,7 +42,7 @@ export default async function LogisticsPage() {
             <LogisticsSOP />
 
             {/* 6. 자주 묻는 질문 (FAQ) */}
-            <LogisticsFAQ />
+            <LogisticsFAQ consultPhone={consultPhone} />
         </main>
     );
 }

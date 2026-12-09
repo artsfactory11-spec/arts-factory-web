@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, PhoneCall, Mail } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { DEFAULT_LOGISTICS_CONSULT_PHONE, formatTelHref } from '@/lib/logistics-pricing';
 
 const faqs = [
     {
@@ -10,8 +11,8 @@ const faqs = [
         a: '베이직 아트 운송은 미술품 전용 탑차와 핸들러 2인이 지정 장소까지 안전하게 하차·인계해 드리는 운송 단독 상품(35~45만 원~)입니다. 전시장 벽면 설치(DP)까지 포함하시는 경우, 작품 고정 2인 + 수평·큐레이션 조율 1인으로 구성된 3인 1조가 필수 투입되어 레이저 레벨 시공까지 완료합니다.',
     },
     {
-        q: '작가협회·미술연합회 단체전이나 지방 아트페어 합적(혼적) 셔틀 이용이 가능한가요?',
-        a: '네, 광주·호남 거점을 중심으로 수도권·영남·충청권을 잇는 지방 정기 혼적 셔틀을 운영하고 있습니다. 협회 단체전이나 미대 졸업전시회, 아트페어 참가 시 작품 3~5점 기준 1인 20~35만 원대의 합리적인 비용으로 단독 배차 대비 운임을 크게 절감할 수 있습니다.',
+        q: '작품 1점 소량이나 작가협회·미술연합회 단체전도 지방 합적(혼적) 셔틀 이용이 가능한가요?',
+        a: '네, 광주·호남 거점을 중심으로 수도권·영남·충청권을 잇는 지방 정기 혼적 셔틀을 운영하고 있습니다. 개인 작가님의 작품 1점 소량 발송부터 협회 단체전·미대 졸업전시회·아트페어 참가(3~5점 기준 1인 20~35만 원대)까지 단독 배차 대비 운임을 크게 절감하며 안전하게 이용하실 수 있습니다.',
     },
     {
         q: '국공립 미술관이나 지자체·경찰서·법원 등 관공서 비교견적서 발급이 가능한가요?',
@@ -27,8 +28,16 @@ const faqs = [
     },
 ];
 
-export default function LogisticsFAQ() {
+interface LogisticsFAQProps {
+    consultPhone?: string;
+}
+
+export default function LogisticsFAQ({
+    consultPhone = DEFAULT_LOGISTICS_CONSULT_PHONE,
+}: LogisticsFAQProps) {
     const [openIndex, setOpenIndex] = useState<number | null>(0);
+    const displayPhone = consultPhone.trim() || DEFAULT_LOGISTICS_CONSULT_PHONE;
+    const telHref = formatTelHref(displayPhone);
 
     return (
         <section className="py-20 lg:py-32 bg-[#F4F1EE] border-t border-[#121212]/10">
@@ -103,11 +112,11 @@ export default function LogisticsFAQ() {
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                         <a
-                            href="tel:062-224-0801"
+                            href={`tel:${telHref}`}
                             className="px-5 py-3 rounded-full bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold transition-colors flex items-center gap-2"
                         >
                             <PhoneCall className="w-3.5 h-3.5" />
-                            전담 센터 연결
+                            전담 센터 연결 ({displayPhone})
                         </a>
                         <a
                             href="#quick-consult"

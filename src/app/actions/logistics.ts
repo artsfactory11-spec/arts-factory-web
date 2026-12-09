@@ -30,6 +30,7 @@ import {
     ArtworkItem,
     CustomerSegment,
     DEFAULT_LOGISTICS_CONFIG,
+    DEFAULT_LOGISTICS_CONSULT_PHONE,
     ElevatorType,
     FrameMaterial,
     InstallationOption,
@@ -94,10 +95,27 @@ const CREATE_QUOTE_SCHEMA = {
 async function loadPricingConfigInternal(): Promise<{
     config: LogisticsPricingConfig;
     partnerVehicles: PartnerVehicleItem[];
+    consultPhone: string;
+    rawConsultPhone: string;
 }> {
-    const doc = await LogisticsConfig.findOne({ singletonKey: 'default' })
-        .lean<(Partial<LogisticsPricingConfig> & { partnerVehicles?: PartnerVehicleItem[] }) | null>();
-    if (!doc) return { config: { ...DEFAULT_LOGISTICS_CONFIG }, partnerVehicles: [] };
+    const [doc, settings] = await Promise.all([
+        LogisticsConfig.findOne({ singletonKey: 'default' })
+            .lean<(Partial<LogisticsPricingConfig> & { partnerVehicles?: PartnerVehicleItem[]; consultPhone?: string }) | null>(),
+        Settings.findOne({}).select('phone').lean<{ phone?: string } | null>(),
+    ]);
+
+    const fallbackPhone =
+        (typeof settings?.phone === 'string' && settings.phone.trim()) || DEFAULT_LOGISTICS_CONSULT_PHONE;
+
+    if (!doc) {
+        return {
+            config: { ...DEFAULT_LOGISTICS_CONFIG },
+            partnerVehicles: [],
+            consultPhone: fallbackPhone,
+            rawConsultPhone: '',
+        };
+    }
+
     const merged: LogisticsPricingConfig = { ...DEFAULT_LOGISTICS_CONFIG };
     (Object.keys(DEFAULT_LOGISTICS_CONFIG) as (keyof LogisticsPricingConfig)[]).forEach((key) => {
         const val = doc[key];
@@ -108,7 +126,10 @@ async function loadPricingConfigInternal(): Promise<{
     const partnerVehicles = Array.isArray(doc.partnerVehicles)
         ? (JSON.parse(JSON.stringify(doc.partnerVehicles)) as PartnerVehicleItem[])
         : [];
-    return { config: merged, partnerVehicles };
+    const rawConsultPhone = typeof doc.consultPhone === 'string' ? doc.consultPhone.trim() : '';
+    const consultPhone = rawConsultPhone || fallbackPhone;
+
+    return { config: merged, partnerVehicles, consultPhone, rawConsultPhone };
 }
 
 function sanitizeCustomItems(raw?: LogisticsCustomLineItem[]): LogisticsCustomLineItem[] {
@@ -722,21 +743,34 @@ export async function deleteLogisticsQuote(id: string) {
 export async function getLogisticsPricingConfig() {
     try {
         const conn = await dbConnect();
-        if (!conn) return { success: true, config: { ...DEFAULT_LOGISTICS_CONFIG }, partnerVehicles: [] as PartnerVehicleItem[] };
-        const { config, partnerVehicles } = await loadPricingConfigInternal();
-        return { success: true, config, partnerVehicles };
+        if (!conn) {
+            return {
+                success: true,
+                config: { ...DEFAULT_LOGISTICS_CONFIG },
+                partnerVehicles: [] as PartnerVehicleItem[],
+                consultPhone: DEFAULT_LOGISTICS_CONSULT_PHONE,
+                rawConsultPhone: '',
+            };
+        }
+        const { config, partnerVehicles, consultPhone, rawConsultPhone } = await loadPricingConfigInternal();
+        return { success: true, config, partnerVehicles, consultPhone, rawConsultPhone };
     } catch (error: unknown) {
         return {
             success: false,
             error: getErrorMessage(error),
             config: { ...DEFAULT_LOGISTICS_CONFIG },
             partnerVehicles: [] as PartnerVehicleItem[],
+            consultPhone: DEFAULT_LOGISTICS_CONSULT_PHONE,
+            rawConsultPhone: '',
         };
     }
 }
 
 export async function updateLogisticsPricingConfig(
-    input: Partial<LogisticsPricingConfig> & { partnerVehicles?: PartnerVehicleItem[] }
+    input: Partial<LogisticsPricingConfig> & {
+        partnerVehicles?: PartnerVehicleItem[];
+        consultPhone?: string;
+    }
 ) {
     try {
         const auth = await requireAdmin();
@@ -770,6 +804,14 @@ export async function updateLogisticsPricingConfig(
         }
         if (typeof updateSet.dpMinHandlers === 'number') {
             updateSet.dpMinHandlers = Math.min(Math.max(Math.floor(updateSet.dpMinHandlers), 1), 10);
+        }
+
+        if (input.consultPhone !== undefined) {
+            const cleanedPhone = String(input.consultPhone)
+                .trim()
+                .replace(/[^0-9+\-.\s()]/g, '')
+                .slice(0, 30);
+            updateSet.consultPhone = cleanedPhone;
         }
 
         if (Array.isArray(input.partnerVehicles)) {

@@ -7,7 +7,11 @@ import Notice from "@/models/Notice";
 import Order from "@/models/Order";
 import LogisticsConfig from "@/models/LogisticsConfig";
 import { PUBLIC_ARTIST_PROJECTION, SAFE_USER_PROJECTION, isValidObjectId } from "@/lib/auth-guards";
-import { DEFAULT_LOGISTICS_CONFIG, LogisticsPricingConfig } from "@/lib/logistics-pricing";
+import {
+    DEFAULT_LOGISTICS_CONFIG,
+    DEFAULT_LOGISTICS_CONSULT_PHONE,
+    LogisticsPricingConfig,
+} from "@/lib/logistics-pricing";
 
 /**
  * Pure server-side data fetchers for Server Components.
@@ -26,25 +30,54 @@ export async function fetchSiteSettings() {
     }
 }
 
-export async function fetchLogisticsConfig(): Promise<LogisticsPricingConfig> {
+export async function fetchLogisticsPageConfig(): Promise<{
+    config: LogisticsPricingConfig;
+    consultPhone: string;
+}> {
     try {
         const conn = await dbConnect();
-        if (!conn) return { ...DEFAULT_LOGISTICS_CONFIG };
-        const doc = await LogisticsConfig.findOne({ singletonKey: "default" })
-            .lean<Partial<LogisticsPricingConfig> | null>();
-        if (!doc) return { ...DEFAULT_LOGISTICS_CONFIG };
+        if (!conn) {
+            return {
+                config: { ...DEFAULT_LOGISTICS_CONFIG },
+                consultPhone: DEFAULT_LOGISTICS_CONSULT_PHONE,
+            };
+        }
+        const [doc, settings] = await Promise.all([
+            LogisticsConfig.findOne({ singletonKey: "default" })
+                .lean<(Partial<LogisticsPricingConfig> & { consultPhone?: string }) | null>(),
+            Settings.findOne({}).select("phone").lean<{ phone?: string } | null>(),
+        ]);
+
         const merged: LogisticsPricingConfig = { ...DEFAULT_LOGISTICS_CONFIG };
-        (Object.keys(DEFAULT_LOGISTICS_CONFIG) as (keyof LogisticsPricingConfig)[]).forEach((key) => {
-            const val = doc[key];
-            if (typeof val === "number" && Number.isFinite(val)) {
-                merged[key] = val;
-            }
-        });
-        return merged;
+        if (doc) {
+            (Object.keys(DEFAULT_LOGISTICS_CONFIG) as (keyof LogisticsPricingConfig)[]).forEach((key) => {
+                const val = doc[key];
+                if (typeof val === "number" && Number.isFinite(val)) {
+                    merged[key] = val;
+                }
+            });
+        }
+
+        const customPhone = typeof doc?.consultPhone === "string" ? doc.consultPhone.trim() : "";
+        const fallbackPhone =
+            (typeof settings?.phone === "string" && settings.phone.trim()) || DEFAULT_LOGISTICS_CONSULT_PHONE;
+
+        return {
+            config: merged,
+            consultPhone: customPhone || fallbackPhone,
+        };
     } catch (error) {
-        console.error("fetchLogisticsConfig error:", error);
-        return { ...DEFAULT_LOGISTICS_CONFIG };
+        console.error("fetchLogisticsPageConfig error:", error);
+        return {
+            config: { ...DEFAULT_LOGISTICS_CONFIG },
+            consultPhone: DEFAULT_LOGISTICS_CONSULT_PHONE,
+        };
     }
+}
+
+export async function fetchLogisticsConfig(): Promise<LogisticsPricingConfig> {
+    const { config } = await fetchLogisticsPageConfig();
+    return config;
 }
 
 export async function fetchApprovedArtists() {

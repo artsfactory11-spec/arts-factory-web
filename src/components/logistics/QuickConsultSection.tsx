@@ -19,15 +19,25 @@ import {
 import {
     CUSTOMER_SEGMENT_LABELS,
     CustomerSegment,
+    DEFAULT_LOGISTICS_CONSULT_PHONE,
     REGION_LABELS,
     Region,
     SERVICE_PACKAGE_LABELS,
     ServicePackage,
+    formatTelHref,
 } from '@/lib/logistics-pricing';
 import { createQuickLogisticsConsult } from '@/app/actions/logistics';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 
-export default function QuickConsultSection() {
+interface QuickConsultSectionProps {
+    consultPhone?: string;
+}
+
+export default function QuickConsultSection({
+    consultPhone = DEFAULT_LOGISTICS_CONSULT_PHONE,
+}: QuickConsultSectionProps) {
+    const displayPhone = consultPhone.trim() || DEFAULT_LOGISTICS_CONSULT_PHONE;
+    const telHref = formatTelHref(displayPhone);
     const [customerSegment, setCustomerSegment] = useState<CustomerSegment>('association');
     const [servicePackage, setServicePackage] = useState<ServicePackage>('transport_dp');
     const [originRegion, setOriginRegion] = useState<Region>('jeolla');
@@ -547,11 +557,11 @@ export default function QuickConsultSection() {
                                 {status === 'submitting' ? '상담 접수 중...' : '간편 물류 상담 바로 신청하기'}
                             </button>
                             <a
-                                href="tel:062-224-0801"
+                                href={`tel:${telHref}`}
                                 className="w-full sm:w-auto px-6 py-4 rounded-full bg-white border border-gray-300 hover:border-black text-[#121212] text-sm font-bold transition-colors flex items-center justify-center gap-2"
                             >
                                 <PhoneCall className="w-4 h-4 text-[#C5A059]" />
-                                유선 즉시 상담 (062-224-0801)
+                                유선 즉시 상담 ({displayPhone})
                             </a>
                         </div>
                     </form>
