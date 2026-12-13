@@ -34,14 +34,20 @@ export async function getActiveNotices() {
     try {
         await dbConnect();
         const now = new Date();
-        // YYYY-MM-DD 입력이 UTC 00:00:00으로 저장된 경우에도 종료일 하루 전체(KST 기준) 유효하도록 보정
-        const startOfTodayUtc = new Date(now);
-        startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+        // KST 오늘 날짜 기준(YYYY-MM-DD가 UTC 00:00:00으로 저장되므로 KST 당일 00:00~23:59 모두 노출되도록 보정)
+        const kstYmd = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Seoul',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).format(now);
+        const startOfTodayKstAsUtc = new Date(`${kstYmd}T00:00:00.000Z`);
+        const endOfTodayKstAsUtc = new Date(`${kstYmd}T23:59:59.999Z`);
 
         const notices = await Notice.find({
             isActive: true,
-            startDate: { $lte: now },
-            endDate: { $gte: startOfTodayUtc },
+            startDate: { $lte: endOfTodayKstAsUtc },
+            endDate: { $gte: startOfTodayKstAsUtc },
         })
             .sort({ priority: -1, createdAt: -1 })
             .limit(50)

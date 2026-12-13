@@ -93,6 +93,7 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
         if (!file) return;
 
         setLoading(true);
+        const prevPreview = type === 'avatar' ? avatarPreview : signaturePreview;
         let objectUrl: string | null = null;
         try {
             objectUrl = URL.createObjectURL(file);
@@ -113,9 +114,12 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
             }));
         } catch (error) {
             console.error("Image upload failed:", error);
+            if (type === 'avatar') setAvatarPreview(prevPreview || '');
+            else setSignaturePreview(prevPreview);
             setError(error instanceof Error ? error.message : "이미지 업로드에 실패했습니다.");
         } finally {
             if (objectUrl) URL.revokeObjectURL(objectUrl);
+            e.target.value = '';
             setLoading(false);
         }
     };
@@ -285,7 +289,7 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
                             <h3 className="text-2xl font-bold text-gray-900 tracking-tight">{isEdit ? '작가 정보 수정' : '작가 상세 정보'}</h3>
                             <button
                                 type="submit"
-                                disabled={loading}
+                                disabled={loading || success}
                                 className="flex items-center gap-2 px-6 py-3 bg-black text-white rounded-xl text-sm font-bold hover:bg-gray-800 active:scale-95 transition-all shadow-xl shadow-gray-200 disabled:bg-gray-300"
                             >
                                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> :
@@ -334,7 +338,10 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
                             </div>
 
                             <div className="space-y-2.5 px-1">
-                                <label htmlFor="email" className="text-sm font-bold text-gray-900 ml-1">이메일 주소 (ID) <span className="text-gray-600 font-normal text-xs">(자동생성 가능)</span></label>
+                                <label htmlFor="email" className="text-sm font-bold text-gray-900 ml-1">
+                                    이메일 주소 (ID){' '}
+                                    {!isEdit && <span className="text-gray-600 font-normal text-xs">(자동생성 가능)</span>}
+                                </label>
                                 <div className="relative">
                                     <Mail className="absolute left-5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600" />
                                     <input
@@ -343,7 +350,7 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
                                         name="email"
                                         value={formData.email}
                                         onChange={handleInputChange}
-                                        placeholder="비워두면 시스템이 임시 ID를 생성합니다"
+                                        placeholder={isEdit ? '작가 로그인 이메일' : '비워두면 시스템이 임시 ID를 생성합니다'}
                                         className="w-full pl-12 pr-5 py-4 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-gray-900 font-medium transition-all outline-none shadow-sm placeholder:text-gray-600"
                                     />
                                 </div>

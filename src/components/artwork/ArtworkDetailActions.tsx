@@ -1,11 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { Heart, BarChart2 } from 'lucide-react';
-import { useSession } from 'next-auth/react';
-import { toggleWishlist } from '@/app/actions/wishlist';
-import { toggleGuestWishlistId, useGuestWishlistIds } from '@/lib/guest-wishlist';
 import { useCompare } from '@/context/CompareContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { useToast } from '@/components/common/UIProvider';
 
 interface ArtworkDetailActionsProps {
@@ -27,30 +25,18 @@ export default function ArtworkDetailActions({
     artwork,
     initialIsWished = false,
 }: ArtworkDetailActionsProps) {
-    const { data: session } = useSession();
     const toast = useToast();
-    const guestWishlistIds = useGuestWishlistIds();
+    const { isWished: checkWished, toggle: toggleWish } = useWishlist();
     const { addToCompare, removeFromCompare, isInCompare } = useCompare();
-    const [wishedOverride, setWishedOverride] = useState<boolean | null>(null);
 
-    const isWished = session
-        ? wishedOverride ?? initialIsWished
-        : guestWishlistIds.includes(artwork._id);
+    const isWished = checkWished(artwork._id, initialIsWished);
     const isCompared = isInCompare(artwork._id);
 
     const handleWishToggle = async () => {
-        if (!session) {
-            const added = toggleGuestWishlistId(artwork._id);
-            toast.success(added ? '위시리스트에 담았습니다.' : '위시리스트에서 제외했습니다.');
-            return;
-        }
-        const prev = isWished;
-        setWishedOverride(!prev);
-        const res = await toggleWishlist(artwork._id);
+        const res = await toggleWish(artwork._id);
         if (res.success) {
             toast.success(res.isWished ? '위시리스트에 담았습니다.' : '위시리스트에서 제외했습니다.');
         } else {
-            setWishedOverride(prev);
             toast.error(res.error || '처리 중 오류가 발생했습니다.');
         }
     };

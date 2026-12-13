@@ -169,42 +169,63 @@ export async function createOrder(params: CreateOrderParams) {
         const orderNumber = `AF-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
 
         const artworkIds = verifiedItems.map((i) => i.artwork_id);
-        const reserveResult = await Artwork.updateMany(
-            {
-                _id: { $in: artworkIds },
-                status: 'approved',
-                $or: [{ rental_status: 'available' }, { rental_status: { $exists: false } }],
-            },
-            { $set: { rental_status: 'processing' } }
-        );
-
-        if (reserveResult.modifiedCount !== artworkIds.length) {
-            await Artwork.updateMany(
-                { _id: { $in: artworkIds }, rental_status: 'processing' },
-                { $set: { rental_status: 'available' } }
-            );
-            return { success: false, error: "다른 고객이 방금 주문을 진행한 작품이 포함되어 있습니다." };
+        const reservedIds: string[] = [];
+        for (const aid of artworkIds) {
+            const reserved = await Artwork.findOneAndUpdate(
+                {
+                    _id: aid,
+                    status: 'approved',
+                    $or: [
+                        { rental_status: 'available' },
+                        { rental_status: null },
+                        { rental_status: { $exists: false } },
+                    ],
+                },
+                { $set: { rental_status: 'processing' } },
+                { new: true }
+            ).select('_id');
+            if (!reserved) {
+                if (reservedIds.length > 0) {
+                    await Artwork.updateMany(
+                        { _id: { $in: reservedIds }, rental_status: 'processing' },
+                        { $set: { rental_status: 'available' } }
+                    );
+                }
+                return { success: false, error: "다른 고객이 방금 주문을 진행한 작품이 포함되어 있습니다." };
+            }
+            reservedIds.push(aid);
         }
 
-        const order = await Order.create({
-            order_number: orderNumber,
-            ...(sessionUserId ? { user_id: sessionUserId } : {}),
-            is_guest: !sessionUserId,
-            ...(guestEmail ? { guest_email: guestEmail } : {}),
-            items: verifiedItems,
-            total_amount,
-            payment_method: 'bank_transfer',
-            depositor_name: depositorName,
-            status: 'pending_deposit',
-            shipping_address: {
-                recipient,
-                phone,
-                address,
-                detailAddress,
-                zipCode,
-            },
-            bank_info: bankInfo,
-        });
+        let order;
+        try {
+            order = await Order.create({
+                order_number: orderNumber,
+                ...(sessionUserId ? { user_id: sessionUserId } : {}),
+                is_guest: !sessionUserId,
+                ...(guestEmail ? { guest_email: guestEmail } : {}),
+                items: verifiedItems,
+                total_amount,
+                payment_method: 'bank_transfer',
+                depositor_name: depositorName,
+                status: 'pending_deposit',
+                shipping_address: {
+                    recipient,
+                    phone,
+                    address,
+                    detailAddress,
+                    zipCode,
+                },
+                bank_info: bankInfo,
+            });
+        } catch (createErr) {
+            if (reservedIds.length > 0) {
+                await Artwork.updateMany(
+                    { _id: { $in: reservedIds }, rental_status: 'processing' },
+                    { $set: { rental_status: 'available' } }
+                );
+            }
+            throw createErr;
+        }
 
         if (sessionUserId && params.save_address) {
             await User.findByIdAndUpdate(sessionUserId, {
@@ -219,9 +240,13 @@ export async function createOrder(params: CreateOrderParams) {
             link: '/admin?tab=orders',
         });
 
+        revalidatePath('/');
         revalidatePath('/admin');
         revalidatePath('/mypage');
         revalidatePath('/gallery');
+        for (const aid of artworkIds) {
+            revalidatePath(`/artwork/${aid}`);
+        }
 
         return {
             success: true,
@@ -272,9 +297,13 @@ export async function cancelMyPendingOrder(orderId: string) {
             );
         }
 
+        revalidatePath('/');
         revalidatePath('/mypage');
         revalidatePath('/gallery');
         revalidatePath('/admin');
+        for (const aid of artworkIds) {
+            revalidatePath(`/artwork/${String(aid)}`);
+        }
         return { success: true };
     } catch (error: unknown) {
         console.error("Cancel Order Error:", error);
@@ -296,6 +325,7 @@ export async function confirmDeposit(orderId: string) {
 
         let confirmedOrderUserId: string | null = null;
         let confirmedOrderNumber = '';
+        let confirmedItems: Array<{ artworkId: string; title: string; type: string }> = [];
 
         const applyConfirmation = async (session?: mongoose.ClientSession) => {
             const opt = session ? { session } : {};
@@ -309,6 +339,13 @@ export async function confirmDeposit(orderId: string) {
             }
             confirmedOrderUserId = order.user_id ? order.user_id.toString() : null;
             confirmedOrderNumber = order.order_number || '';
+            confirmedItems = (order.items || []).map(
+                (item: { artwork_id: unknown; type: string; snapshot?: { title?: string } }) => ({
+                    artworkId: String(item.artwork_id),
+                    title: item.snapshot?.title || '작품',
+                    type: item.type,
+                })
+            );
 
             for (const item of order.items) {
                 if (item.type === 'rental') {
@@ -390,8 +427,35 @@ export async function confirmDeposit(orderId: string) {
             });
         }
 
+        // 작가에게 작품 판매·렌탈 확정 알림 발송
+        if (confirmedItems.length > 0) {
+            const confirmedArtworkDocs = await Artwork.find({
+                _id: { $in: confirmedItems.map((i) => i.artworkId) },
+            })
+                .select('_id artist_id title')
+                .lean<Array<{ _id: { toString(): string }; artist_id?: { toString(): string }; title?: string }>>();
+            const artistByArtwork = new Map(
+                confirmedArtworkDocs.map((doc) => [doc._id.toString(), doc.artist_id?.toString() || ''])
+            );
+            for (const item of confirmedItems) {
+                const artistId = artistByArtwork.get(item.artworkId);
+                if (artistId) {
+                    const kindLabel = item.type === 'rental' ? '렌탈' : '판매';
+                    await createNotificationInternal({
+                        recipient_id: artistId,
+                        type: 'order',
+                        title: `작품 ${kindLabel}이 확정되었습니다.`,
+                        message: `[${item.title}] 작품의 ${kindLabel} 주문(${confirmedOrderNumber || orderId.slice(-6)}) 입금이 확인되었습니다. 정산 내역에서 확인해 주세요.`,
+                        link: '/partner?tab=sales',
+                    });
+                }
+                revalidatePath(`/artwork/${item.artworkId}`);
+            }
+        }
+
         revalidatePath('/admin');
         revalidatePath('/mypage');
+        revalidatePath('/partner');
         revalidatePath('/gallery');
         revalidatePath('/');
         return { success: true };
@@ -449,21 +513,26 @@ export async function updateOrderStatus(
         }
 
         // 주문 취소 시 선점되었던 작품 상태 복구
+        const orderArtworkIds = (order.items || []).map((item: { artwork_id: unknown }) => item.artwork_id);
         if (status === 'cancelled') {
-            const artworkIds = order.items.map((item: { artwork_id: unknown }) => item.artwork_id);
             await Artwork.updateMany(
-                { _id: { $in: artworkIds }, rental_status: { $in: ['processing', 'rented', 'sold'] } },
+                { _id: { $in: orderArtworkIds }, rental_status: { $in: ['processing', 'rented', 'sold'] } },
                 { $set: { rental_status: 'available' } }
             );
             await Subscription.updateMany(
-                { order_id: order._id, status: 'active' },
+                { order_id: order._id, status: { $in: ['active', 'overdue', 'pending_approve'] } },
                 { $set: { status: 'cancelled' } }
             );
         }
 
+        revalidatePath('/');
         revalidatePath('/admin');
         revalidatePath('/mypage');
+        revalidatePath('/partner');
         revalidatePath('/gallery');
+        for (const aid of orderArtworkIds) {
+            revalidatePath(`/artwork/${String(aid)}`);
+        }
         return { success: true };
     } catch (error: unknown) {
         console.error("Update Order Status Error:", error);
@@ -653,8 +722,12 @@ export async function cancelGuestPendingOrder(orderNumber: string, phone: string
             );
         }
 
+        revalidatePath('/');
         revalidatePath('/admin');
         revalidatePath('/gallery');
+        for (const aid of artworkIds) {
+            revalidatePath(`/artwork/${String(aid)}`);
+        }
         return { success: true };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error, "주문 취소에 실패했습니다.") };

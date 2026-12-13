@@ -21,6 +21,7 @@ import {
     Video,
     Landmark,
     ExternalLink,
+    Trash2,
 } from 'lucide-react';
 import { updateArtistProfile, getArtistProfileById } from '@/app/actions/user';
 
@@ -100,6 +101,8 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                 });
                 setAvatarPreview(a.avatar_url || '');
                 setSignaturePreview(a.signature_url || null);
+            } else if (active && !res.success) {
+                setError(res.error || '작가 프로필을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');
             }
             if (active) setInitialLoading(false);
         };
@@ -168,7 +171,39 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
         }
     };
 
+    const handleRemoveImage = async (type: 'avatar' | 'signature') => {
+        const prevUrl = type === 'avatar' ? avatarPreview : signaturePreview;
+        if (!prevUrl) return;
+        setUploadingType(type);
+        setError('');
+        try {
+            const res = await updateArtistProfile(artistId, {
+                [type === 'avatar' ? 'avatar_url' : 'signature_url']: '',
+            });
+            if (!res.success) {
+                throw new Error(res.error || '이미지 제거에 실패했습니다.');
+            }
+            if (type === 'avatar') setAvatarPreview('');
+            else setSignaturePreview(null);
+            deleteStorageFileByUrl(prevUrl).catch(() => {});
+            toast.success(type === 'avatar' ? '프로필 사진이 제거되었습니다.' : '작가 서명이 제거되었습니다.');
+            router.refresh();
+        } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : '이미지 제거 중 오류가 발생했습니다.';
+            setError(msg);
+            toast.error(msg);
+        } finally {
+            setUploadingType(null);
+        }
+    };
+
     const handleSave = async () => {
+        if (!profile.name.trim()) {
+            const msg = '작가 활동명은 비워둘 수 없습니다.';
+            setError(msg);
+            toast.error(msg);
+            return;
+        }
         setSaving(true);
         setError('');
         try {
@@ -253,7 +288,13 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                         {(profile.name || 'A').slice(0, 1).toUpperCase()}
                                     </div>
                                 )}
-                                <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                <div
+                                    className={`absolute inset-0 bg-black/45 flex items-center justify-center transition-opacity ${
+                                        uploadingType === 'avatar'
+                                            ? 'opacity-100'
+                                            : 'opacity-0 group-hover:opacity-100'
+                                    }`}
+                                >
                                     {uploadingType === 'avatar' ? (
                                         <Loader2 className="w-6 h-6 text-white animate-spin" />
                                     ) : (
@@ -281,6 +322,16 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
 
                         <h3 className="text-xl font-bold text-gray-900 mt-6">{profile.name} 작가</h3>
                         <p className="text-gray-700 text-sm mt-1">{profile.specialty}</p>
+                        {avatarPreview && (
+                            <button
+                                type="button"
+                                disabled={uploadingType !== null}
+                                onClick={() => handleRemoveImage('avatar')}
+                                className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-gray-500 hover:text-red-600 transition-colors disabled:opacity-40"
+                            >
+                                <Trash2 className="w-3 h-3" /> 프로필 사진 제거
+                            </button>
+                        )}
 
                         <Link
                             href={`/artists/${artistId}`}
@@ -297,7 +348,12 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                 className="w-full aspect-[3/1] bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-100 transition-colors overflow-hidden group relative"
                                 onClick={() => signatureInputRef.current?.click()}
                             >
-                                {signaturePreview ? (
+                                {uploadingType === 'signature' ? (
+                                    <div className="flex flex-col items-center gap-1.5 text-gray-700">
+                                        <Loader2 className="w-5 h-5 animate-spin" />
+                                        <span className="text-xs font-bold">서명 처리 중...</span>
+                                    </div>
+                                ) : signaturePreview ? (
                                     <Image
                                         src={signaturePreview}
                                         alt="Signature"
@@ -320,6 +376,16 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                     onChange={(e) => handleImageUpload(e, 'signature')}
                                 />
                             </div>
+                            {signaturePreview && (
+                                <button
+                                    type="button"
+                                    disabled={uploadingType !== null}
+                                    onClick={() => handleRemoveImage('signature')}
+                                    className="mt-2 mx-auto flex items-center gap-1 text-[11px] font-bold text-gray-500 hover:text-red-600 transition-colors disabled:opacity-40"
+                                >
+                                    <Trash2 className="w-3 h-3" /> 서명 이미지 제거
+                                </button>
+                            )}
                         </div>
                     </div>
 
@@ -328,13 +394,14 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                         <div className="space-y-4">
                             <div className="space-y-1.5 px-2">
                                 <label htmlFor="activity-exhibitions" className="text-xs font-bold text-gray-600 uppercase tracking-widest">누적 전시 기록</label>
-                                <input
-                                    type="text"
+                                <textarea
                                     id="activity-exhibitions"
                                     name="activity.exhibitions"
+                                    rows={4}
                                     value={profile.activity.exhibitions}
                                     onChange={handleInputChange}
-                                    className="w-full px-4 py-2 bg-gray-50 border-none rounded-xl text-sm font-medium text-gray-900 focus:bg-white focus:ring-1 focus:ring-black outline-none transition-all"
+                                    placeholder="예: 2025 개인전 <빛의 정원> (광주)\n2024 KIAF 서울 참여"
+                                    className="w-full px-4 py-2.5 bg-gray-50 border-none rounded-xl text-sm font-medium text-gray-900 focus:bg-white focus:ring-1 focus:ring-black outline-none transition-all resize-y"
                                 />
                             </div>
                             <div className="space-y-1.5 px-2">
@@ -430,6 +497,9 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                         className="w-full pl-12 pr-5 py-4 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-gray-900 font-medium transition-all outline-none shadow-sm"
                                     />
                                 </div>
+                                <p className="text-[11px] text-gray-500 ml-1">
+                                    로그인 아이디로 사용되는 이메일입니다. 변경 시 다음 로그인부터 새 이메일을 사용해 주세요.
+                                </p>
                             </div>
 
                             <div className="space-y-2.5">

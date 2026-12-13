@@ -154,7 +154,7 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
                     <button
                         type="button"
                         onClick={handleSubmit}
-                        disabled={loading}
+                        disabled={loading || success}
                         className="flex items-center gap-2 px-8 py-4 bg-black text-white rounded-2xl text-sm font-bold hover:bg-gray-800 active:scale-95 transition-all shadow-xl shadow-black/10 disabled:bg-gray-100 disabled:text-gray-600"
                     >
                         {loading ? <Loader2 className="w-4 h-4 animate-spin" /> :

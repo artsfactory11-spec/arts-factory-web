@@ -51,22 +51,27 @@ export default function SubscriptionManagementView() {
         const res = await getAdminSubscriptions();
         if (res.success && Array.isArray(res.subscriptions)) {
             setSubscriptions(res.subscriptions);
+        } else {
+            toast.error(res.error || '구독 목록을 불러오지 못했습니다.');
         }
         setIsLoading(false);
-    }, []);
+    }, [toast]);
 
     useEffect(() => {
         let active = true;
         getAdminSubscriptions().then((res) => {
-            if (active && res.success && Array.isArray(res.subscriptions)) {
+            if (!active) return;
+            if (res.success && Array.isArray(res.subscriptions)) {
                 setSubscriptions(res.subscriptions);
+            } else {
+                toast.error(res.error || '구독 목록을 불러오지 못했습니다.');
             }
-            if (active) setIsLoading(false);
+            setIsLoading(false);
         });
         return () => {
             active = false;
         };
-    }, []);
+    }, [toast]);
 
     const handleStatusChange = async (sub: SubscriptionItem, nextStatus: SubscriptionItem['status']) => {
         if (nextStatus === 'cancelled' || nextStatus === 'ended') {

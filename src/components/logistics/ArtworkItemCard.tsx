@@ -136,6 +136,9 @@ export default function ArtworkItemCard({
                             // 유리/아크릴 액자 유형 선택 시 모순된 무액자 상태 자동 동기화
                             if (nextType === 'glass_frame' && (art.frameMaterial === 'none' || art.frameMaterial === 'frame_only' || !art.frameMaterial)) {
                                 onUpdate(art.id, 'frameMaterial', 'glass');
+                            } else if (nextType === 'sculpture' || nextType === 'installation') {
+                                // 입체/설치 전환 시 숨겨진 액자 재질 할증 제거
+                                onUpdate(art.id, 'frameMaterial', 'none');
                             }
                         }}
                         className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"

@@ -8,7 +8,7 @@ import { Menu, X, User, Heart, LogOut, ShieldCheck, Palette, Search, ShoppingBag
 import NotificationBell from './NotificationBell';
 import { useSession, signOut } from 'next-auth/react';
 import { useCart } from '@/context/CartContext';
-import { useGuestWishlistIds } from '@/lib/guest-wishlist';
+import { useWishlist } from '@/context/WishlistContext';
 
 function UserActions() {
     const { data: session } = useSession();
@@ -85,10 +85,18 @@ export default function Navbar() {
     const { data: session } = useSession();
     const { items: cartItems } = useCart();
     const cartCount = cartItems.length;
-    const guestWishlistCount = useGuestWishlistIds().length;
-    const wishlistBadgeCount = !session ? guestWishlistCount : 0;
+    const { count: wishlistBadgeCount } = useWishlist();
     const [scrolled, setScrolled] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+    useEffect(() => {
+        if (!mobileMenuOpen) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setMobileMenuOpen(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [mobileMenuOpen]);
 
     useEffect(() => {
         const handleScroll = () => {
@@ -252,12 +260,21 @@ export default function Navbar() {
             {/* Mobile Menu */}
             <AnimatePresence>
                 {mobileMenuOpen && (
-                    <motion.div
-                        initial={{ opacity: 0, y: -20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -20 }}
-                        className="absolute top-full left-0 right-0 bg-white border-t border-gray-100 flex flex-col p-6 md:hidden shadow-2xl max-h-[85vh] overflow-y-auto"
-                    >
+                    <>
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            onClick={() => setMobileMenuOpen(false)}
+                            aria-hidden="true"
+                            className="fixed inset-0 top-full bg-black/30 backdrop-blur-[1px] md:hidden z-40"
+                        />
+                        <motion.div
+                            initial={{ opacity: 0, y: -20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -20 }}
+                            className="absolute z-50 top-full left-0 right-0 bg-white border-t border-gray-100 flex flex-col p-6 md:hidden shadow-2xl max-h-[85vh] overflow-y-auto"
+                        >
                         {navItems.map((item) => {
                             const active = isItemActive(pathname, item.matchPrefixes);
                             return (
@@ -361,7 +378,8 @@ export default function Navbar() {
                                 문의하기
                             </Link>
                         </div>
-                    </motion.div>
+                        </motion.div>
+                    </>
                 )}
             </AnimatePresence>
         </nav>

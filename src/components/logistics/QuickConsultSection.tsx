@@ -189,9 +189,11 @@ export default function QuickConsultSection({
         setQuoteNumber(null);
         setCopiedQuoteNo(false);
         setOrganization('');
-        setName('');
-        setPhone('');
-        setEmail('');
+        if (authStatus !== 'authenticated') {
+            setName('');
+            setPhone('');
+            setEmail('');
+        }
         setScheduleDate('');
         setReturnDate('');
         setApproxPieces(5);
@@ -473,7 +475,13 @@ export default function QuickConsultSection({
                                         type="date"
                                         min={todayIso}
                                         value={scheduleDate}
-                                        onChange={(e) => setScheduleDate(e.target.value)}
+                                        onChange={(e) => {
+                                            const nextDate = e.target.value;
+                                            setScheduleDate(nextDate);
+                                            if (returnDate && nextDate && returnDate < nextDate) {
+                                                setReturnDate('');
+                                            }
+                                        }}
                                         className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
                                     />
                                 </div>

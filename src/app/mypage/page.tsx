@@ -188,6 +188,11 @@ async function getMyData() {
 
     if (!user) return null;
 
+    const userEmailLower = user.email ? user.email.toLowerCase() : '';
+    const userOrEmailFilter = userEmailLower
+        ? { $or: [{ user_id: user._id }, { email: userEmailLower }] }
+        : { user_id: user._id };
+
     const [orders, subscriptions, logisticsQuotes, inquiries] = await Promise.all([
         Order.find({ user_id: user._id })
             .populate('items.artwork_id')
@@ -197,11 +202,11 @@ async function getMyData() {
             .populate('artwork_id')
             .sort({ createdAt: -1 })
             .lean(),
-        LogisticsQuote.find({ user_id: user._id })
+        LogisticsQuote.find(userOrEmailFilter)
             .sort({ createdAt: -1 })
             .limit(30)
             .lean(),
-        Inquiry.find({ email: user.email.toLowerCase() })
+        Inquiry.find(userOrEmailFilter)
             .populate('artwork_id', 'title')
             .sort({ createdAt: -1 })
             .limit(30)
@@ -748,7 +753,7 @@ export default async function MyPage() {
                 )}
 
                 {/* Account Management */}
-                <div id="account-controls">
+                <div id="account-controls" className="scroll-mt-24">
                     <MyAccountControls
                         initialTab={user.mustChangePassword ? 'password' : 'profile'}
                         initialProfile={{

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
@@ -74,14 +74,22 @@ export function UIProvider({ children }: { children: React.ReactNode }) {
         useCallback(() => handleConfirmClose(false), [handleConfirmClose])
     );
 
-    const value: UIContextValue = {
-        toast: {
-            success: (m) => pushToast(m, 'success'),
-            error: (m) => pushToast(m, 'error'),
-            info: (m) => pushToast(m, 'info'),
-        },
-        confirm,
-    };
+    const toast = useMemo(
+        () => ({
+            success: (m: string) => pushToast(m, 'success'),
+            error: (m: string) => pushToast(m, 'error'),
+            info: (m: string) => pushToast(m, 'info'),
+        }),
+        [pushToast]
+    );
+
+    const value = useMemo<UIContextValue>(
+        () => ({
+            toast,
+            confirm,
+        }),
+        [toast, confirm]
+    );
 
     return (
         <UIContext.Provider value={value}>

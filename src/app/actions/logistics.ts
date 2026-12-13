@@ -393,7 +393,7 @@ export async function createLogisticsQuote(input: CreateLogisticsQuoteInput) {
             type: 'logistics',
             title: '신규 아트물류 견적 요청이 접수되었습니다.',
             message: `[${clean.organization}] ${clean.name}님 · ${calculated.totalPieces}점 · 예상 ₩${calculated.totalWithVat.toLocaleString()}${calculated.hasInstallation ? ' (현장실사 필요)' : ''}`,
-            link: '/admin',
+            link: '/admin?tab=logistics',
         });
 
         revalidatePath('/admin');
@@ -419,7 +419,7 @@ export async function getAdminLogisticsQuotes() {
         const now = new Date();
         const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-        const [quotes, legacyCount] = await Promise.all([
+        const [quotes, legacyCount, allActiveFinanceRows] = await Promise.all([
             LogisticsQuote.find({})
                 .sort({ createdAt: -1 })
                 .limit(300)
@@ -428,6 +428,19 @@ export async function getAdminLogisticsQuotes() {
                 type: 'general',
                 message: { $regex: '^\\[아트물류 견적 요청\\]' },
             }),
+            LogisticsQuote.find({
+                status: { $in: ['confirmed', 'in_transit', 'completed'] },
+            })
+                .select('createdAt dispatch.confirmed_date final_quote.subtotal estimated_quote.subtotal cost_settlement.total_direct_cost')
+                .lean<
+                    Array<{
+                        createdAt: Date;
+                        dispatch?: { confirmed_date?: string };
+                        final_quote?: { subtotal?: number };
+                        estimated_quote?: { subtotal?: number };
+                        cost_settlement?: { total_direct_cost?: number };
+                    }>
+                >(),
         ]);
 
         const serialized = JSON.parse(JSON.stringify(quotes));
@@ -449,10 +462,34 @@ export async function getAdminLogisticsQuotes() {
             }
         }
 
+        // 전체 기간(300건 상한 무관) 1억 자본금 누적 집계
+        const distinctMonths = new Set<string>();
+        let totalSupplySales = 0;
+        let totalDirectCost = 0;
+        for (const row of allActiveFinanceRows) {
+            const rawDate = row.dispatch?.confirmed_date;
+            let monthKey = '';
+            if (rawDate && /^\d{4}-\d{2}/.test(rawDate)) {
+                monthKey = rawDate.slice(0, 7);
+            } else if (row.createdAt) {
+                const kst = new Date(new Date(row.createdAt).getTime() + 9 * 60 * 60 * 1000);
+                monthKey = kst.toISOString().slice(0, 7);
+            }
+            if (/^\d{4}-\d{2}$/.test(monthKey)) distinctMonths.add(monthKey);
+            totalSupplySales += Number(row.final_quote?.subtotal ?? row.estimated_quote?.subtotal ?? 0);
+            totalDirectCost += Number(row.cost_settlement?.total_direct_cost ?? 0);
+        }
+
         return {
             success: true,
             quotes: serialized,
             summary: { pending, reviewing, confirmed, monthlyRevenue, total: serialized.length },
+            cumulativeFinance: {
+                activeMonthsCount: distinctMonths.size,
+                totalSupplySales,
+                totalDirectCost,
+                totalCorpNetProfit: totalSupplySales - totalDirectCost,
+            },
             legacyCount,
         };
     } catch (error: unknown) {
@@ -1317,7 +1354,7 @@ export async function createQuickLogisticsConsult(input: CreateQuickConsultInput
             type: 'logistics',
             title: '신규 아트물류 간편 상담이 접수되었습니다.',
             message: `[${organization}] ${name}님 (${phone}) · 약 ${approxPieces}점`,
-            link: '/admin',
+            link: '/admin?tab=logistics',
         });
 
         revalidatePath('/admin');

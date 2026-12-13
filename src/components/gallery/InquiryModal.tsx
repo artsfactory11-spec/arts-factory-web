@@ -44,19 +44,35 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
         }));
     }
 
-    // defaultType 또는 모달 오픈 변경 시 모달 유형 동기화 (구매/대여 전환 버그 수정)
+    // defaultType 또는 모달 오픈 변경 시 모달 유형 동기화 (구매/대여 전환 및 완료 후 재오픈 버그 수정)
     const syncKey = `${isOpen}-${defaultType}`;
     const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
     if (prevSyncKey !== syncKey) {
         setPrevSyncKey(syncKey);
         if (isOpen) {
-            setFormData((prev) => ({ ...prev, type: defaultType }));
+            setFormData((prev) => ({
+                ...prev,
+                type: defaultType,
+                message: status === 'success' ? '' : prev.message,
+            }));
             setErrorMessage('');
-            if (status === 'error') setStatus('idle');
+            if (status === 'error' || status === 'success') {
+                setStatus('idle');
+                setAgreedPrivacy(false);
+            }
         }
     }
 
-    const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
+    const handleDismiss = () => {
+        if (status === 'success') {
+            setStatus('idle');
+            setAgreedPrivacy(false);
+            setFormData((prev) => ({ ...prev, message: '', type: defaultType }));
+        }
+        onClose();
+    };
+
+    const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, handleDismiss);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -98,7 +114,7 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        onClick={onClose}
+                        onClick={handleDismiss}
                         className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9998]"
                     />
 

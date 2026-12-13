@@ -97,6 +97,17 @@ export async function createInquiry(data: {
             link: '/admin?tab=inquiries',
         });
 
+        // 작가에게 고객 연락처/이름을 제외한 비식별 문의 접수 요약 알림 발송
+        if (resolvedArtistId) {
+            await createNotificationInternal({
+                recipient_id: resolvedArtistId,
+                type: 'inquiry',
+                title: `작품 ${typeLabel} 문의가 접수되었습니다.`,
+                message: `작가님 작품에 대한 ${typeLabel} 문의가 접수되어 전담 큐레이터가 상담을 진행 중입니다.`,
+                link: '/partner',
+            });
+        }
+
         revalidatePath('/admin');
         revalidatePath('/mypage');
         revalidatePath('/partner');
@@ -263,18 +274,21 @@ export async function getPartnerInquirySummary(partnerId?: string) {
             orConditions.push({ artwork_id: { $in: artworkIds } });
         }
 
-        const rawInquiries = await Inquiry.find({ $or: orConditions })
-            .select('type status artwork_id createdAt')
-            .populate('artwork_id', 'title')
-            .sort({ createdAt: -1 })
-            .limit(50)
-            .lean<{
-                _id: { toString(): string };
-                type: 'purchase' | 'rental' | 'general';
-                status: 'pending' | 'contacted' | 'completed';
-                artwork_id?: { title?: string } | null;
-                createdAt: Date;
-            }[]>();
+        const [rawInquiries, totalCount] = await Promise.all([
+            Inquiry.find({ $or: orConditions })
+                .select('type status artwork_id createdAt')
+                .populate('artwork_id', 'title')
+                .sort({ createdAt: -1 })
+                .limit(50)
+                .lean<{
+                    _id: { toString(): string };
+                    type: 'purchase' | 'rental' | 'general';
+                    status: 'pending' | 'contacted' | 'completed';
+                    artwork_id?: { title?: string } | null;
+                    createdAt: Date;
+                }[]>(),
+            Inquiry.countDocuments({ $or: orConditions }),
+        ]);
 
         const safeSummary = rawInquiries.map((inq) => ({
             id: inq._id.toString(),
@@ -284,7 +298,7 @@ export async function getPartnerInquirySummary(partnerId?: string) {
             createdAt: new Date(inq.createdAt).toISOString(),
         }));
 
-        return { success: true, inquiries: safeSummary };
+        return { success: true, inquiries: safeSummary, totalCount };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error), inquiries: [] };
     }

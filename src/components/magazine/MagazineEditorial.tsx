@@ -167,6 +167,7 @@ export default function MagazineEditorial({ content }: { content: string }) {
                 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:space-y-2
                 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:space-y-2
                 [&_blockquote]:border-l-4 [&_blockquote]:border-black [&_blockquote]:bg-gray-50 [&_blockquote]:py-6 [&_blockquote]:px-8 [&_blockquote]:rounded-r-2xl [&_blockquote]:my-8 [&_blockquote]:text-gray-700"
+                suppressHydrationWarning
                 dangerouslySetInnerHTML={{ __html: safeHtml }}
             />
         </>

@@ -203,17 +203,25 @@ const AdminSidebar = ({
                         </p>
                     )}
 
-                    {menuItems.map((item) => (
-                        <SidebarItem
-                            key={item.id}
-                            icon={item.icon}
-                            label={item.label}
-                            active={currentView === item.id}
-                            onClick={() => handleSelectView(item.id)}
-                            collapsed={effectiveCollapsed}
-                            badgeCount={item.badge}
-                        />
-                    ))}
+                    {menuItems.map((item) => {
+                        const parentMatch =
+                            currentView === item.id ||
+                            (item.id === 'artworks' && currentView === 'artwork-edit') ||
+                            (item.id === 'artists' && currentView === 'artist-edit') ||
+                            (item.id === 'magazine' && currentView === 'magazine-edit') ||
+                            (item.id === 'notices' && currentView === 'notice-edit');
+                        return (
+                            <SidebarItem
+                                key={item.id}
+                                icon={item.icon}
+                                label={item.label}
+                                active={parentMatch}
+                                onClick={() => handleSelectView(item.id)}
+                                collapsed={effectiveCollapsed}
+                                badgeCount={item.badge}
+                            />
+                        );
+                    })}
 
                     <div className="pt-6 pb-2">
                         <div className="h-px bg-gray-100 mx-4 mb-4" />

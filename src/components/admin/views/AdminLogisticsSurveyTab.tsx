@@ -190,11 +190,14 @@ export default function AdminLogisticsSurveyTab({
         null
     );
 
+    const [selectedPartnerVehicleId, setSelectedPartnerVehicleId] = useState('');
+
     const loadQuoteIntoForm = (quoteId: string) => {
         if (newPhotos.length > 0 && !savedResult) {
             Promise.allSettled(newPhotos.map((p) => deleteStorageFileByUrl(p.url)));
         }
         setSelectedQuoteId(quoteId);
+        setSelectedPartnerVehicleId('');
         setSavedResult(null);
         setNewPhotos([]);
         const q = quotes.find((item) => item._id === quoteId);
@@ -207,8 +210,25 @@ export default function AdminLogisticsSurveyTab({
             setServicePackage('transport_dp');
             setNeedsConditionReport(false);
             setIsRentalCostOnly(false);
+            setTripType('round_trip');
+            setOriginRegion('jeolla');
+            setDestRegion('jeolla');
+            setOriginElevator('cargo');
+            setDestElevator('cargo');
+            setLadderTruck(false);
+            setPackaging('standard');
+            setInstallation('basic');
+            setInsuranceEnabled(true);
+            setScheduleDate('');
+            setReturnDate('');
+            setOriginDetailAddr('');
+            setDestDetailAddr('');
+            setMemo('');
+            setB2gDocs({});
             setArtworks([DEFAULT_ARTWORK()]);
             setSurvey({ surveyed_at: new Date().toISOString().slice(0, 10), dest_wall_type: 'gypsum' });
+            setRecommendedTruck('1톤 미술품 전용 탑차');
+            setHandlersCount(3);
             setCustomItems([]);
             setBaseVehicleCost(0);
             setLaborCost(0);
@@ -218,6 +238,12 @@ export default function AdminLogisticsSurveyTab({
             setInsuranceCost(0);
             setExtraAdjustment(0);
             setAdjustmentNote('');
+            setIsPartnerVehicle(false);
+            setPartnerCompany('');
+            setPartnerDriverPhone('');
+            setVehicleInfo('');
+            setHandlerTeam('');
+            setDispatchMemo('');
             setNextStatus('quoted');
             return;
         }
@@ -1261,8 +1287,11 @@ export default function AdminLogisticsSurveyTab({
                         </label>
                         <select
                             id="sv-pv"
-                            defaultValue=""
-                            onChange={(e) => handleSelectPartnerVehicle(e.target.value)}
+                            value={selectedPartnerVehicleId}
+                            onChange={(e) => {
+                                setSelectedPartnerVehicleId(e.target.value);
+                                handleSelectPartnerVehicle(e.target.value);
+                            }}
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs font-bold"
                         >
                             <option value="">자체 1톤 미술품 전용 탑차 (또는 협력사 선택)</option>
@@ -1482,6 +1511,11 @@ export default function AdminLogisticsSurveyTab({
                             <option value="reviewing" className="text-black">검토·실사 중으로 저장</option>
                             <option value="quoted" className="text-black">확정 견적 발송 상태로 저장</option>
                             <option value="confirmed" className="text-black">배차 확정 상태로 저장</option>
+                            <option value="in_transit" className="text-black">운송·설치 중으로 저장</option>
+                            <option value="completed" className="text-black">작업 완료 상태로 저장</option>
+                            {nextStatus === 'cancelled' && (
+                                <option value="cancelled" className="text-black">취소 상태 유지</option>
+                            )}
                         </select>
                         <button
                             type="submit"

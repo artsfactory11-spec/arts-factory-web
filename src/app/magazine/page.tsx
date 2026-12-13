@@ -32,12 +32,20 @@ export default async function MagazinePage({ searchParams }: Props) {
     const conn = await dbConnect();
     if (conn) {
         const now = new Date();
+        const kstYmd = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Seoul',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        }).format(now);
+        const startOfTodayKstAsUtc = new Date(`${kstYmd}T00:00:00.000Z`);
+        const endOfTodayKstAsUtc = new Date(`${kstYmd}T23:59:59.999Z`);
         const [magRows, noticeRows, selectedRow] = await Promise.all([
             Magazine.find({ is_published: true }).sort({ createdAt: -1 }).limit(100).lean(),
             Notice.find({
                 isActive: true,
-                startDate: { $lte: now },
-                endDate: { $gte: now },
+                startDate: { $lte: endOfTodayKstAsUtc },
+                endDate: { $gte: startOfTodayKstAsUtc },
             })
                 .sort({ priority: -1, createdAt: -1 })
                 .limit(50)

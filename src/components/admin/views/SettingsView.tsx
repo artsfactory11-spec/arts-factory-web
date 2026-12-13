@@ -99,6 +99,16 @@ const SettingsView = () => {
         try {
             const res = await updateSettings(settings);
             if (res.success) {
+                if (res.settings) {
+                    setSettings((prev) => ({
+                        ...prev,
+                        ...res.settings,
+                        snsLinks: {
+                            ...prev.snsLinks,
+                            ...(res.settings.snsLinks || {}),
+                        },
+                    }));
+                }
                 setSuccess(true);
                 setTimeout(() => setSuccess(false), 3000);
             } else {

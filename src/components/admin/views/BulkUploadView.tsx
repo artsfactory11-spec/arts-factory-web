@@ -318,8 +318,11 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
 
     // 일괄 등록 실행
     const handleBulkSubmit = async () => {
-        const validItems = items.filter(item => item.fileContent && item.artistEmail);
-        if (validItems.length === 0) return;
+        const validItems = items.filter(item => item.fileContent && item.artistEmail && item.status !== 'success');
+        if (validItems.length === 0) {
+            toast.error('매칭된 이미지와 작가 이메일이 있는 대기 항목이 없습니다. 2단계 이미지 업로드 및 작가 이메일을 확인해 주세요.');
+            return;
+        }
 
         setUploading(true);
         let succeeded = 0;
@@ -430,7 +433,15 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
                     <label className="flex flex-col items-center justify-center h-24 border-2 border-dashed border-gray-100 rounded-2xl hover:border-black transition-all cursor-pointer group-hover:bg-gray-50/50">
                         <FileUp className="w-6 h-6 text-gray-500 mb-1" />
                         <span className="text-xs font-bold text-gray-700">Excel 파일 선택 (.xlsx)</span>
-                        <input type="file" onChange={handleExcelUpload} accept=".xlsx, .xls" className="hidden" />
+                        <input
+                            type="file"
+                            onChange={(e) => {
+                                handleExcelUpload(e);
+                                e.target.value = '';
+                            }}
+                            accept=".xlsx"
+                            className="hidden"
+                        />
                     </label>
                 </div>
 
@@ -444,7 +455,17 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
                     <label className={`flex flex-col items-center justify-center h-24 border-2 border-dashed border-gray-100 rounded-2xl transition-all ${items.length > 0 ? 'hover:border-blue-500 cursor-pointer' : 'opacity-50 cursor-not-allowed'} group-hover:bg-gray-50/50`}>
                         <Images className="w-6 h-6 text-gray-500 mb-1" />
                         <span className="text-xs font-bold text-gray-700">이미지 폴더 내 전체 선택</span>
-                        <input type="file" onChange={handleImageUpload} accept="image/*, .tif, .tiff" multiple className="hidden" disabled={items.length === 0} />
+                        <input
+                            type="file"
+                            onChange={(e) => {
+                                handleImageUpload(e);
+                                e.target.value = '';
+                            }}
+                            accept="image/*, .tif, .tiff"
+                            multiple
+                            className="hidden"
+                            disabled={items.length === 0}
+                        />
                     </label>
                 </div>
             </div>

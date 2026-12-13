@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { applyForPartner } from '@/app/actions/user';
+import { applyForPartner, getArtistProfileById } from '@/app/actions/user';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -22,20 +22,51 @@ export default function PartnerJoinPage() {
     const [loading, setLoading] = useState(false);
     const [uploadingPhoto, setUploadingPhoto] = useState(false);
     const [avatarUrl, setAvatarUrl] = useState('');
+    const [prefill, setPrefill] = useState({
+        specialty: '',
+        region: '',
+        material: '',
+        instagram_url: '',
+        blog_url: '',
+        bio: '',
+    });
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
+
+    const isAlreadyApproved =
+        authStatus === 'authenticated' &&
+        (session?.user?.role === 'admin' ||
+            (session?.user?.role === 'partner' && session?.user?.status === 'approved'));
 
     useEffect(() => {
         if (authStatus === 'unauthenticated') {
             router.push('/login?callbackUrl=/partner/join');
-        } else if (
-            authStatus === 'authenticated' &&
-            (session?.user?.role === 'admin' ||
-                (session?.user?.role === 'partner' && session?.user?.status === 'approved'))
-        ) {
+        } else if (isAlreadyApproved) {
             router.replace('/partner');
         }
-    }, [authStatus, session, router]);
+    }, [authStatus, isAlreadyApproved, router]);
+
+    // 반려 후 재신청 시 기존 신청 내역 자동 복원
+    useEffect(() => {
+        if (authStatus !== 'authenticated' || !session?.user?.id || session?.user?.status !== 'rejected') return;
+        let active = true;
+        getArtistProfileById(session.user.id).then((res) => {
+            if (!active || !res.success || !res.artist) return;
+            const a = res.artist;
+            setPrefill({
+                specialty: a.artist_specialty || '',
+                region: a.activity_region || '',
+                material: a.activity_material || '',
+                instagram_url: a.instagram_url || '',
+                blog_url: a.blog_url || '',
+                bio: a.artist_bio || '',
+            });
+            if (a.avatar_url) setAvatarUrl(a.avatar_url);
+        });
+        return () => {
+            active = false;
+        };
+    }, [authStatus, session?.user?.id, session?.user?.status]);
 
     const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -83,7 +114,7 @@ export default function PartnerJoinPage() {
         setLoading(false);
     };
 
-    if (authStatus === 'loading') {
+    if (authStatus !== 'authenticated' || isAlreadyApproved) {
         return (
             <main className="min-h-screen bg-surface flex items-center justify-center p-6">
                 <div className="flex items-center gap-2 text-sm text-gray-600 font-medium">
@@ -198,6 +229,8 @@ export default function PartnerJoinPage() {
                                     required
                                     name="specialty"
                                     type="text"
+                                    value={prefill.specialty}
+                                    onChange={(e) => setPrefill((p) => ({ ...p, specialty: e.target.value }))}
                                     className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
                                     placeholder="예: 서양화, 한국화, 조각, 사진"
                                 />
@@ -211,6 +244,8 @@ export default function PartnerJoinPage() {
                                     required
                                     name="region"
                                     type="text"
+                                    value={prefill.region}
+                                    onChange={(e) => setPrefill((p) => ({ ...p, region: e.target.value }))}
                                     className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
                                     placeholder="예: 광주, 서울, 부산 등"
                                 />
@@ -225,6 +260,8 @@ export default function PartnerJoinPage() {
                                 id="pj-material"
                                 name="material"
                                 type="text"
+                                value={prefill.material}
+                                onChange={(e) => setPrefill((p) => ({ ...p, material: e.target.value }))}
                                 className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
                                 placeholder="예: 캔버스에 유채, 한지에 수묵담채, 혼합재료"
                             />
@@ -239,6 +276,8 @@ export default function PartnerJoinPage() {
                                     id="pj-insta"
                                     name="instagram_url"
                                     type="text"
+                                    value={prefill.instagram_url}
+                                    onChange={(e) => setPrefill((p) => ({ ...p, instagram_url: e.target.value }))}
                                     className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
                                     placeholder="https://instagram.com/..."
                                 />
@@ -251,6 +290,8 @@ export default function PartnerJoinPage() {
                                     id="pj-blog"
                                     name="blog_url"
                                     type="text"
+                                    value={prefill.blog_url}
+                                    onChange={(e) => setPrefill((p) => ({ ...p, blog_url: e.target.value }))}
                                     className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
                                     placeholder="https://..."
                                 />
@@ -313,6 +354,8 @@ export default function PartnerJoinPage() {
                                 required
                                 name="bio"
                                 rows={5}
+                                value={prefill.bio}
+                                onChange={(e) => setPrefill((p) => ({ ...p, bio: e.target.value }))}
                                 className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all resize-none"
                                 placeholder="작가님의 작업 철학, 주요 전시 경력 등을 자유롭게 작성해 주세요."
                             />

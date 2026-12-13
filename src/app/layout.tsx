@@ -6,7 +6,7 @@ import Footer from "@/components/layout/Footer";
 import MainContentWrapper from "@/components/layout/MainContentWrapper";
 import { CompareProvider } from "@/context/CompareContext";
 import { CartProvider } from "@/context/CartContext";
-import WishlistSync from "@/components/gallery/WishlistSync";
+import { WishlistProvider } from "@/context/WishlistContext";
 import CompareTray from "@/components/gallery/CompareTray";
 import GoogleAnalytics from "@/components/layout/GoogleAnalytics";
 import ImageProtection from "@/components/common/ImageProtection";
@@ -66,14 +66,15 @@ export default function RootLayout({
           <CartProvider>
             <CompareProvider>
               <AuthContext>
-                <WishlistSync />
-                <ImageProtection />
-                <Navbar />
-                <MainContentWrapper>
-                  {children}
-                </MainContentWrapper>
-                <CompareTray />
-                <Footer />
+                <WishlistProvider>
+                  <ImageProtection />
+                  <Navbar />
+                  <MainContentWrapper>
+                    {children}
+                  </MainContentWrapper>
+                  <CompareTray />
+                  <Footer />
+                </WishlistProvider>
               </AuthContext>
             </CompareProvider>
           </CartProvider>

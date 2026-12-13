@@ -66,22 +66,27 @@ export default function OrderManagementView() {
         const res = await getAdminOrders();
         if (res.success && Array.isArray(res.orders)) {
             setOrders(res.orders);
+        } else {
+            toast.error(res.error || '주문 목록을 불러오지 못했습니다.');
         }
         setIsLoading(false);
-    }, []);
+    }, [toast]);
 
     useEffect(() => {
         let active = true;
         getAdminOrders().then((res) => {
-            if (active && res.success && Array.isArray(res.orders)) {
+            if (!active) return;
+            if (res.success && Array.isArray(res.orders)) {
                 setOrders(res.orders);
+            } else {
+                toast.error(res.error || '주문 목록을 불러오지 못했습니다.');
             }
-            if (active) setIsLoading(false);
+            setIsLoading(false);
         });
         return () => {
             active = false;
         };
-    }, []);
+    }, [toast]);
 
     const handleConfirmDeposit = async (orderId: string) => {
         const ok = await confirm({

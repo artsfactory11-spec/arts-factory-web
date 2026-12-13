@@ -76,6 +76,31 @@ export async function getWishlist() {
     }
 }
 
+export async function getMyWishlistIds() {
+    try {
+        const auth = await requireSession();
+        if (!auth.ok) return { success: false, ids: [] as string[] };
+
+        const user = await User.findById(auth.user.id)
+            .select('wishlist')
+            .populate({
+                path: 'wishlist',
+                match: { status: 'approved' },
+                select: '_id',
+            })
+            .lean<{ wishlist?: Array<{ _id: { toString(): string } } | null> } | null>();
+
+        const ids = (user?.wishlist || [])
+            .filter((item): item is { _id: { toString(): string } } => Boolean(item && item._id))
+            .map((item) => item._id.toString());
+
+        return { success: true, ids };
+    } catch (error: unknown) {
+        console.error("Get Wishlist IDs Error:", error);
+        return { success: false, ids: [] as string[] };
+    }
+}
+
 /**
  * 비회원 로컬 위시리스트 작품 정보 조회 (공개 승인 작품만 반환)
  */

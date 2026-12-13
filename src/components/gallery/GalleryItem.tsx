@@ -5,10 +5,8 @@ import { motion } from 'framer-motion';
 import { useState } from 'react';
 import Link from 'next/link';
 import { Heart, BarChart2 } from 'lucide-react';
-import { toggleWishlist } from '@/app/actions/wishlist';
-import { toggleGuestWishlistId, useGuestWishlistIds } from '@/lib/guest-wishlist';
-import { useSession } from 'next-auth/react';
 import { useCompare } from '@/context/CompareContext';
+import { useWishlist } from '@/context/WishlistContext';
 
 interface GalleryItemProps {
     artwork: {
@@ -39,15 +37,11 @@ function getStatusBadge(status?: string) {
 
 export default function GalleryItem({ artwork }: GalleryItemProps) {
     const [isHovered, setIsHovered] = useState(false);
-    const [wishedOverride, setWishedOverride] = useState<boolean | null>(null);
     const [feedback, setFeedback] = useState<string | null>(null);
-    const { data: session } = useSession();
-    const guestWishlistIds = useGuestWishlistIds();
+    const { isWished: checkWished, toggle: toggleWish } = useWishlist();
     const { addToCompare, removeFromCompare, isInCompare } = useCompare();
 
-    const isWished = session
-        ? wishedOverride ?? Boolean(artwork.isWished)
-        : guestWishlistIds.includes(artwork._id);
+    const isWished = checkWished(artwork._id, artwork.isWished);
     const isCompared = isInCompare(artwork._id);
     const statusBadge = getStatusBadge(artwork.rental_status);
 
@@ -57,18 +51,10 @@ export default function GalleryItem({ artwork }: GalleryItemProps) {
     };
 
     const handleWishToggle = async () => {
-        if (!session) {
-            const added = toggleGuestWishlistId(artwork._id);
-            showFeedback(added ? '위시리스트에 담았습니다' : '위시리스트에서 제외했습니다');
-            return;
-        }
-
-        const prev = isWished;
-        setWishedOverride(!prev);
-
-        const res = await toggleWishlist(artwork._id);
-        if (!res.success) {
-            setWishedOverride(prev);
+        const res = await toggleWish(artwork._id);
+        if (res.success) {
+            showFeedback(res.isWished ? '위시리스트에 담았습니다' : '위시리스트에서 제외했습니다');
+        } else {
             showFeedback(res.error || '처리 실패');
         }
     };

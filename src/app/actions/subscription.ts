@@ -54,6 +54,31 @@ export async function updateSubscriptionStatus(
             updatePayload.returned_at = new Date();
         }
 
+        const currentSub = await Subscription.findById(subscriptionId).select('artwork_id status').lean<{
+            artwork_id?: { toString(): string };
+            status: string;
+        } | null>();
+        if (!currentSub) return { success: false, error: "구독 정보를 찾을 수 없습니다." };
+
+        if (status === 'active' && currentSub.status !== 'active' && currentSub.artwork_id) {
+            const [artworkDoc, conflictSub] = await Promise.all([
+                Artwork.findById(currentSub.artwork_id).select('rental_status').lean<{ rental_status?: string } | null>(),
+                Subscription.findOne({
+                    _id: { $ne: subscriptionId },
+                    artwork_id: currentSub.artwork_id,
+                    status: { $in: ['active', 'overdue'] },
+                })
+                    .select('_id')
+                    .lean(),
+            ]);
+            if (artworkDoc?.rental_status === 'sold' || artworkDoc?.rental_status === 'processing' || conflictSub) {
+                return {
+                    success: false,
+                    error: "해당 작품은 현재 판매 완료되었거나 다른 고객에게 대여/예약 중이어서 구독을 활성화할 수 없습니다.",
+                };
+            }
+        }
+
         const sub = await Subscription.findByIdAndUpdate(
             subscriptionId,
             { $set: updatePayload },
@@ -71,9 +96,12 @@ export async function updateSubscriptionStatus(
             });
         }
 
+        revalidatePath('/');
         revalidatePath('/admin');
         revalidatePath('/mypage');
+        revalidatePath('/partner');
         revalidatePath('/gallery');
+        if (sub.artwork_id) revalidatePath(`/artwork/${sub.artwork_id.toString()}`);
         return { success: true };
     } catch (error: unknown) {
         console.error("Update Subscription Status Error:", error);
@@ -146,6 +174,7 @@ export async function recordSubscriptionDeposit(
 
         revalidatePath('/admin');
         revalidatePath('/mypage');
+        revalidatePath('/partner');
         return { success: true };
     } catch (error: unknown) {
         console.error("Record Subscription Deposit Error:", error);
@@ -172,6 +201,24 @@ export async function extendSubscriptionPeriod(subscriptionId: string, months: n
             : now;
 
         const wasEnded = sub.status === 'ended';
+        if (wasEnded && sub.artwork_id) {
+            const [artworkDoc, conflictSub] = await Promise.all([
+                Artwork.findById(sub.artwork_id).select('rental_status').lean<{ rental_status?: string } | null>(),
+                Subscription.findOne({
+                    _id: { $ne: sub._id },
+                    artwork_id: sub.artwork_id,
+                    status: { $in: ['active', 'overdue'] },
+                })
+                    .select('_id')
+                    .lean(),
+            ]);
+            if (artworkDoc?.rental_status === 'sold' || artworkDoc?.rental_status === 'processing' || conflictSub) {
+                return {
+                    success: false,
+                    error: "해당 작품은 현재 판매 완료되었거나 다른 고객에게 대여/예약 중이어서 만료된 구독을 재활성화할 수 없습니다.",
+                };
+            }
+        }
         sub.end_date = addDaysSafe(baseEnd, safeMonths * 30);
         if (wasEnded) sub.status = 'active';
         await sub.save();
@@ -182,9 +229,12 @@ export async function extendSubscriptionPeriod(subscriptionId: string, months: n
             });
         }
 
+        revalidatePath('/');
         revalidatePath('/admin');
         revalidatePath('/mypage');
+        revalidatePath('/partner');
         revalidatePath('/gallery');
+        if (sub.artwork_id) revalidatePath(`/artwork/${sub.artwork_id.toString()}`);
         return { success: true, endDate: sub.end_date.toISOString() };
     } catch (error: unknown) {
         console.error("Extend Subscription Error:", error);

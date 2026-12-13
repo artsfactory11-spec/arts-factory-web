@@ -63,7 +63,7 @@ function NumberField({ id, label, value, unit, step = 1000, onChange, hint }: Nu
 }
 
 interface AdminLogisticsConfigTabProps {
-    onSaved?: (config: LogisticsPricingConfig, partnerVehicles: PartnerVehicleItem[]) => void;
+    onSaved?: (config: LogisticsPricingConfig, partnerVehicles: PartnerVehicleItem[], consultPhone?: string) => void;
 }
 
 export default function AdminLogisticsConfigTab({ onSaved }: AdminLogisticsConfigTabProps) {
@@ -151,11 +151,13 @@ export default function AdminLogisticsConfigTab({ onSaved }: AdminLogisticsConfi
             );
             setPartnerVehicles(validPartners);
             const refreshed = await getLogisticsPricingConfig();
+            let nextPhone = effectiveConsultPhone;
             if (refreshed.success) {
                 setConsultPhone(refreshed.rawConsultPhone ?? '');
-                setEffectiveConsultPhone(refreshed.consultPhone || DEFAULT_LOGISTICS_CONSULT_PHONE);
+                nextPhone = refreshed.consultPhone || DEFAULT_LOGISTICS_CONSULT_PHONE;
+                setEffectiveConsultPhone(nextPhone);
             }
-            onSaved?.(config, validPartners);
+            onSaved?.(config, validPartners, nextPhone);
             toast.success('상담 전화번호·단가표·고정비·협력 용차 풀이 DB에 저장되었습니다.');
         } else {
             toast.error(res.error || '단가표 저장에 실패했습니다.');

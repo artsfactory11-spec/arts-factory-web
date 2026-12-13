@@ -48,15 +48,18 @@ export default function AdminMemberListView() {
     useEffect(() => {
         let active = true;
         getAdminMembers().then((res) => {
-            if (active && res.success) {
+            if (!active) return;
+            if (res.success) {
                 setMembers(res.members);
+            } else {
+                toast.error(res.error || '회원 목록을 불러오지 못했습니다.');
             }
-            if (active) setLoading(false);
+            setLoading(false);
         });
         return () => {
             active = false;
         };
-    }, []);
+    }, [toast]);
 
     const filtered = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();

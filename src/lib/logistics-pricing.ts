@@ -399,10 +399,12 @@ export function calculateLogisticsQuote(
             totalSizePoints += 150 * qty;
         }
 
-        if (a.frameMaterial === 'glass' || (a.type === 'glass_frame' && !a.frameMaterial)) {
-            frameSurcharge += qty * (cfg.glassFrameSurchargePerPiece || 0);
-        } else if (a.frameMaterial === 'acrylic') {
-            frameSurcharge += qty * (cfg.acrylicFrameSurchargePerPiece || 0);
+        if (a.type === 'painting' || a.type === 'glass_frame') {
+            if (a.frameMaterial === 'glass' || (a.type === 'glass_frame' && !a.frameMaterial)) {
+                frameSurcharge += qty * (cfg.glassFrameSurchargePerPiece || 0);
+            } else if (a.frameMaterial === 'acrylic') {
+                frameSurcharge += qty * (cfg.acrylicFrameSurchargePerPiece || 0);
+            }
         }
     });
 

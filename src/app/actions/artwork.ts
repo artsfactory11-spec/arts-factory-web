@@ -39,6 +39,7 @@ export async function createArtwork(data: {
     firebase_storage_path: string;
     vr_url?: string;
     status?: string;
+    silentNotify?: boolean;
 }) {
     try {
         const auth = await requirePartnerOrAdmin();
@@ -103,6 +104,15 @@ export async function createArtwork(data: {
             status: targetStatus,
             isCurated: false,
         });
+
+        if (auth.user.role !== 'admin' && !data.silentNotify) {
+            await notifyAdmins({
+                type: 'system',
+                title: '신규 파트너 작품 심사 요청',
+                message: `"${title}" 작품이 등록되어 승인을 기다리고 있습니다.`,
+                link: '/admin?tab=artworks',
+            });
+        }
 
         revalidatePath('/');
         revalidatePath('/gallery');
@@ -271,13 +281,31 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
         if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작품 ID입니다." };
 
         const existing = await Artwork.findById(id)
-            .select('artist_id status title')
-            .lean<{ artist_id?: { toString(): string }; status?: string; title?: string } | null>();
+            .select('artist_id status rental_status title ho width height')
+            .lean<{
+                artist_id?: { toString(): string };
+                status?: string;
+                rental_status?: string;
+                title?: string;
+                ho?: number;
+                width?: number;
+                height?: number;
+            } | null>();
         if (!existing) return { success: false, error: "작품을 찾을 수 없습니다." };
 
         const isOwner = existing.artist_id?.toString() === auth.user.id;
         if (auth.user.role !== 'admin' && !isOwner) {
             return { success: false, error: "본인의 작품만 수정할 수 있습니다." };
+        }
+        if (
+            auth.user.role !== 'admin' &&
+            existing.rental_status &&
+            ['sold', 'rented', 'processing'].includes(existing.rental_status)
+        ) {
+            return {
+                success: false,
+                error: "판매 완료, 렌탈 중 또는 예약 진행 중인 작품은 수정할 수 없습니다. 변경이 필요하면 관리자에게 문의해 주세요.",
+            };
         }
 
         const updateData: Record<string, unknown> = {};
@@ -286,14 +314,39 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
             if (data[field] !== undefined) {
                 const val = asCleanString(data[field], 5000);
                 if (val !== undefined) updateData[field] = val;
+                else if (field === 'size' && data[field] === '') updateData.size = '';
             }
         }
 
         const numFields = ['width', 'height', 'ho', 'price', 'rental_price'] as const;
         for (const field of numFields) {
             if (data[field] !== undefined) {
-                const num = parseNonNegativeNumber(data[field]);
-                if (num !== undefined) updateData[field] = num;
+                if (data[field] === '' || data[field] === null) {
+                    if (field === 'width' || field === 'height' || field === 'ho') {
+                        updateData[field] = 0;
+                    }
+                } else {
+                    const num = parseNonNegativeNumber(data[field]);
+                    if (num !== undefined) updateData[field] = num;
+                }
+            }
+        }
+
+        // 치수(호수/가로/세로)가 수정되면 size 문자열 자동 재계산
+        if (data.ho !== undefined || data.width !== undefined || data.height !== undefined) {
+            const nextHo =
+                updateData.ho !== undefined ? Number(updateData.ho) : Number(existing.ho || 0);
+            const nextWidth =
+                updateData.width !== undefined ? Number(updateData.width) : Number(existing.width || 0);
+            const nextHeight =
+                updateData.height !== undefined ? Number(updateData.height) : Number(existing.height || 0);
+            const parts: string[] = [];
+            if (nextHo > 0) parts.push(`${nextHo}호`);
+            if (nextWidth > 0 && nextHeight > 0) parts.push(`(${nextWidth} x ${nextHeight}cm)`);
+            if (parts.length > 0) {
+                updateData.size = parts.join(' ');
+            } else if (data.size === '' || data.size === undefined) {
+                updateData.size = '';
             }
         }
 
@@ -370,21 +423,44 @@ export async function deleteArtwork(id: string) {
             return { success: false, error: "본인의 작품만 삭제할 수 있습니다." };
         }
 
-        // 활성 렌탈 구독 또는 진행 중인 주문이 있는 작품은 삭제 불가
-        const [activeSub, activeOrder] = await Promise.all([
-            Subscription.findOne({ artwork_id: id, status: 'active' }).select('_id').lean(),
+        // 활성/연체/승인대기 렌탈 구독 또는 거래·정산 이력이 있는 작품은 삭제 불가
+        const [activeSub, anyOrder, settledSub] = await Promise.all([
+            Subscription.findOne({
+                artwork_id: id,
+                status: { $in: ['active', 'overdue', 'pending_approve'] },
+            })
+                .select('_id')
+                .lean(),
             Order.findOne({
                 'items.artwork_id': id,
-                status: { $in: ['pending_deposit', 'paid', 'shipping'] },
+                status: { $in: ['pending_deposit', 'paid', 'shipping', 'completed'] },
+            })
+                .select('status')
+                .lean<{ status: string } | null>(),
+            Subscription.findOne({
+                artwork_id: id,
+                'deposit_history.0': { $exists: true },
             })
                 .select('_id')
                 .lean(),
         ]);
         if (activeSub) {
-            return { success: false, error: "현재 대여(구독) 진행 중인 작품은 삭제할 수 없습니다." };
+            return { success: false, error: "현재 대여(구독·연체 포함) 진행 중인 작품은 삭제할 수 없습니다." };
         }
-        if (activeOrder) {
+        if (anyOrder) {
+            if (anyOrder.status === 'completed') {
+                return {
+                    success: false,
+                    error: "판매·정산 이력이 완료된 작품은 매출 기록 보존을 위해 삭제할 수 없습니다.",
+                };
+            }
             return { success: false, error: "진행 중인 주문(입금대기·결제완료·배송중)이 있는 작품은 삭제할 수 없습니다." };
+        }
+        if (settledSub) {
+            return {
+                success: false,
+                error: "정산 입금 이력이 존재하는 렌탈 작품은 매출 기록 보존을 위해 삭제할 수 없습니다.",
+            };
         }
 
         await Artwork.findByIdAndDelete(id);

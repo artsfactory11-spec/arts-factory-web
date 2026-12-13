@@ -26,16 +26,22 @@ const STATUS_META: Record<SafePartnerInquiry['status'], { label: string; cls: st
 
 export default function PartnerInquirySummaryWidget({ partnerId }: { partnerId: string }) {
     const [items, setItems] = useState<SafePartnerInquiry[]>([]);
+    const [totalCount, setTotalCount] = useState<number>(0);
+    const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [expanded, setExpanded] = useState(false);
 
     useEffect(() => {
         let active = true;
         getPartnerInquirySummary(partnerId).then((res) => {
-            if (active && res.success) {
+            if (!active) return;
+            if (res.success) {
                 setItems(res.inquiries);
+                setTotalCount(res.totalCount ?? res.inquiries.length);
+            } else {
+                setError(res.error || '문의 현황을 불러오지 못했습니다.');
             }
-            if (active) setLoading(false);
+            setLoading(false);
         });
         return () => {
             active = false;
@@ -50,7 +56,7 @@ export default function PartnerInquirySummaryWidget({ partnerId }: { partnerId: 
                         <MessageSquare className="w-5 h-5 text-gray-700" />
                         내 작품 · 협업 문의 현황
                         <span className="text-xs font-black px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
-                            {items.length}건
+                            {totalCount}건{totalCount > items.length ? ` (최근 ${items.length}건 표시)` : ''}
                         </span>
                     </h3>
                     <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
@@ -62,6 +68,10 @@ export default function PartnerInquirySummaryWidget({ partnerId }: { partnerId: 
 
             {loading ? (
                 <p className="text-xs text-gray-500 py-6 text-center">문의 현황을 불러오는 중...</p>
+            ) : error ? (
+                <div className="py-6 px-4 text-center text-xs sm:text-sm text-red-700 bg-red-50 rounded-xl border border-red-100">
+                    {error}
+                </div>
             ) : items.length === 0 ? (
                 <div className="py-8 text-center text-xs sm:text-sm text-gray-500 bg-gray-50 rounded-xl">
                     아직 접수된 작품·협업 문의가 없습니다.

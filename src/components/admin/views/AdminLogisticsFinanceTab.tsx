@@ -23,7 +23,24 @@ import {
 interface AdminLogisticsFinanceTabProps {
     quotes: SerializedLogisticsQuote[];
     pricingConfig: LogisticsPricingConfig;
+    serverCumulative?: {
+        activeMonthsCount: number;
+        totalSupplySales: number;
+        totalDirectCost: number;
+        totalCorpNetProfit: number;
+    } | null;
     onSelectQuote: (id: string) => void;
+}
+
+function toKstMonthKey(dateStr?: string): string {
+    if (!dateStr) return '';
+    if (/^\d{4}-\d{2}/.test(dateStr) && !dateStr.includes('T')) {
+        return dateStr.slice(0, 7);
+    }
+    const dt = new Date(dateStr);
+    if (Number.isNaN(dt.getTime())) return dateStr.slice(0, 7);
+    const kst = new Date(dt.getTime() + 9 * 60 * 60 * 1000);
+    return kst.toISOString().slice(0, 7);
 }
 
 const SEGMENTS: CustomerSegment[] = ['association', 'public_b2g', 'gallery_fair', 'rental_internal'];
@@ -31,10 +48,11 @@ const SEGMENTS: CustomerSegment[] = ['association', 'public_b2g', 'gallery_fair'
 export default function AdminLogisticsFinanceTab({
     quotes,
     pricingConfig,
+    serverCumulative,
     onSelectQuote,
 }: AdminLogisticsFinanceTabProps) {
     const toast = useToast();
-    const [selectedMonth, setSelectedMonth] = useState(() => new Date().toISOString().slice(0, 7));
+    const [selectedMonth, setSelectedMonth] = useState(() => toKstMonthKey(new Date().toISOString()));
     const [settlementFilter, setSettlementFilter] = useState<'all' | 'unsettled' | 'settled'>('all');
 
     const monthlyFixedCost =
@@ -52,19 +70,26 @@ export default function AdminLogisticsFinanceTab({
         [quotes]
     );
 
-function toKstMonthKey(dateStr?: string): string {
-    if (!dateStr) return '';
-    if (/^\d{4}-\d{2}/.test(dateStr) && !dateStr.includes('T')) {
-        return dateStr.slice(0, 7);
-    }
-    const dt = new Date(dateStr);
-    if (Number.isNaN(dt.getTime())) return dateStr.slice(0, 7);
-    const kst = new Date(dt.getTime() + 9 * 60 * 60 * 1000);
-    return kst.toISOString().slice(0, 7);
-}
-
     // Cumulative corporate capital accumulation across all active months
+    // 300건 상한을 초과하는 장기 누적 건은 서버 전체 집계(serverCumulative)를 우선 사용
     const cumulativeStats = useMemo(() => {
+        if (serverCumulative && quotes.length >= 300) {
+            const { activeMonthsCount, totalSupplySales, totalDirectCost, totalCorpNetProfit } = serverCumulative;
+            const estimatedFixedTotal = activeMonthsCount * monthlyFixedCost;
+            const accumulatedCapital = initialCapital + totalCorpNetProfit - estimatedFixedTotal;
+            const progressPct = Math.min(100, Math.max(0, (accumulatedCapital / Math.max(1, licenseTarget)) * 100));
+            return {
+                activeMonthsCount,
+                totalSupplySales,
+                totalDirectCost,
+                totalCorpNetProfit,
+                estimatedFixedTotal,
+                accumulatedCapital,
+                progressPct,
+                remainingToTarget: Math.max(0, licenseTarget - accumulatedCapital),
+            };
+        }
+
         const distinctMonths = new Set<string>();
         let totalCorpNetProfit = 0;
         let totalSupplySales = 0;
@@ -96,7 +121,7 @@ function toKstMonthKey(dateStr?: string): string {
             progressPct,
             remainingToTarget: Math.max(0, licenseTarget - accumulatedCapital),
         };
-    }, [activeRevenueQuotes, monthlyFixedCost, initialCapital, licenseTarget]);
+    }, [activeRevenueQuotes, monthlyFixedCost, initialCapital, licenseTarget, serverCumulative, quotes.length]);
 
     // Monthly pipeline breakdown (2차 개정판 4~5쪽 표 1:1 구현)
     const monthlyQuotes = useMemo(() => {

@@ -329,10 +329,8 @@ export async function updatePartnerStatus(id: string, status: 'approved' | 'reje
         const updateData: Record<string, unknown> = {
             status,
             isApproved: status === 'approved',
+            role: status === 'approved' ? 'partner' : 'user',
         };
-        if (status === 'approved') {
-            updateData.role = 'partner';
-        }
 
         await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
 
@@ -483,7 +481,7 @@ export async function deleteArtist(id: string) {
         if (artistArtworkIds.length > 0) {
             const activeSub = await Subscription.findOne({
                 artwork_id: { $in: artistArtworkIds },
-                status: 'active',
+                status: { $in: ['active', 'overdue', 'pending_approve'] },
             }).select('_id').lean();
             if (activeSub) {
                 return {
@@ -551,7 +549,7 @@ export async function getAdminAnalytics() {
                     .select('createdAt title status')
                     .sort({ createdAt: -1 })
                     .lean<{ _id: { toString(): string }; createdAt: Date; title: string; status: string }[]>(),
-                User.find({ status: 'pending' })
+                User.find({ status: 'pending', isDeleted: { $ne: true } })
                     .select('createdAt name')
                     .sort({ createdAt: -1 })
                     .limit(5)

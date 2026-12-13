@@ -40,7 +40,29 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistId, artistName }: ArtistInq
         }));
     }
 
-    const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
+    const [prevOpen, setPrevOpen] = useState(isOpen);
+    if (prevOpen !== isOpen) {
+        setPrevOpen(isOpen);
+        if (isOpen && (status === 'success' || status === 'error')) {
+            setStatus('idle');
+            setErrorMessage('');
+            if (status === 'success') {
+                setAgreedPrivacy(false);
+                setFormData((prev) => ({ ...prev, message: '' }));
+            }
+        }
+    }
+
+    const handleDismiss = () => {
+        if (status === 'success') {
+            setStatus('idle');
+            setAgreedPrivacy(false);
+            setFormData((prev) => ({ ...prev, message: '' }));
+        }
+        onClose();
+    };
+
+    const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, handleDismiss);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -84,7 +106,7 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistId, artistName }: ArtistInq
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        onClick={onClose}
+                        onClick={handleDismiss}
                         className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9998]"
                     />
 

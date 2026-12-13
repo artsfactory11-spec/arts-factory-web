@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from 'react';
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import imageCompression from 'browser-image-compression';
 import { createArtwork, updateArtwork } from '@/app/actions/artwork';
 import { ChevronDown, CheckCircle2, Loader2, Upload, User, ArrowLeft, ImageIcon } from 'lucide-react';
@@ -137,6 +137,7 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
         setUploading(true);
         setStatus('uploading');
 
+        let uploadedStoragePath: string | null = null;
         try {
             let downloadURL = initialData?.firebase_image_url;
             let storagePath = initialData?.firebase_storage_path;
@@ -149,24 +150,37 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
                 });
                 downloadURL = uploadRes.downloadURL;
                 storagePath = uploadRes.storagePath;
+                uploadedStoragePath = uploadRes.storagePath;
             }
+
+            const numWidth = Number(formData.width) || 0;
+            const numHeight = Number(formData.height) || 0;
+            const numHo = Number(formData.ho) || 0;
+            const sizeParts: string[] = [];
+            if (numHo > 0) sizeParts.push(`${numHo}호`);
+            if (numWidth > 0 && numHeight > 0) sizeParts.push(`(${numWidth} x ${numHeight}cm)`);
 
             const payload = {
                 ...formData,
+                size: sizeParts.length > 0 ? sizeParts.join(' ') : '',
                 firebase_image_url: downloadURL as string,
                 firebase_storage_path: storagePath || '',
                 price: parsePriceInput(formData.price),
                 rental_price: parsePriceInput(formData.rental_price),
-                width: Number(formData.width) || 0,
-                height: Number(formData.height) || 0,
-                ho: Number(formData.ho) || 0,
+                width: numWidth,
+                height: numHeight,
+                ho: numHo,
             };
 
+            const prevStorageTarget = initialData?.firebase_storage_path || initialData?.firebase_image_url;
             const result = isEdit
                 ? await updateArtwork(initialData._id, payload)
                 : await createArtwork({ ...payload, status: 'approved' });
 
             if (result.success) {
+                if (isEdit && file && prevStorageTarget && prevStorageTarget !== storagePath && prevStorageTarget !== downloadURL) {
+                    deleteStorageFileByUrl(prevStorageTarget).catch(() => {});
+                }
                 setStatus('success');
                 if (!isEdit) {
                     setFile(null);
@@ -189,11 +203,17 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
                     if (onSuccess) onSuccess();
                 }, 1500);
             } else {
+                if (uploadedStoragePath) {
+                    deleteStorageFileByUrl(uploadedStoragePath).catch(() => {});
+                }
                 setStatus('error');
                 toast.error(result.error || '작품 저장에 실패했습니다.');
             }
             setUploading(false);
         } catch (error) {
+            if (uploadedStoragePath) {
+                deleteStorageFileByUrl(uploadedStoragePath).catch(() => {});
+            }
             console.error("Upload error:", error);
             setStatus('error');
             toast.error(error instanceof Error ? error.message : '업로드 중 오류가 발생했습니다.');
@@ -438,7 +458,7 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
 
                 <button
                     type="submit"
-                    disabled={uploading || (!isEdit && !file) || !formData.artist_id}
+                    disabled={uploading || status === 'success' || (!isEdit && !file) || !formData.artist_id}
                     className="w-full py-6 bg-black text-white rounded-[28px] font-black text-lg hover:bg-gray-800 active:scale-[0.98] transition-all disabled:bg-gray-100 disabled:text-gray-600 flex items-center justify-center gap-3 shadow-2xl shadow-black/10 mt-6 overflow-hidden relative group"
                 >
                     {uploading ? (

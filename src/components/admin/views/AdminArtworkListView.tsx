@@ -137,13 +137,22 @@ const AdminArtworkListView = ({
     // 초기 1페이지 기본 상태는 SSR props 사용, 검색/필터/페이지 변경 시 서버 조회
     const isInitialDefault =
         page === 1 && !debouncedSearch && statusFilter === 'all' && rentalFilter === 'all';
-    const [hasQueriedOnce, setHasQueriedOnce] = useState(false);
+    const hasQueriedOnceRef = React.useRef(false);
+
+    // 대리 등록/수정 후 router.refresh()로 새 SSR props가 도착하면 기본 1페이지 상태 즉시 동기화
+    useEffect(() => {
+        if (isInitialDefault) {
+            setArtworks(initialArtworks);
+            setTotalCount(initialTotalCount ?? initialArtworks.length);
+            setTotalPages(Math.max(1, Math.ceil((initialTotalCount ?? initialArtworks.length) / 50)));
+        }
+    }, [initialArtworks, initialTotalCount, isInitialDefault]);
 
     useEffect(() => {
-        if (isInitialDefault && !hasQueriedOnce) return;
-        setHasQueriedOnce(true);
+        if (isInitialDefault && !hasQueriedOnceRef.current) return;
+        hasQueriedOnceRef.current = true;
         fetchServerPage(page);
-    }, [page, debouncedSearch, statusFilter, rentalFilter, isInitialDefault, hasQueriedOnce, fetchServerPage]);
+    }, [page, debouncedSearch, statusFilter, rentalFilter, isInitialDefault, fetchServerPage]);
 
     const handleUpdateStatus = async (id: string, status: 'approved' | 'rejected', reason?: string) => {
         setLoadingId(id);
@@ -450,7 +459,7 @@ const AdminArtworkListView = ({
                                             >
                                                 <option value="available">대여·구매 가능</option>
                                                 <option value="processing">예약·상담중</option>
-                                                <option value="rented">렌탈 완료</option>
+                                                <option value="rented">렌탈중</option>
                                                 <option value="sold">판매 완료</option>
                                                 <option value="unavailable">이용 불가</option>
                                             </select>

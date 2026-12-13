@@ -133,10 +133,6 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
         phone?: string;
         email?: string;
     } | null>(null);
-    const [quoteNo] = useState(() => {
-        const d = new Date().toISOString().split('T')[0].replace(/-/g, '');
-        return `AF-LOG-${d}-${Math.floor(1000 + Math.random() * 9000)}`;
-    });
 
     useEffect(() => {
         let isMounted = true;
@@ -483,7 +479,17 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                     type="date"
                                                     min={todayIso}
                                                     value={formData.scheduleDate}
-                                                    onChange={(e) => setFormData({ ...formData, scheduleDate: e.target.value })}
+                                                    onChange={(e) => {
+                                                        const nextDate = e.target.value;
+                                                        setFormData((prev) => ({
+                                                            ...prev,
+                                                            scheduleDate: nextDate,
+                                                            returnDate:
+                                                                prev.returnDate && nextDate && prev.returnDate < nextDate
+                                                                    ? ''
+                                                                    : prev.returnDate,
+                                                        }));
+                                                    }}
                                                     className="w-full pl-10 pr-3 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
                                                 />
                                             </div>
@@ -641,14 +647,22 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                 </form>
                             )
                         ) : (
-                            <PrintableQuoteDocument
-                                quoteNo={savedQuoteNumber || quoteNo}
-                                todayStr={todayStr}
-                                quoteData={quoteData}
-                                organization={formData.organization}
-                                contactName={formData.name}
-                                settings={settings}
-                            />
+                            <div className="space-y-4">
+                                {!savedQuoteNumber && (
+                                    <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium">
+                                        사전 산출용 예상 견적서입니다. 실제 조회 가능한 견적번호는{' '}
+                                        <strong>[예상 견적 상담 신청]</strong> 탭에서 접수 후 즉시 발급됩니다.
+                                    </div>
+                                )}
+                                <PrintableQuoteDocument
+                                    quoteNo={savedQuoteNumber || '사전 산출 (접수 전)'}
+                                    todayStr={todayStr}
+                                    quoteData={quoteData}
+                                    organization={formData.organization}
+                                    contactName={formData.name}
+                                    settings={settings}
+                                />
+                            </div>
                         )}
                     </div>
                 </motion.div>

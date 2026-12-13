@@ -5,7 +5,7 @@ import { getArtworks } from "@/app/actions/gallery";
 import Link from "next/link";
 import NextImage from "next/image";
 import { notFound } from "next/navigation";
-import { ChevronLeft, Instagram, MapPin, Palette, History, Youtube, Globe } from "lucide-react";
+import { ChevronLeft, Instagram, MapPin, Palette, History, Youtube, Globe, Video } from "lucide-react";
 import { Metadata, ResolvingMetadata } from "next";
 import ArtistInquiryButton from "@/components/artist/ArtistInquiryButton";
 import ArtistArtworksGrid from "@/components/artist/ArtistArtworksGrid";
@@ -180,6 +180,16 @@ export default async function ArtistPortfolioPage({ params }: Props) {
                                     className="px-6 py-4 bg-white border border-gray-200 text-black rounded-full text-xs sm:text-sm font-bold text-center hover:border-black transition-all flex items-center justify-center gap-2"
                                 >
                                     <Globe size={15} /> 포트폴리오 · 블로그
+                                </a>
+                            )}
+                            {artist.tiktok_url && (
+                                <a
+                                    href={artist.tiktok_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-6 py-4 bg-white border border-gray-200 text-black rounded-full text-xs sm:text-sm font-bold text-center hover:border-black transition-all flex items-center justify-center gap-2"
+                                >
+                                    <Video size={15} /> 틱톡
                                 </a>
                             )}
                             {!artist.instagram_url && officialInstagram && (

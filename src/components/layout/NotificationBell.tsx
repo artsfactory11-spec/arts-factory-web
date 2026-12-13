@@ -92,7 +92,11 @@ export default function NotificationBell() {
         <div className="relative" ref={dropdownRef}>
             <button
                 type="button"
-                onClick={() => setIsOpen(!isOpen)}
+                onClick={() => {
+                    const next = !isOpen;
+                    setIsOpen(next);
+                    if (next) fetchNotifications();
+                }}
                 title="알림 확인"
                 aria-label={`알림 확인${unreadCount > 0 ? ` (읽지 않은 알림 ${unreadCount}건)` : ''}`}
                 aria-expanded={isOpen}
@@ -154,7 +158,7 @@ export default function NotificationBell() {
                                                         onClick={() => handleMarkAsRead(n._id)}
                                                         title="읽음으로 표시"
                                                         aria-label="읽음으로 표시"
-                                                        className="shrink-0 p-2 rounded-full hover:bg-white transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                                                        className="shrink-0 p-2 rounded-full hover:bg-white transition-colors opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100"
                                                     >
                                                         <Check className="w-3.5 h-3.5 text-accent" />
                                                     </button>

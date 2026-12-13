@@ -96,6 +96,8 @@ function AdminDashboardInner({ initialArtworks, initialUsers, stats }: AdminDash
         setPrevUrlTab(urlTab);
         if (urlTab && URL_SYNCABLE_VIEWS.includes(urlTab)) {
             setCurrentView(urlTab);
+        } else if (!urlTab) {
+            setCurrentView('home');
         }
     }
 
@@ -107,7 +109,7 @@ function AdminDashboardInner({ initialArtworks, initialUsers, stats }: AdminDash
     const [editingNotice, setEditingNotice] = useState<Partial<IBaseNotice> | undefined>(undefined);
 
     const approvedPartners = useMemo(
-        () => initialUsers.filter((u) => u.role === 'partner'),
+        () => initialUsers.filter((u) => u.role === 'partner' && u.status === 'approved'),
         [initialUsers]
     );
 

@@ -57,6 +57,15 @@ function PartnerDashboardInner({ partnerName, partnerId, stats }: PartnerDashboa
     const [mobileOpen, setMobileOpen] = useState(false);
     const [editingArtwork, setEditingArtwork] = useState<PartnerArtworkEditData | null>(null);
 
+    // URL ?tab= 변경(예: 알림 종 링크 클릭, 뒤로가기) 시 대시보드 탭 동기화
+    React.useEffect(() => {
+        if (urlTab && VALID_TABS.includes(urlTab)) {
+            setCurrentView((prev) => (prev === urlTab ? prev : urlTab));
+        } else if (!urlTab) {
+            setCurrentView((prev) => (prev === 'artwork-edit' ? prev : 'home'));
+        }
+    }, [urlTab]);
+
     const navigateTab = (view: ViewType, filterStatus?: 'all' | 'approved' | 'pending' | 'rejected') => {
         if (filterStatus) setArtworkStatusFilter(filterStatus);
         setCurrentView(view);
@@ -327,7 +336,7 @@ function PartnerDashboardInner({ partnerName, partnerId, stats }: PartnerDashboa
             <PartnerSidebar
                 partnerId={partnerId}
                 currentView={currentView}
-                setView={(v) => navigateTab(v)}
+                setView={(v) => navigateTab(v, v === 'artworks' ? 'all' : undefined)}
                 isCollapsed={isCollapsed}
                 setIsCollapsed={setIsCollapsed}
                 mobileOpen={mobileOpen}

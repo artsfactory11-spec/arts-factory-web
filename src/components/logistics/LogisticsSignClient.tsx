@@ -129,6 +129,14 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
 
     const isSigned = Boolean(quote.contract?.signed_at && quote.contract?.signature_data_url);
     const isCancelled = quote.status === 'cancelled';
+    const isClosed = quote.status === 'in_transit' || quote.status === 'completed';
+    const canSign =
+        !isSigned &&
+        !isCancelled &&
+        !isClosed &&
+        (quote.status === 'quoted' ||
+            quote.status === 'confirmed' ||
+            Boolean(quote.final_quote && quote.final_quote.totalWithVat > 0));
     const activeBreakdown = quote.final_quote ?? quote.estimated_quote;
     const todayStr = new Date(quote.createdAt).toISOString().split('T')[0];
 
@@ -385,6 +393,21 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
                             <h2 className="text-sm font-black text-black">취소된 견적 건입니다</h2>
                             <p className="text-xs text-gray-600">
                                 재진행이 필요하시면 유선({settings?.phone || '062-224-0801'})으로 문의해 주세요.
+                            </p>
+                        </div>
+                    ) : !canSign ? (
+                        <div className="bg-white rounded-3xl p-6 border border-amber-200 text-center space-y-2.5">
+                            <AlertCircle className="w-8 h-8 text-amber-500 mx-auto" />
+                            <h2 className="text-sm font-black text-black">
+                                {isClosed ? '이미 진행·완료된 운송 건입니다' : '담당자 견적 확정 대기 중입니다'}
+                            </h2>
+                            <p className="text-xs text-gray-600 leading-relaxed">
+                                {isClosed
+                                    ? '운송이 이미 시작되었거나 완료된 건은 추가 서명이 필요하지 않습니다.'
+                                    : '담당 큐레이터가 최종 운송 금액을 확정·발송하면 이곳에서 전자계약 서명을 진행하실 수 있습니다.'}
+                            </p>
+                            <p className="text-[11px] font-bold text-gray-500">
+                                문의: {settings?.phone || '062-224-0801'}
                             </p>
                         </div>
                     ) : (

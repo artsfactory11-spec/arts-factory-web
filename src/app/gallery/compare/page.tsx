@@ -1,56 +1,26 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useCompare } from '@/context/CompareContext';
+import { useWishlist } from '@/context/WishlistContext';
 import { motion } from 'framer-motion';
 import { ChevronLeft, X, Heart, Check, MessageSquare } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { toggleWishlist, getWishlist } from '@/app/actions/wishlist';
-import { toggleGuestWishlistId, useGuestWishlistIds } from '@/lib/guest-wishlist';
-import { useConfirm } from '@/components/common/UIProvider';
-import { useSession } from 'next-auth/react';
+import { useConfirm, useToast } from '@/components/common/UIProvider';
 
 export default function ComparePage() {
     const { compareList, removeFromCompare, clearCompare } = useCompare();
-    const { data: session } = useSession();
+    const { isWished, toggle: toggleWish } = useWishlist();
     const confirm = useConfirm();
-    const guestWishlistIds = useGuestWishlistIds();
-    const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
-    const [notice, setNotice] = useState<string | null>(null);
-
-    // 로그인 사용자의 기존 위시리스트 상태 동기화
-    useEffect(() => {
-        if (!session?.user) return;
-        let active = true;
-        getWishlist().then((res) => {
-            if (!active || !res.success || !Array.isArray(res.wishlist)) return;
-            const map: Record<string, boolean> = {};
-            for (const item of res.wishlist as { _id?: string }[]) {
-                if (item._id) map[item._id] = true;
-            }
-            setSavedIds(map);
-        });
-        return () => {
-            active = false;
-        };
-    }, [session]);
+    const toast = useToast();
 
     const handleSaveToWishlist = async (artworkId: string) => {
-        if (!session) {
-            const added = toggleGuestWishlistId(artworkId);
-            setNotice(added ? '위시리스트에 저장했습니다.' : '위시리스트에서 제거했습니다.');
-            setTimeout(() => setNotice(null), 2500);
-            return;
-        }
-        const res = await toggleWishlist(artworkId);
+        const res = await toggleWish(artworkId);
         if (res.success) {
-            setSavedIds((prev) => ({ ...prev, [artworkId]: Boolean(res.isWished) }));
-            setNotice(res.isWished ? '위시리스트에 저장했습니다.' : '위시리스트에서 제거했습니다.');
-            setTimeout(() => setNotice(null), 2500);
+            toast.success(res.isWished ? '위시리스트에 저장했습니다.' : '위시리스트에서 제거했습니다.');
         } else {
-            setNotice(res.error || '처리 중 오류가 발생했습니다.');
-            setTimeout(() => setNotice(null), 3000);
+            toast.error(res.error || '처리 중 오류가 발생했습니다.');
         }
     };
 
@@ -128,16 +98,10 @@ export default function ComparePage() {
                     </div>
                 </div>
 
-                {notice && (
-                    <div className="mb-8 p-4 rounded-2xl bg-gray-900 text-white text-sm font-medium text-center">
-                        {notice}
-                    </div>
-                )}
-
                 {/* Responsive Compare Grid */}
                 <div className={`grid gap-8 items-start ${gridColsClass}`}>
                     {compareList.map((art) => {
-                        const isSaved = session ? Boolean(savedIds[art._id]) : guestWishlistIds.includes(art._id);
+                        const isSaved = isWished(art._id);
                         return (
                             <motion.div
                                 key={art._id}

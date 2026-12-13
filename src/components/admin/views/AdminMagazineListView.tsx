@@ -64,15 +64,20 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
             danger: true,
         });
         if (!ok) return;
-        const res = await deleteMagazine(id);
-        if (res.success) {
-            if (res.storagePath) {
-                await deleteStorageFileByUrl(res.storagePath);
+        setLoadingId(id);
+        try {
+            const res = await deleteMagazine(id);
+            if (res.success) {
+                if (res.storagePath) {
+                    await deleteStorageFileByUrl(res.storagePath);
+                }
+                toast.success('매거진 기사가 삭제되었습니다.');
+                fetchMagazines();
+            } else {
+                toast.error(res.error || '삭제에 실패했습니다.');
             }
-            toast.success('매거진 기사가 삭제되었습니다.');
-            fetchMagazines();
-        } else {
-            toast.error(res.error || '삭제에 실패했습니다.');
+        } finally {
+            setLoadingId(null);
         }
     };
 
@@ -218,12 +223,17 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
                                             </button>
                                             <button
                                                 type="button"
+                                                disabled={loadingId === mag._id}
                                                 onClick={() => handleDelete(mag._id)}
-                                                className="p-2 bg-red-50 text-red-500 rounded-lg hover:bg-red-500 hover:text-white transition-all shadow-sm"
+                                                className="p-2 bg-red-50 text-red-500 rounded-lg hover:bg-red-500 hover:text-white transition-all shadow-sm disabled:opacity-40"
                                                 title="삭제"
                                                 aria-label="기사 삭제"
                                             >
-                                                <Trash2 className="w-4 h-4" />
+                                                {loadingId === mag._id ? (
+                                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                                ) : (
+                                                    <Trash2 className="w-4 h-4" />
+                                                )}
                                             </button>
                                         </div>
                                     </td>

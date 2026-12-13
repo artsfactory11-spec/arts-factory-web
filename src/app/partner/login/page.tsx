@@ -54,9 +54,14 @@ function PartnerLoginForm() {
                 router.push('/partner');
                 router.refresh();
             } else if (session?.user?.status === 'pending') {
-                setError('현재 파트너 입점 심사 대기 중인 계정입니다. 승인 완료 후 대시보드 이용이 가능합니다.');
+                router.refresh();
+                setError('현재 파트너 입점 심사 대기 중인 계정입니다. 승인 완료 후 대시보드 이용이 가능합니다. (/mypage에서 진행 상태를 확인하실 수 있습니다)');
+            } else if (session?.user?.status === 'rejected') {
+                router.refresh();
+                setError('이전 파트너 입점 신청이 반려되었습니다. 하단 [작가 입점 신청]에서 내용을 보완해 재신청해 주세요.');
             } else {
-                setError('일반 회원 계정으로 로그인되었습니다. 작가 입점 신청 페이지에서 파트너 신청을 먼저 진행해 주세요.');
+                router.refresh();
+                setError('일반 회원 계정으로 로그인되었습니다. 하단 [작가 입점 신청]에서 파트너 신청을 먼저 진행해 주세요.');
             }
         } catch {
             setError('로그인 중 오류가 발생했습니다.');

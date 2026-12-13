@@ -308,7 +308,7 @@ export default function CartPage() {
                                         <ArrowRight className="w-4 h-4" />
                                     </Link>
                                     <Link
-                                        href={`/inquiry?type=rental&items=${encodeURIComponent(bulkInquiryItemsParam)}`}
+                                        href={`/inquiry?type=${hasRental ? 'rental' : 'purchase'}&items=${encodeURIComponent(bulkInquiryItemsParam)}`}
                                         className="w-full py-3.5 rounded-full bg-white/10 text-white hover:bg-white/20 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
                                     >
                                         <MessageSquare className="w-4 h-4" />

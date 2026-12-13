@@ -91,6 +91,15 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
     });
 
     const handleUpdateStatus = async (id: string, status: 'approved' | 'rejected') => {
+        if (status === 'rejected') {
+            const ok = await confirm({
+                title: '파트너 신청 반려',
+                message: '해당 파트너를 반려 상태로 변경하시겠습니까? 반려 시 일반 회원 권한으로 전환되며 재신청이 가능합니다.',
+                confirmText: '반려 처리',
+                danger: true,
+            });
+            if (!ok) return;
+        }
         setLoadingId(id);
         try {
             const res = await updatePartnerStatus(id, status);
@@ -101,7 +110,8 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                             return {
                                 ...u,
                                 status,
-                                role: status === 'approved' ? 'partner' : u.role,
+                                role: status === 'approved' ? 'partner' : 'user',
+                                isSpotlight: status === 'approved' ? u.isSpotlight : false,
                             };
                         }
                         return u;
@@ -132,6 +142,7 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
             if (res.success) {
                 setUsers(prev => prev.filter(u => u._id !== user._id));
                 toast.success('작가가 삭제되었습니다.');
+                router.refresh();
             } else {
                 toast.error('작가 삭제에 실패했습니다: ' + res.error);
             }
@@ -224,34 +235,39 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                                 <div>
                                     <div className="flex items-center gap-3">
                                         <h3 className="text-xl font-black text-gray-900 group-hover:text-black transition-colors">{user.name} 작가</h3>
-                                        <button
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleToggleSpotlight(user._id, !user.isSpotlight);
-                                            }}
-                                            disabled={loadingId === user._id}
-                                            className={`p-2 rounded-xl transition-all shadow-sm ${user.isSpotlight
-                                                ? 'bg-yellow-50 text-yellow-400 border border-yellow-100'
-                                                : 'bg-gray-50 text-gray-500 border border-gray-100 hover:text-gray-700 hover:bg-gray-100'
-                                                }`}
-                                            title="홈페이지 스포트라이트 작가 지정"
-                                        >
-                                            {loadingId === user._id ? (
-                                                <Loader2 className="w-5 h-5 animate-spin text-gray-600" />
-                                            ) : (
-                                                <Star fill={user.isSpotlight ? "currentColor" : "none"} className="w-5 h-5" />
-                                            )}
-                                        </button>
+                                        {user.status === 'approved' && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleToggleSpotlight(user._id, !user.isSpotlight);
+                                                }}
+                                                disabled={loadingId === user._id}
+                                                className={`p-2 rounded-xl transition-all shadow-sm ${user.isSpotlight
+                                                    ? 'bg-yellow-50 text-yellow-400 border border-yellow-100'
+                                                    : 'bg-gray-50 text-gray-500 border border-gray-100 hover:text-gray-700 hover:bg-gray-100'
+                                                    }`}
+                                                title="홈페이지 스포트라이트 작가 지정"
+                                            >
+                                                {loadingId === user._id ? (
+                                                    <Loader2 className="w-5 h-5 animate-spin text-gray-600" />
+                                                ) : (
+                                                    <Star fill={user.isSpotlight ? "currentColor" : "none"} className="w-5 h-5" />
+                                                )}
+                                            </button>
+                                        )}
                                     </div>
                                     <div className="flex items-center gap-2 mt-1">
                                         <p className="text-xs text-gray-600 font-bold uppercase tracking-tighter">{user.artist_specialty || '분야 미입력'}</p>
                                         <span className={`text-xs px-2 py-0.5 rounded-full font-black uppercase tracking-widest ${user.status === 'pending'
-                                            ? 'bg-amber-50 text-amber-500 border border-amber-100'
+                                            ? 'bg-amber-50 text-amber-600 border border-amber-100'
                                             : user.status === 'approved'
-                                                ? 'bg-emerald-50 text-emerald-500 border border-emerald-100'
-                                                : 'bg-gray-50 text-gray-600 border border-gray-100'
+                                                ? 'bg-emerald-50 text-emerald-600 border border-emerald-100'
+                                                : user.status === 'rejected'
+                                                    ? 'bg-red-50 text-red-600 border border-red-100'
+                                                    : 'bg-gray-50 text-gray-600 border border-gray-100'
                                             }`}>
-                                            {user.status === 'pending' ? 'Pending' : user.status === 'approved' ? 'Approved' : 'None'}
+                                            {user.status === 'pending' ? '승인 대기' : user.status === 'approved' ? '승인 완료' : user.status === 'rejected' ? '반려됨' : '미지정'}
                                         </span>
                                     </div>
                                 </div>
@@ -260,6 +276,7 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                                 {user.status === 'pending' && (
                                     <>
                                         <button
+                                            type="button"
                                             onClick={() => handleUpdateStatus(user._id, 'approved')}
                                             disabled={loadingId === user._id}
                                             className="p-2 bg-emerald-50 text-emerald-500 rounded-xl hover:bg-emerald-500 hover:text-white transition-all shadow-sm"
@@ -268,6 +285,7 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                                             <Check className="w-5 h-5" />
                                         </button>
                                         <button
+                                            type="button"
                                             onClick={() => handleUpdateStatus(user._id, 'rejected')}
                                             disabled={loadingId === user._id}
                                             className="p-2 bg-red-50 text-red-500 rounded-xl hover:bg-red-500 hover:text-white transition-all shadow-sm"
@@ -276,6 +294,17 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                                             <X className="w-5 h-5" />
                                         </button>
                                     </>
+                                )}
+                                {user.status === 'rejected' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleUpdateStatus(user._id, 'approved')}
+                                        disabled={loadingId === user._id}
+                                        className="px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-xl hover:bg-emerald-600 hover:text-white transition-all text-xs font-bold shadow-sm"
+                                        title="재승인"
+                                    >
+                                        재승인
+                                    </button>
                                 )}
                                 <button
                                     onClick={() => onEdit && onEdit(user)}

@@ -489,10 +489,40 @@ export async function deleteMyAccount(password: string) {
             }
         }
 
-        // 활성 렌탈 구독이 남아 있으면 탈퇴 차단
-        const activeSub = await Subscription.findOne({ user_id: auth.user.id, status: 'active' }).select('_id').lean();
+        // 본인 이용 중인 렌탈 구독 또는 파트너 소유 작품의 활성 렌탈/주문이 남아 있으면 탈퇴 차단
+        const [activeSub, myArtworkIds] = await Promise.all([
+            Subscription.findOne({
+                user_id: auth.user.id,
+                status: { $in: ['active', 'overdue', 'pending_approve'] },
+            })
+                .select('_id')
+                .lean(),
+            Artwork.find({ artist_id: auth.user.id }).distinct('_id'),
+        ]);
         if (activeSub) {
             return { success: false, error: "이용 중인 렌탈 구독이 있어 탈퇴할 수 없습니다. 고객센터로 반납/해지를 먼저 진행해 주세요." };
+        }
+        if (myArtworkIds.length > 0) {
+            const [ownedActiveSub, ownedActiveOrder] = await Promise.all([
+                Subscription.findOne({
+                    artwork_id: { $in: myArtworkIds },
+                    status: { $in: ['active', 'overdue', 'pending_approve'] },
+                })
+                    .select('_id')
+                    .lean(),
+                Order.findOne({
+                    'items.artwork_id': { $in: myArtworkIds },
+                    status: { $in: ['pending_deposit', 'paid', 'shipping'] },
+                })
+                    .select('_id')
+                    .lean(),
+            ]);
+            if (ownedActiveSub || ownedActiveOrder) {
+                return {
+                    success: false,
+                    error: "고객에게 렌탈 중이거나 진행 중인 주문이 있는 작품이 있어 탈퇴할 수 없습니다. 고객센터로 먼저 정산을 마무리해 주세요.",
+                };
+            }
         }
 
         const anonymizedEmail = `deleted_${auth.user.id}_${Date.now()}@deleted.local`;
@@ -566,7 +596,7 @@ export async function getPartnerSalesData(partnerId?: string) {
             };
         }
 
-        const [orders, activeRentals] = await Promise.all([
+        const [orders, subscriptions, activeRentals] = await Promise.all([
             Order.find({
                 'items.artwork_id': { $in: artworkIds },
                 status: { $in: ['paid', 'shipping', 'completed'] },
@@ -574,7 +604,7 @@ export async function getPartnerSalesData(partnerId?: string) {
                 .populate('user_id', 'name')
                 .populate('items.artwork_id', 'title')
                 .sort({ createdAt: -1 })
-                .limit(200)
+                .limit(300)
                 .lean<{
                     _id: { toString(): string };
                     order_number?: string;
@@ -588,7 +618,25 @@ export async function getPartnerSalesData(partnerId?: string) {
                         type: 'purchase' | 'rental';
                     }[];
                 }[]>(),
-            Subscription.countDocuments({ artwork_id: { $in: artworkIds }, status: 'active' }),
+            Subscription.find({
+                artwork_id: { $in: artworkIds },
+                'deposit_history.1': { $exists: true },
+            })
+                .populate('user_id', 'name')
+                .populate('artwork_id', 'title')
+                .limit(300)
+                .lean<{
+                    _id: { toString(): string };
+                    user_id?: { name?: string } | null;
+                    guest_name?: string;
+                    artwork_id?: { _id?: { toString(): string }; title?: string } | null;
+                    deposit_history?: {
+                        date: Date;
+                        amount: number;
+                        note?: string;
+                    }[];
+                }[]>(),
+            Subscription.countDocuments({ artwork_id: { $in: artworkIds }, status: { $in: ['active', 'overdue'] } }),
         ]);
 
         const maskName = (raw?: string) => {
@@ -598,8 +646,24 @@ export async function getPartnerSalesData(partnerId?: string) {
             return `${name[0]}${'*'.repeat(Math.min(name.length - 1, 2))}`;
         };
 
+        const toKstYmd = (date: Date) =>
+            new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Seoul',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).format(date);
+
+        const toKstDisplayDate = (date: Date) =>
+            new Intl.DateTimeFormat('ko-KR', {
+                timeZone: 'Asia/Seoul',
+                year: 'numeric',
+                month: 'numeric',
+                day: 'numeric',
+            }).format(date);
+
         const artworkIdSet = new Set(artworkIds.map((id) => id.toString()));
-        const transactions: {
+        const rawTransactions: {
             id: string;
             orderNumber: string;
             artworkTitle: string;
@@ -609,6 +673,7 @@ export async function getPartnerSalesData(partnerId?: string) {
             date: string;
             monthKey: string;
             status: string;
+            sortTime: number;
         }[] = [];
 
         let totalRevenue = 0;
@@ -616,7 +681,8 @@ export async function getPartnerSalesData(partnerId?: string) {
 
         for (const order of orders) {
             const dt = new Date(order.createdAt);
-            const monthKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+            const ymd = toKstYmd(dt);
+            const monthKey = ymd.slice(0, 7);
             for (const item of order.items) {
                 const artId = item.artwork_id?._id?.toString();
                 if (!artId || !artworkIdSet.has(artId)) continue;
@@ -625,19 +691,62 @@ export async function getPartnerSalesData(partnerId?: string) {
                 if (order.status !== 'completed') {
                     pendingSettlement += amount;
                 }
-                transactions.push({
+                rawTransactions.push({
                     id: `${order._id.toString()}-${artId}`,
                     orderNumber: order.order_number || order._id.toString().slice(-6).toUpperCase(),
                     artworkTitle: item.artwork_id?.title || '작품 정보 없음',
                     type: item.type,
                     buyer: `${maskName(order.user_id?.name || order.shipping_address?.recipient)} 고객`,
                     amount,
-                    date: dt.toLocaleDateString('ko-KR'),
+                    date: toKstDisplayDate(dt),
                     monthKey,
-                    status: order.status === 'completed' ? '정산 완료' : '정산 대기',
+                    status: order.status === 'completed' ? '정산 확정 대상 (익월 10일)' : '진행 중 (정산 대기)',
+                    sortTime: dt.getTime(),
                 });
             }
         }
+
+        // 정기 월 렌탈 2회차 이후 입금 내역 병합 (0번 인덱스는 초기 Order와 동일하므로 중복 제외)
+        for (const sub of subscriptions) {
+            const history = sub.deposit_history || [];
+            const buyerName = `${maskName(sub.user_id?.name || sub.guest_name)} 고객`;
+            const title = sub.artwork_id?.title || '작품 정보 없음';
+            const subCode = `SUB-${sub._id.toString().slice(-6).toUpperCase()}`;
+            for (let idx = 1; idx < history.length; idx++) {
+                const dep = history[idx];
+                const amount = Number(dep.amount) || 0;
+                if (amount <= 0) continue;
+                const dt = new Date(dep.date);
+                const ymd = toKstYmd(dt);
+                const monthKey = ymd.slice(0, 7);
+                totalRevenue += amount;
+                rawTransactions.push({
+                    id: `${sub._id.toString()}-dep-${idx}`,
+                    orderNumber: `${subCode} (${idx + 1}회차)`,
+                    artworkTitle: title,
+                    type: 'rental',
+                    buyer: buyerName,
+                    amount,
+                    date: toKstDisplayDate(dt),
+                    monthKey,
+                    status: '정산 확정 대상 (익월 10일)',
+                    sortTime: dt.getTime(),
+                });
+            }
+        }
+
+        rawTransactions.sort((a, b) => b.sortTime - a.sortTime);
+        const transactions = rawTransactions.map((tx) => ({
+            id: tx.id,
+            orderNumber: tx.orderNumber,
+            artworkTitle: tx.artworkTitle,
+            type: tx.type,
+            buyer: tx.buyer,
+            amount: tx.amount,
+            date: tx.date,
+            monthKey: tx.monthKey,
+            status: tx.status,
+        }));
 
         return {
             success: true,

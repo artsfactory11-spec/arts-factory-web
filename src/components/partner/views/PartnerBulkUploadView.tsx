@@ -2,16 +2,17 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { createArtwork } from '@/app/actions/artwork';
 import { ARTWORK_CATEGORIES, formatPriceInput, parsePriceInput } from '@/lib/artwork-form';
 import { useToast } from '@/components/common/UIProvider';
-import { Upload, Trash2, CheckCircle2, AlertCircle, Loader2, Layers } from 'lucide-react';
+import { Upload, Trash2, CheckCircle2, AlertCircle, Loader2, Layers, ImageIcon } from 'lucide-react';
 
 interface BulkRow {
     id: string;
     file: File;
     preview: string;
+    previewError?: boolean;
     title: string;
     category: string;
     ho: string;
@@ -59,13 +60,19 @@ export default function PartnerBulkUploadView({
             toast.error('한 번에 최대 30점까지 일괄 등록할 수 있습니다.');
             return;
         }
-        const picked = Array.from(files).slice(0, remainingSlots);
+        const allFiles = Array.from(files);
+        if (allFiles.length > remainingSlots) {
+            toast.info(`최대 30점 제한으로 앞 ${remainingSlots}개 파일만 추가되었습니다.`);
+        }
+        const picked = allFiles.slice(0, remainingSlots);
         const newRows: BulkRow[] = picked.map((file, idx) => {
             const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
+            const isTiff = /\.tiff?$/i.test(file.name) || file.type === 'image/tiff';
             return {
                 id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
                 file,
-                preview: URL.createObjectURL(file),
+                preview: isTiff ? '' : URL.createObjectURL(file),
+                previewError: isTiff,
                 title: baseName || `작품 ${rows.length + idx + 1}`,
                 category: ARTWORK_CATEGORIES[0],
                 ho: '',
@@ -104,9 +111,11 @@ export default function PartnerBulkUploadView({
 
         setIsSubmitting(true);
         let successCount = 0;
+        let failCount = 0;
 
         for (const row of pendingRows) {
             if (!row.title.trim()) {
+                failCount++;
                 setRows((prev) =>
                     prev.map((r) =>
                         r.id === row.id ? { ...r, status: 'error', errorMsg: '작품명을 입력해 주세요.' } : r
@@ -119,17 +128,22 @@ export default function PartnerBulkUploadView({
                 prev.map((r) => (r.id === row.id ? { ...r, status: 'uploading', errorMsg: undefined } : r))
             );
 
+            let uploadedPath: string | null = null;
             try {
                 const { downloadURL, storagePath } = await uploadImageAsWebP(row.file, 'artworks', {
                     maxSizeMB: 1.5,
                     maxWidthOrHeight: 1920,
                 });
+                uploadedPath = storagePath;
 
                 const res = await createArtwork({
                     title: row.title.trim(),
                     description: '',
                     artist_id: artistId,
                     category: row.category || ARTWORK_CATEGORIES[0],
+                    style: '추상',
+                    subject: '풍경',
+                    space: '거실용',
                     ho: row.ho ? Number(row.ho) : undefined,
                     width: row.width ? Number(row.width) : undefined,
                     height: row.height ? Number(row.height) : undefined,
@@ -140,12 +154,17 @@ export default function PartnerBulkUploadView({
                     firebase_image_url: downloadURL,
                     firebase_storage_path: storagePath,
                     status: 'pending',
+                    silentNotify: successCount > 0,
                 });
 
                 if (res.success) {
                     successCount++;
                     setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, status: 'done' } : r)));
                 } else {
+                    failCount++;
+                    if (uploadedPath) {
+                        deleteStorageFileByUrl(uploadedPath).catch(() => {});
+                    }
                     setRows((prev) =>
                         prev.map((r) =>
                             r.id === row.id
@@ -155,6 +174,10 @@ export default function PartnerBulkUploadView({
                     );
                 }
             } catch (err) {
+                failCount++;
+                if (uploadedPath) {
+                    deleteStorageFileByUrl(uploadedPath).catch(() => {});
+                }
                 setRows((prev) =>
                     prev.map((r) =>
                         r.id === row.id
@@ -172,10 +195,16 @@ export default function PartnerBulkUploadView({
         setIsSubmitting(false);
         if (successCount > 0) {
             router.refresh();
-            toast.success(`${successCount}점의 작품이 심사 대기로 일괄 등록되었습니다.`);
-            if (successCount === pendingRows.length && onAllDone) {
-                setTimeout(onAllDone, 1000);
+            if (failCount > 0) {
+                toast.info(`${successCount}점 등록 완료, ${failCount}점 실패 — 실패 행을 확인해 주세요.`);
+            } else {
+                toast.success(`${successCount}점의 작품이 심사 대기로 일괄 등록되었습니다.`);
+                if (onAllDone) {
+                    setTimeout(onAllDone, 1000);
+                }
             }
+        } else if (failCount > 0) {
+            toast.error(`${failCount}점 등록에 실패했습니다. 각 행의 오류 메시지를 확인해 주세요.`);
         }
     };
 
@@ -263,12 +292,26 @@ export default function PartnerBulkUploadView({
                             {rows.map((row) => (
                                 <tr key={row.id} className={row.status === 'done' ? 'bg-green-50/40' : ''}>
                                     <td className="px-4 py-3">
-                                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                                        <img
-                                            src={row.preview}
-                                            alt={row.title}
-                                            className="w-14 h-14 object-contain bg-gray-100 rounded-lg border border-gray-200"
-                                        />
+                                        {row.previewError || !row.preview ? (
+                                            <div className="w-14 h-14 bg-gray-100 rounded-lg border border-gray-200 flex flex-col items-center justify-center text-[10px] font-bold text-gray-500">
+                                                <ImageIcon className="w-4 h-4 mb-0.5 text-gray-400" />
+                                                TIFF
+                                            </div>
+                                        ) : (
+                                            /* eslint-disable-next-line @next/next/no-img-element */
+                                            <img
+                                                src={row.preview}
+                                                alt={row.title}
+                                                onError={() =>
+                                                    setRows((prev) =>
+                                                        prev.map((r) =>
+                                                            r.id === row.id ? { ...r, previewError: true } : r
+                                                        )
+                                                    )
+                                                }
+                                                className="w-14 h-14 object-contain bg-gray-100 rounded-lg border border-gray-200"
+                                            />
+                                        )}
                                     </td>
                                     <td className="px-3 py-3">
                                         <input
@@ -297,6 +340,7 @@ export default function PartnerBulkUploadView({
                                             <input
                                                 type="number"
                                                 min={0}
+                                                step="any"
                                                 disabled={row.status === 'done' || isSubmitting}
                                                 value={row.ho}
                                                 onChange={(e) => updateRow(row.id, 'ho', e.target.value)}
@@ -306,6 +350,7 @@ export default function PartnerBulkUploadView({
                                             <input
                                                 type="number"
                                                 min={0}
+                                                step="any"
                                                 disabled={row.status === 'done' || isSubmitting}
                                                 value={row.width}
                                                 onChange={(e) => updateRow(row.id, 'width', e.target.value)}
@@ -316,6 +361,7 @@ export default function PartnerBulkUploadView({
                                             <input
                                                 type="number"
                                                 min={0}
+                                                step="any"
                                                 disabled={row.status === 'done' || isSubmitting}
                                                 value={row.height}
                                                 onChange={(e) => updateRow(row.id, 'height', e.target.value)}

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createArtwork, updateArtwork } from '@/app/actions/artwork';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import {
@@ -78,19 +78,44 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
         rental_price: initialData?.rental_price ? Number(initialData.rental_price).toLocaleString() : '',
     });
 
-    // 메모리 누수 방지를 위한 로컬 ObjectURL 해제
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // 메모리 누수 방지를 위한 로컬 ObjectURL 및 리다이렉트 타이머 해제
     useEffect(() => {
         return () => {
             if (isObjectUrl && preview) URL.revokeObjectURL(preview);
         };
     }, [preview, isObjectUrl]);
 
+    useEffect(() => {
+        return () => {
+            if (redirectTimerRef.current) clearTimeout(redirectTimerRef.current);
+        };
+    }, []);
+
     const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
             const selectedFile = e.target.files[0];
+            const isTiff = /\.tiff?$/i.test(selectedFile.name) || selectedFile.type === 'image/tiff';
+            const isImage = selectedFile.type.startsWith('image/') || isTiff;
+            if (!isImage) {
+                setErrorMessage('이미지 파일(JPG, PNG, WebP, TIFF 등)만 업로드할 수 있습니다.');
+                setStatus('error');
+                e.target.value = '';
+                return;
+            }
+            if (selectedFile.size > 30 * 1024 * 1024) {
+                setErrorMessage('이미지 파일 용량은 30MB 이하만 업로드할 수 있습니다.');
+                setStatus('error');
+                e.target.value = '';
+                return;
+            }
+
             setFile(selectedFile);
             setIsPreviewLoading(true);
             setErrorMessage('');
+            if (status === 'error') setStatus('idle');
 
             if (isObjectUrl && preview) URL.revokeObjectURL(preview);
             setPreview(null);
@@ -142,6 +167,7 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
         setStatus('uploading');
         setErrorMessage('');
 
+        let uploadedStoragePath: string | null = null;
         try {
             let downloadURL = initialData?.firebase_image_url || '';
             let storagePath = initialData?.firebase_storage_path || '';
@@ -154,6 +180,7 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
                 });
                 downloadURL = uploaded.downloadURL;
                 storagePath = uploaded.storagePath;
+                uploadedStoragePath = uploaded.storagePath;
             }
 
             const numWidth = Number(formData.width) || 0;
@@ -162,7 +189,7 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
             const computedSizeParts: string[] = [];
             if (numHo > 0) computedSizeParts.push(`${numHo}호`);
             if (numWidth > 0 && numHeight > 0) computedSizeParts.push(`(${numWidth} x ${numHeight}cm)`);
-            const computedSize = computedSizeParts.length > 0 ? computedSizeParts.join(' ') : formData.size;
+            const computedSize = computedSizeParts.length > 0 ? computedSizeParts.join(' ') : '';
 
             const payload = {
                 ...formData,
@@ -210,13 +237,19 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
                     });
                 }
                 if (onSuccess) {
-                    setTimeout(() => onSuccess(), 600);
+                    redirectTimerRef.current = setTimeout(() => onSuccess(), 600);
                 }
             } else {
+                if (uploadedStoragePath) {
+                    deleteStorageFileByUrl(uploadedStoragePath).catch(() => {});
+                }
                 setStatus('error');
                 setErrorMessage(result.error || '작품 저장에 실패했습니다.');
             }
         } catch (error: unknown) {
+            if (uploadedStoragePath) {
+                deleteStorageFileByUrl(uploadedStoragePath).catch(() => {});
+            }
             console.error("Submission error:", error);
             setStatus('error');
             setErrorMessage(error instanceof Error ? error.message : '업로드 중 오류가 발생했습니다.');
@@ -269,6 +302,7 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
                 {/* 파일 업로드 영역 */}
                 <div className="relative border-2 border-dashed border-gray-300 rounded-xl p-6 min-h-[220px] transition-all bg-gray-50/80 group flex items-center justify-center">
                     <input
+                        ref={fileInputRef}
                         id="artwork-file-input"
                         title="작품 파일 선택"
                         type="file"
@@ -300,6 +334,10 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
                                 <div className="pt-2">
                                     <button
                                         type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            fileInputRef.current?.click();
+                                        }}
                                         className="text-xs sm:text-sm px-3 py-1.5 border border-black text-black font-bold uppercase tracking-widest hover:bg-black hover:text-white transition-colors duration-300"
                                     >
                                         파일 변경하기
@@ -498,7 +536,7 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
                 <div className="space-y-2">
                     <button
                         type="submit"
-                        disabled={uploading || (!isEdit && !file)}
+                        disabled={uploading || status === 'success' || (!isEdit && !file)}
                         className="w-full py-5 bg-black text-white rounded-xl font-bold text-lg hover:bg-gray-800 active:scale-[0.98] transition-all disabled:bg-gray-200 disabled:text-gray-500 disabled:cursor-not-allowed flex items-center justify-center gap-3 shadow-xl hover:shadow-black/20"
                     >
                         {uploading ? (

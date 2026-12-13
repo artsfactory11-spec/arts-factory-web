@@ -628,7 +628,13 @@ export default function LogisticsCalculator({ pricingConfig, consultPhone }: Log
                                 </div>
                                 {quote.packagingCost > 0 && (
                                     <div className="flex justify-between items-center text-gray-300">
-                                        <span>특수 포장비 ({packaging === 'museum' ? '중성지 3중' : '목재 크레이트'})</span>
+                                        <span>
+                                            {packaging === 'museum'
+                                                ? '특수 포장비 (중성지 3중)'
+                                                : packaging === 'crate'
+                                                ? '특수 포장비 (목재 크레이트)'
+                                                : '포장 보강비 (유리·아크릴 완충)'}
+                                        </span>
                                         <span className="font-bold text-white">₩ {quote.packagingCost.toLocaleString()}</span>
                                     </div>
                                 )}

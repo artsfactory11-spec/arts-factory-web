@@ -46,24 +46,29 @@ const AdminInquiryListView = () => {
         const res = await getInquiries();
         if (res.success) {
             setInquiries(res.inquiries);
+        } else {
+            toast.error(res.error || '문의 내역을 불러오지 못했습니다.');
         }
         setLoading(false);
-    }, []);
+    }, [toast]);
 
     useEffect(() => {
         let active = true;
         const load = async () => {
             const res = await getInquiries();
-            if (active && res.success) {
+            if (!active) return;
+            if (res.success) {
                 setInquiries(res.inquiries);
+            } else {
+                toast.error(res.error || '문의 내역을 불러오지 못했습니다.');
             }
-            if (active) setLoading(false);
+            setLoading(false);
         };
         load();
         return () => {
             active = false;
         };
-    }, []);
+    }, [toast]);
 
     const handleStatusUpdate = async (id: string, status: 'pending' | 'contacted' | 'completed') => {
         setStatusBusyId(id);
@@ -78,25 +83,31 @@ const AdminInquiryListView = () => {
         setStatusBusyId(null);
     };
 
+    const confirmCloseUnsavedReply = async () => {
+        if (!openReplyId) return true;
+        const prevOpen = inquiries.find((i) => i._id === openReplyId);
+        const hasUnsaved =
+            prevOpen &&
+            (replyDraft !== (prevOpen.admin_reply || '') || noteDraft !== (prevOpen.internal_note || ''));
+        if (!hasUnsaved) return true;
+        return confirm({
+            title: '작성 중인 답변 닫기',
+            message: '저장하지 않은 답변·메모 내용이 있습니다. 무시하고 닫으시겠습니까?',
+            confirmText: '닫기',
+            danger: true,
+        });
+    };
+
     const openReplyEditor = async (inq: InquiryItem) => {
         if (openReplyId === inq._id) {
-            setOpenReplyId(null);
+            if (await confirmCloseUnsavedReply()) {
+                setOpenReplyId(null);
+            }
             return;
         }
         if (openReplyId) {
-            const prevOpen = inquiries.find((i) => i._id === openReplyId);
-            const hasUnsaved =
-                prevOpen &&
-                (replyDraft !== (prevOpen.admin_reply || '') || noteDraft !== (prevOpen.internal_note || ''));
-            if (hasUnsaved) {
-                const ok = await confirm({
-                    title: '작성 중인 답변 전환',
-                    message: '저장하지 않은 답변·메모 내용이 있습니다. 무시하고 다른 문의로 이동하시겠습니까?',
-                    confirmText: '이동',
-                    danger: true,
-                });
-                if (!ok) return;
-            }
+            const ok = await confirmCloseUnsavedReply();
+            if (!ok) return;
         }
         setOpenReplyId(inq._id);
         setReplyDraft(inq.admin_reply || '');
@@ -400,7 +411,11 @@ const AdminInquiryListView = () => {
                                                 <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                                                     <button
                                                         type="button"
-                                                        onClick={() => setOpenReplyId(null)}
+                                                        onClick={async () => {
+                                                            if (await confirmCloseUnsavedReply()) {
+                                                                setOpenReplyId(null);
+                                                            }
+                                                        }}
                                                         className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-200"
                                                     >
                                                         닫기

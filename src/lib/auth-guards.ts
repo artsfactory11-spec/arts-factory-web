@@ -105,10 +105,15 @@ export function sanitizeSafeUrl(value: unknown): string | undefined {
     const trimmed = value.trim();
     if (!trimmed) return "";
     if (trimmed.startsWith("/")) return trimmed;
+    const candidate =
+        !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) &&
+        /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+([/?#].*)?$/.test(trimmed)
+            ? `https://${trimmed}`
+            : trimmed;
     try {
-        const parsed = new URL(trimmed);
+        const parsed = new URL(candidate);
         if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-            return trimmed;
+            return candidate;
         }
         return undefined;
     } catch {

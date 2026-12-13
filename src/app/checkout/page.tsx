@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { createOrder } from '@/app/actions/order';
 import { getArtworkById } from '@/app/actions/artwork';
+import { getArtworksByIds } from '@/app/actions/wishlist';
 import { getMyAccountInfo } from '@/app/actions/user';
 import { useCart } from '@/context/CartContext';
 import AddressSearchButton from '@/components/common/AddressSearchButton';
@@ -37,7 +38,7 @@ interface ArtworkData {
 function CheckoutContent() {
     const searchParams = useSearchParams();
     const { data: session, status: authStatus } = useSession();
-    const { items: cartItems, clearCart } = useCart();
+    const { items: cartItems, clearCart, syncPrices } = useCart();
 
     const mode = searchParams.get('mode');
     const isCartMode = mode === 'cart';
@@ -53,6 +54,8 @@ function CheckoutContent() {
     const [bankInfo, setBankInfo] = useState<BankInfo | null>(null);
     const [orderNumber, setOrderNumber] = useState<string>('');
     const [submittedTotal, setSubmittedTotal] = useState<number>(0);
+    const [submittedHasRental, setSubmittedHasRental] = useState<boolean>(false);
+    const [hasUnavailableCartItem, setHasUnavailableCartItem] = useState<boolean>(false);
     const [copiedAccount, setCopiedAccount] = useState(false);
     const [copiedOrderNo, setCopiedOrderNo] = useState(false);
     const [error, setError] = useState('');
@@ -93,6 +96,44 @@ function CheckoutContent() {
             isMounted = false;
         };
     }, [isCartMode, artworkId]);
+
+    // 장바구니 모드 직접 진입 시 최신 가격·가용 상태 실시간 동기화
+    const cartIdsKey = isCartMode ? cartItems.map((i) => i.artworkId).sort().join(',') : '';
+    useEffect(() => {
+        if (!isCartMode || !cartIdsKey) return;
+        let active = true;
+        const ids = cartIdsKey.split(',');
+        getArtworksByIds(ids).then((res) => {
+            if (!active || !res.success || !Array.isArray(res.artworks)) return;
+            const fetched = res.artworks as Array<{
+                _id: string;
+                price?: number;
+                rental_price?: number;
+                rental_status?: string;
+            }>;
+            const byId = new Map(fetched.map((a) => [a._id, a]));
+            const priceUpdates: Record<string, { price: number; rentalPrice: number }> = {};
+            let unavailable = false;
+            for (const id of ids) {
+                const live = byId.get(id);
+                if (!live || (live.rental_status && live.rental_status !== 'available')) {
+                    unavailable = true;
+                } else {
+                    priceUpdates[id] = {
+                        price: Number(live.price) || 0,
+                        rentalPrice: Number(live.rental_price) || 0,
+                    };
+                }
+            }
+            if (Object.keys(priceUpdates).length > 0) {
+                syncPrices(priceUpdates);
+            }
+            setHasUnavailableCartItem(unavailable);
+        });
+        return () => {
+            active = false;
+        };
+    }, [isCartMode, cartIdsKey, syncPrices]);
 
     // 로그인 회원의 저장된 배송지·연락처·이름 자동 채움
     useEffect(() => {
@@ -150,7 +191,7 @@ function CheckoutContent() {
 
     const hasZeroPrice = checkoutItems.some((it) => !it.price || it.price <= 0);
     const isUnavailable = isCartMode
-        ? checkoutItems.length === 0 || hasZeroPrice
+        ? checkoutItems.length === 0 || hasZeroPrice || hasUnavailableCartItem
         : !isArtworkLoading &&
           (!artworkId ||
               !singleType ||
@@ -252,6 +293,7 @@ function CheckoutContent() {
             setBankInfo(result.bankInfo);
             setOrderNumber(result.orderNumber || '');
             setSubmittedTotal(result.totalAmount || totalPrice);
+            setSubmittedHasRental(hasRentalItem);
             if (isCartMode) {
                 clearCart();
             }
@@ -342,7 +384,7 @@ function CheckoutContent() {
                     </div>
                     <div className="pt-4 border-t border-gray-100 mt-4">
                         <span className="text-xs font-bold text-gray-500 block mb-1">
-                            {hasRentalItem ? '초기 입금 금액 (렌탈 첫 달 선납 포함)' : '총 입금 금액'}
+                            {submittedHasRental ? '초기 입금 금액 (렌탈 첫 달 선납 포함)' : '총 입금 금액'}
                         </span>
                         <p className="font-serif text-3xl font-bold text-charcoal">₩ {submittedTotal.toLocaleString()}</p>
                     </div>

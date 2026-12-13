@@ -53,6 +53,7 @@ const ArtworkListView = ({
     const confirm = useConfirm();
     const [artworks, setArtworks] = useState<IPartnerArtwork[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'rejected'>(initialStatusFilter);
     const [prevInitialStatus, setPrevInitialStatus] = useState(initialStatusFilter);
@@ -66,10 +67,14 @@ const ArtworkListView = ({
         let active = true;
         const fetchArtworks = async () => {
             const result = await getArtworks({ artist_id: artistId, status: 'all' });
-            if (active && result.success) {
+            if (!active) return;
+            if (result.success) {
                 setArtworks(result.artworks);
+                setLoadError(null);
+            } else {
+                setLoadError(result.error || '작품 목록을 불러오지 못했습니다.');
             }
-            if (active) setLoading(false);
+            setLoading(false);
         };
         fetchArtworks();
         return () => {
@@ -160,7 +165,12 @@ const ArtworkListView = ({
 
             {/* Artworks List */}
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                {filteredArtworks.length === 0 ? (
+                {loadError ? (
+                    <div className="py-16 px-6 text-center text-red-700 bg-red-50/50">
+                        <p className="text-sm font-bold">{loadError}</p>
+                        <p className="text-xs text-red-500 mt-1">페이지를 새로고침하거나 잠시 후 다시 시도해 주세요.</p>
+                    </div>
+                ) : filteredArtworks.length === 0 ? (
                     <div className="py-24 flex flex-col items-center justify-center text-gray-500">
                         <Tag className="w-14 h-14 mb-4 opacity-15" />
                         <p className="text-lg font-medium">
@@ -264,17 +274,28 @@ const ArtworkListView = ({
                                                 >
                                                     <Eye className="w-4 h-4" />
                                                 </Link>
-                                                {onEdit && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => onEdit(art)}
-                                                        title="작품 수정"
-                                                        aria-label="작품 수정"
-                                                        className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-accent transition-all"
-                                                    >
-                                                        <Edit2 className="w-4 h-4" />
-                                                    </button>
-                                                )}
+                                                {onEdit && (() => {
+                                                    const isLocked =
+                                                        art.rental_status === 'sold' ||
+                                                        art.rental_status === 'rented' ||
+                                                        art.rental_status === 'processing';
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            disabled={isLocked}
+                                                            onClick={() => onEdit(art)}
+                                                            title={
+                                                                isLocked
+                                                                    ? '판매 완료·렌탈·예약 진행 중인 작품은 수정할 수 없습니다'
+                                                                    : '작품 수정'
+                                                            }
+                                                            aria-label="작품 수정"
+                                                            className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-accent transition-all disabled:opacity-35 disabled:cursor-not-allowed"
+                                                        >
+                                                            <Edit2 className="w-4 h-4" />
+                                                        </button>
+                                                    );
+                                                })()}
                                                 <button
                                                     type="button"
                                                     onClick={() => handleDelete(art)}

@@ -29,6 +29,8 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
 
     const [loading, setLoading] = useState(false);
     const [uploading, setUploading] = useState(false);
+    const [pendingDeleteTargets, setPendingDeleteTargets] = useState<string[]>([]);
+    const [newlyUploadedTargets, setNewlyUploadedTargets] = useState<string[]>([]);
 
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = e.target.files;
@@ -44,9 +46,11 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
             const uploadPromises = Array.from(files).map(file => uploadImageAsWebP(file, 'notices'));
             const results = await Promise.all(uploadPromises);
 
+            const addedImages = results.map(r => ({ url: r.downloadURL, path: r.storagePath }));
+            setNewlyUploadedTargets(prev => [...prev, ...addedImages.map(img => img.path || img.url)]);
             setFormData(prev => ({
                 ...prev,
-                images: [...prev.images, ...results.map(r => ({ url: r.downloadURL, path: r.storagePath }))]
+                images: [...prev.images, ...addedImages]
             }));
         } catch {
             toast.error('이미지 업로드에 실패했습니다.');
@@ -57,13 +61,27 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
 
     const removeImage = (index: number) => {
         const target = formData.images[index];
-        if (target?.path || target?.url) {
-            deleteStorageFileByUrl(target.path || target.url).catch(() => {});
+        const key = target?.path || target?.url;
+        if (key) {
+            // 새로 이번 편집 세션에서 올린 이미지는 즉시 정리, 기존 저장된 이미지는 저장 성공 후에만 삭제
+            if (newlyUploadedTargets.includes(key)) {
+                deleteStorageFileByUrl(key).catch(() => {});
+                setNewlyUploadedTargets(prev => prev.filter(p => p !== key));
+            } else {
+                setPendingDeleteTargets(prev => (prev.includes(key) ? prev : [...prev, key]));
+            }
         }
         setFormData(prev => ({
             ...prev,
             images: prev.images.filter((_: unknown, i: number) => i !== index)
         }));
+    };
+
+    const handleCancelBack = () => {
+        if (newlyUploadedTargets.length > 0) {
+            Promise.allSettled(newlyUploadedTargets.map(target => deleteStorageFileByUrl(target)));
+        }
+        onBack();
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -85,6 +103,9 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
             images: formData.images,
         });
         if (res.success) {
+            if (pendingDeleteTargets.length > 0) {
+                Promise.allSettled(pendingDeleteTargets.map(target => deleteStorageFileByUrl(target)));
+            }
             toast.success('공지사항이 저장되었습니다.');
             onSuccess();
         } else {
@@ -98,7 +119,8 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
             {/* Header */}
             <div className="flex items-center justify-between">
                 <button
-                    onClick={onBack}
+                    type="button"
+                    onClick={handleCancelBack}
                     className="flex items-center gap-2 text-gray-600 hover:text-black transition-colors group"
                 >
                     <div className="w-8 h-8 rounded-full bg-white border border-gray-100 flex items-center justify-center group-hover:bg-black group-hover:text-white transition-all shadow-sm">

@@ -214,9 +214,10 @@
     background: #ffffff !important;
   }
 
-  /* 4. 견적서(#printable-quote) 및 작업지시서(#printable-workorder) A4 정돈 */
+  /* 4. 견적서(#printable-quote), 작업지시서(#printable-workorder), 정산명세서(#printable-settlement) A4 정돈 */
   #printable-quote,
-  #printable-workorder {
+  #printable-workorder,
+  #printable-settlement {
     display: block !important;
     position: static !important;
     width: 100% !important;

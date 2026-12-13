@@ -72,6 +72,8 @@ export default function PrintableQuoteDocument({
             ? '맞춤 목재 크레이트(Wooden Crate) 특수 포장'
             : quoteData.packaging === 'museum'
             ? '박물관급 중성지 3중 특수 포장 (타이벡 + 대전방지)'
+            : quoteData.packagingCost > 0
+            ? '기본 완충 포장 + 유리·아크릴 액자 보강'
             : '기본 완충 포장';
 
     const installDesc =

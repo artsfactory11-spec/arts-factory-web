@@ -55,6 +55,12 @@ export default function AdminLogisticsView() {
     const [pricingConfig, setPricingConfig] = useState<LogisticsPricingConfig>({ ...DEFAULT_LOGISTICS_CONFIG });
     const [partnerVehicles, setPartnerVehicles] = useState<PartnerVehicleItem[]>([]);
     const [consultPhone, setConsultPhone] = useState<string>('');
+    const [cumulativeFinance, setCumulativeFinance] = useState<{
+        activeMonthsCount: number;
+        totalSupplySales: number;
+        totalDirectCost: number;
+        totalCorpNetProfit: number;
+    } | null>(null);
     const [summary, setSummary] = useState<LogisticsSummary>({
         pending: 0,
         reviewing: 0,
@@ -78,6 +84,7 @@ export default function AdminLogisticsView() {
         if (res.success) {
             setQuotes(res.quotes || []);
             if (res.summary) setSummary(res.summary);
+            if (res.cumulativeFinance) setCumulativeFinance(res.cumulativeFinance);
             setLegacyCount(res.legacyCount ?? 0);
         } else {
             toast.error(res.error || '물류 견적 목록을 불러오지 못했습니다.');
@@ -97,18 +104,22 @@ export default function AdminLogisticsView() {
             if (res.success) {
                 setQuotes(res.quotes || []);
                 if (res.summary) setSummary(res.summary);
+                if (res.cumulativeFinance) setCumulativeFinance(res.cumulativeFinance);
                 setLegacyCount(res.legacyCount ?? 0);
+            } else {
+                toast.error(res.error || '물류 견적 목록을 불러오지 못했습니다.');
             }
             if (cfgRes.success && cfgRes.config) {
                 setPricingConfig(cfgRes.config);
                 setPartnerVehicles(cfgRes.partnerVehicles || []);
+                setConsultPhone(cfgRes.consultPhone || '');
             }
             setLoading(false);
         });
         return () => {
             active = false;
         };
-    }, []);
+    }, [toast]);
 
     const selectedQuote = useMemo(
         () => quotes.find((q) => q._id === selectedQuoteId) ?? null,
@@ -377,9 +388,10 @@ export default function AdminLogisticsView() {
 
             {activeTab === 'config' ? (
                 <AdminLogisticsConfigTab
-                    onSaved={(cfg, pvs) => {
+                    onSaved={(cfg, pvs, nextPhone) => {
                         setPricingConfig(cfg);
                         setPartnerVehicles(pvs);
+                        if (nextPhone !== undefined) setConsultPhone(nextPhone);
                     }}
                 />
             ) : activeTab === 'survey' ? (
@@ -396,6 +408,7 @@ export default function AdminLogisticsView() {
                 <AdminLogisticsFinanceTab
                     quotes={quotes}
                     pricingConfig={pricingConfig}
+                    serverCumulative={cumulativeFinance}
                     onSelectQuote={(id) => setSelectedQuoteId(id)}
                 />
             ) : activeTab === 'schedule' ? (

@@ -566,6 +566,9 @@ export default function AdminLogisticsDetailPanel({
                     latestQuote = res.quote;
                     uploadedCount += 1;
                     totalCompressedKB += Math.max(1, Math.round(compressedSize / 1024));
+                } else {
+                    deleteStorageFileByUrl(downloadURL).catch(() => {});
+                    toast.error(res.error || '사진 등록에 실패했습니다.');
                 }
             }
             if (latestQuote) {
@@ -2155,7 +2158,7 @@ ${companyName} 아트물류 전담팀입니다.
                             {printMode === 'workorder' ? (
                                 <PrintableWorkOrderDocument
                                     companyName={settings?.companyName}
-                                    companyPhone={settings?.phone}
+                                    companyPhone={consultPhone || settings?.phone}
                                     data={{
                                         quoteNumber: quote.quote_number,
                                         organization: quote.organization,
@@ -2195,7 +2198,11 @@ ${companyName} 아트물류 전담팀입니다.
                                     isFinalized={Boolean(quote.final_quote)}
                                     organization={quote.organization}
                                     contactName={quote.name}
-                                    settings={settings}
+                                    settings={
+                                        consultPhone
+                                            ? { ...(settings || {}), phone: consultPhone }
+                                            : settings
+                                    }
                                     scheduleInfo={{
                                         installDate: confirmedDate || quote.desired_schedule_date,
                                         returnDate: returnDate || quote.desired_return_date,
