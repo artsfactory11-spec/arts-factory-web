@@ -207,6 +207,14 @@ export default function QuickConsultSection({
                             <strong>운송 단독 / 전시장 설치(DP) 맞춤 견적</strong>과 일정을 안내해 드리겠습니다.
                         </p>
                         <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
+                            {quoteNumber && (
+                                <Link
+                                    href={`/logistics/track?quoteNumber=${encodeURIComponent(quoteNumber)}`}
+                                    className="px-6 py-3 rounded-full bg-[#C5A059] text-[#121212] hover:bg-[#b08e4c] text-xs sm:text-sm font-bold transition-colors"
+                                >
+                                    비회원 견적 진행 조회
+                                </Link>
+                            )}
                             <button
                                 type="button"
                                 onClick={handleReset}

@@ -1,0 +1,376 @@
+"use client";
+
+import React, { useState, useRef } from 'react';
+import { uploadImageAsWebP } from '@/lib/upload';
+import { createArtwork } from '@/app/actions/artwork';
+import { useToast } from '@/components/common/UIProvider';
+import { Upload, Trash2, CheckCircle2, AlertCircle, Loader2, Layers } from 'lucide-react';
+
+interface BulkRow {
+    id: string;
+    file: File;
+    preview: string;
+    title: string;
+    category: string;
+    ho: string;
+    width: string;
+    height: string;
+    material: string;
+    year: string;
+    price: string;
+    rental_price: string;
+    status: 'idle' | 'uploading' | 'done' | 'error';
+    errorMsg?: string;
+}
+
+const CATEGORIES = ['회화', '동양화', '판화', '조각', '사진', '미디어/설치', '공예'];
+
+export default function PartnerBulkUploadView({
+    artistId,
+    onAllDone,
+}: {
+    artistId: string;
+    onAllDone?: () => void;
+}) {
+    const toast = useToast();
+    const inputRef = useRef<HTMLInputElement>(null);
+    const [rows, setRows] = useState<BulkRow[]>([]);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const handleFilesSelected = (files: FileList | null) => {
+        if (!files || files.length === 0) return;
+        const remainingSlots = Math.max(0, 30 - rows.length);
+        if (remainingSlots === 0) {
+            toast.error('한 번에 최대 30점까지 일괄 등록할 수 있습니다.');
+            return;
+        }
+        const picked = Array.from(files).slice(0, remainingSlots);
+        const newRows: BulkRow[] = picked.map((file, idx) => {
+            const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
+            return {
+                id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+                file,
+                preview: URL.createObjectURL(file),
+                title: baseName || `작품 ${rows.length + idx + 1}`,
+                category: '회화',
+                ho: '',
+                width: '',
+                height: '',
+                material: '',
+                year: String(new Date().getFullYear()),
+                price: '',
+                rental_price: '',
+                status: 'idle',
+            };
+        });
+        setRows((prev) => [...prev, ...newRows]);
+    };
+
+    const updateRow = (id: string, field: keyof BulkRow, value: string) => {
+        setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: value } : r)));
+    };
+
+    const removeRow = (id: string) => {
+        setRows((prev) => {
+            const target = prev.find((r) => r.id === id);
+            if (target?.preview) URL.revokeObjectURL(target.preview);
+            return prev.filter((r) => r.id !== id);
+        });
+    };
+
+    const handleUploadAll = async () => {
+        const pendingRows = rows.filter((r) => r.status !== 'done');
+        if (pendingRows.length === 0) {
+            toast.error('등록할 작품 이미지를 먼저 추가해 주세요.');
+            return;
+        }
+
+        setIsSubmitting(true);
+        let successCount = 0;
+
+        for (const row of pendingRows) {
+            if (!row.title.trim()) {
+                setRows((prev) =>
+                    prev.map((r) =>
+                        r.id === row.id ? { ...r, status: 'error', errorMsg: '작품명을 입력해 주세요.' } : r
+                    )
+                );
+                continue;
+            }
+
+            setRows((prev) =>
+                prev.map((r) => (r.id === row.id ? { ...r, status: 'uploading', errorMsg: undefined } : r))
+            );
+
+            try {
+                const { downloadURL, storagePath } = await uploadImageAsWebP(row.file, 'artworks', {
+                    maxSizeMB: 1.5,
+                    maxWidthOrHeight: 1920,
+                });
+
+                const res = await createArtwork({
+                    title: row.title.trim(),
+                    description: '',
+                    artist_id: artistId,
+                    category: row.category || '회화',
+                    ho: row.ho ? Number(row.ho) : undefined,
+                    width: row.width ? Number(row.width) : undefined,
+                    height: row.height ? Number(row.height) : undefined,
+                    material: row.material.trim() || undefined,
+                    year: row.year.trim() || undefined,
+                    price: row.price ? Number(row.price.replace(/[^0-9]/g, '')) : 0,
+                    rental_price: row.rental_price ? Number(row.rental_price.replace(/[^0-9]/g, '')) : 0,
+                    firebase_image_url: downloadURL,
+                    firebase_storage_path: storagePath,
+                    status: 'pending',
+                });
+
+                if (res.success) {
+                    successCount++;
+                    setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, status: 'done' } : r)));
+                } else {
+                    setRows((prev) =>
+                        prev.map((r) =>
+                            r.id === row.id
+                                ? { ...r, status: 'error', errorMsg: res.error || '등록 실패' }
+                                : r
+                        )
+                    );
+                }
+            } catch (err) {
+                setRows((prev) =>
+                    prev.map((r) =>
+                        r.id === row.id
+                            ? {
+                                  ...r,
+                                  status: 'error',
+                                  errorMsg: err instanceof Error ? err.message : '이미지 업로드 실패',
+                              }
+                            : r
+                    )
+                );
+            }
+        }
+
+        setIsSubmitting(false);
+        if (successCount > 0) {
+            toast.success(`${successCount}점의 작품이 심사 대기로 일괄 등록되었습니다.`);
+            if (successCount === pendingRows.length && onAllDone) {
+                setTimeout(onAllDone, 1000);
+            }
+        }
+    };
+
+    const doneCount = rows.filter((r) => r.status === 'done').length;
+
+    return (
+        <div className="space-y-6">
+            <div className="bg-white rounded-3xl border border-gray-100 p-6 sm:p-8 shadow-sm space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                            <Layers className="w-5 h-5" /> 다중 작품 한 번에 등록 (최대 30점)
+                        </h3>
+                        <p className="text-xs sm:text-sm text-gray-600 mt-1">
+                            여러 작품 이미지를 한꺼번에 선택하면 자동으로 WebP 경량 압축 후 심사 대기 상태로 일괄 접수됩니다.
+                        </p>
+                    </div>
+                    {rows.length > 0 && (
+                        <button
+                            type="button"
+                            disabled={isSubmitting || doneCount === rows.length}
+                            onClick={handleUploadAll}
+                            className="px-6 py-3 bg-black text-white rounded-xl text-xs sm:text-sm font-bold hover:bg-gray-800 disabled:bg-gray-300 transition-colors inline-flex items-center justify-center gap-2 shrink-0"
+                        >
+                            {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                            {isSubmitting
+                                ? `등록 진행 중 (${doneCount}/${rows.length})`
+                                : `${rows.length - doneCount}점 일괄 심사 신청`}
+                        </button>
+                    )}
+                </div>
+
+                {/* 파일 드롭존 */}
+                <div
+                    onClick={() => !isSubmitting && inputRef.current?.click()}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                        e.preventDefault();
+                        if (!isSubmitting) handleFilesSelected(e.dataTransfer.files);
+                    }}
+                    className="border-2 border-dashed border-gray-200 hover:border-black rounded-2xl p-8 sm:p-10 text-center cursor-pointer transition-colors bg-gray-50/50"
+                >
+                    <Upload className="w-8 h-8 text-gray-400 mx-auto mb-3" />
+                    <p className="text-sm font-bold text-gray-800">클릭하거나 작품 이미지 여러 장을 이곳에 끌어다 놓으세요</p>
+                    <p className="text-xs text-gray-500 mt-1">JPG, PNG, WebP 지원 · 파일명이 자동으로 작품 제목 초안으로 입력됩니다</p>
+                    <input
+                        ref={inputRef}
+                        type="file"
+                        multiple
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                            handleFilesSelected(e.target.files);
+                            e.target.value = '';
+                        }}
+                    />
+                </div>
+            </div>
+
+            {/* 입력 테이블 */}
+            {rows.length > 0 && (
+                <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-x-auto">
+                    <table className="w-full text-left min-w-[960px]">
+                        <thead className="bg-gray-50 border-b border-gray-100 text-xs font-bold text-gray-600">
+                            <tr>
+                                <th className="px-4 py-3.5">이미지</th>
+                                <th className="px-3 py-3.5">작품명 *</th>
+                                <th className="px-3 py-3.5">카테고리</th>
+                                <th className="px-3 py-3.5">호수 / 규격(cm)</th>
+                                <th className="px-3 py-3.5">재료 · 연도</th>
+                                <th className="px-3 py-3.5">판매가 / 월 렌탈료 (원)</th>
+                                <th className="px-4 py-3.5 text-right">상태</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-100 text-xs">
+                            {rows.map((row) => (
+                                <tr key={row.id} className={row.status === 'done' ? 'bg-green-50/40' : ''}>
+                                    <td className="px-4 py-3">
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                            src={row.preview}
+                                            alt={row.title}
+                                            className="w-14 h-14 object-contain bg-gray-100 rounded-lg border border-gray-200"
+                                        />
+                                    </td>
+                                    <td className="px-3 py-3">
+                                        <input
+                                            type="text"
+                                            disabled={row.status === 'done' || isSubmitting}
+                                            value={row.title}
+                                            onChange={(e) => updateRow(row.id, 'title', e.target.value)}
+                                            className="w-44 px-2.5 py-1.5 border border-gray-200 rounded-lg font-bold"
+                                            placeholder="작품 제목"
+                                        />
+                                    </td>
+                                    <td className="px-3 py-3">
+                                        <select
+                                            disabled={row.status === 'done' || isSubmitting}
+                                            value={row.category}
+                                            onChange={(e) => updateRow(row.id, 'category', e.target.value)}
+                                            className="px-2.5 py-1.5 border border-gray-200 rounded-lg bg-white"
+                                        >
+                                            {CATEGORIES.map((c) => (
+                                                <option key={c} value={c}>{c}</option>
+                                            ))}
+                                        </select>
+                                    </td>
+                                    <td className="px-3 py-3">
+                                        <div className="flex items-center gap-1">
+                                            <input
+                                                type="number"
+                                                min={0}
+                                                disabled={row.status === 'done' || isSubmitting}
+                                                value={row.ho}
+                                                onChange={(e) => updateRow(row.id, 'ho', e.target.value)}
+                                                placeholder="호수"
+                                                className="w-14 px-2 py-1.5 border border-gray-200 rounded-lg"
+                                            />
+                                            <input
+                                                type="number"
+                                                min={0}
+                                                disabled={row.status === 'done' || isSubmitting}
+                                                value={row.width}
+                                                onChange={(e) => updateRow(row.id, 'width', e.target.value)}
+                                                placeholder="가로"
+                                                className="w-14 px-2 py-1.5 border border-gray-200 rounded-lg"
+                                            />
+                                            <span>×</span>
+                                            <input
+                                                type="number"
+                                                min={0}
+                                                disabled={row.status === 'done' || isSubmitting}
+                                                value={row.height}
+                                                onChange={(e) => updateRow(row.id, 'height', e.target.value)}
+                                                placeholder="세로"
+                                                className="w-14 px-2 py-1.5 border border-gray-200 rounded-lg"
+                                            />
+                                        </div>
+                                    </td>
+                                    <td className="px-3 py-3">
+                                        <div className="flex gap-1">
+                                            <input
+                                                type="text"
+                                                disabled={row.status === 'done' || isSubmitting}
+                                                value={row.material}
+                                                onChange={(e) => updateRow(row.id, 'material', e.target.value)}
+                                                placeholder="캔버스에 유채"
+                                                className="w-28 px-2 py-1.5 border border-gray-200 rounded-lg"
+                                            />
+                                            <input
+                                                type="text"
+                                                disabled={row.status === 'done' || isSubmitting}
+                                                value={row.year}
+                                                onChange={(e) => updateRow(row.id, 'year', e.target.value)}
+                                                placeholder="연도"
+                                                className="w-16 px-2 py-1.5 border border-gray-200 rounded-lg"
+                                            />
+                                        </div>
+                                    </td>
+                                    <td className="px-3 py-3">
+                                        <div className="space-y-1">
+                                            <input
+                                                type="number"
+                                                min={0}
+                                                disabled={row.status === 'done' || isSubmitting}
+                                                value={row.price}
+                                                onChange={(e) => updateRow(row.id, 'price', e.target.value)}
+                                                placeholder="판매가 (원)"
+                                                className="w-32 px-2 py-1 border border-gray-200 rounded-lg block"
+                                            />
+                                            <input
+                                                type="number"
+                                                min={0}
+                                                disabled={row.status === 'done' || isSubmitting}
+                                                value={row.rental_price}
+                                                onChange={(e) => updateRow(row.id, 'rental_price', e.target.value)}
+                                                placeholder="월 렌탈료 (원)"
+                                                className="w-32 px-2 py-1 border border-gray-200 rounded-lg block"
+                                            />
+                                        </div>
+                                    </td>
+                                    <td className="px-4 py-3 text-right">
+                                        {row.status === 'uploading' ? (
+                                            <span className="inline-flex items-center gap-1 text-blue-600 font-bold">
+                                                <Loader2 className="w-3.5 h-3.5 animate-spin" /> 등록중
+                                            </span>
+                                        ) : row.status === 'done' ? (
+                                            <span className="inline-flex items-center gap-1 text-emerald-600 font-bold">
+                                                <CheckCircle2 className="w-3.5 h-3.5" /> 접수됨
+                                            </span>
+                                        ) : row.status === 'error' ? (
+                                            <div className="text-red-600 font-bold flex items-center justify-end gap-1">
+                                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                                <span className="max-w-[110px] truncate" title={row.errorMsg}>{row.errorMsg}</span>
+                                            </div>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                disabled={isSubmitting}
+                                                onClick={() => removeRow(row.id)}
+                                                aria-label="행 삭제"
+                                                className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg"
+                                            >
+                                                <Trash2 className="w-4 h-4" />
+                                            </button>
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </div>
+    );
+}

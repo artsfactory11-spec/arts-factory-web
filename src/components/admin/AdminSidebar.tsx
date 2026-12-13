@@ -29,6 +29,7 @@ export type AdminViewType =
     | 'upload'
     | 'bulk-upload'
     | 'artists'
+    | 'members'
     | 'artist-register'
     | 'artist-edit'
     | 'settings'
@@ -121,6 +122,7 @@ const AdminSidebar = ({
         { id: 'magazine', label: '매거진 관리', icon: Newspaper },
         { id: 'notices', label: '공지사항 관리', icon: Bell },
         { id: 'artists', label: '작가(파트너) 관리', icon: Users, badge: pendingCounts.artists },
+        { id: 'members', label: '회원 관리', icon: Users },
         { id: 'artist-register', label: '작가 신규 등록', icon: UserPlus },
         { id: 'settings', label: '플랫폼 설정', icon: Settings },
     ];

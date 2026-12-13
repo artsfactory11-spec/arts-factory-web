@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect } from 'react';
-import { Menu, X, User, Heart, LogOut, ShieldCheck, Palette, Search } from 'lucide-react';
+import { Menu, X, User, Heart, LogOut, ShieldCheck, Palette, Search, ShoppingBag } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import { useSession, signOut } from 'next-auth/react';
+import { useCart } from '@/context/CartContext';
 
 function UserActions() {
     const { data: session } = useSession();
@@ -81,6 +82,8 @@ function isItemActive(pathname: string | null, prefixes: string[]) {
 export default function Navbar() {
     const pathname = usePathname();
     const { data: session } = useSession();
+    const { items: cartItems } = useCart();
+    const cartCount = cartItems.length;
     const [scrolled, setScrolled] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -162,6 +165,19 @@ export default function Navbar() {
                         </Link>
                         <UserActions />
                         <Link
+                            href="/cart"
+                            className="relative text-gray-600 hover:text-charcoal transition-colors"
+                            title="장바구니"
+                            aria-label="장바구니"
+                        >
+                            <ShoppingBag className="w-5 h-5" />
+                            {cartCount > 0 && (
+                                <span className="absolute -top-1.5 -right-2 min-w-[17px] h-[17px] px-1 rounded-full bg-accent text-charcoal text-[10px] font-black flex items-center justify-center">
+                                    {cartCount > 9 ? '9+' : cartCount}
+                                </span>
+                            )}
+                        </Link>
+                        <Link
                             href="/gallery/wishlist"
                             className="text-gray-600 hover:text-charcoal transition-colors"
                             title="찜한 작품 보기"
@@ -189,6 +205,18 @@ export default function Navbar() {
                         <Search className="w-5 h-5" />
                     </Link>
                     <NotificationBell />
+                    <Link
+                        href="/cart"
+                        className="relative text-gray-700 hover:text-charcoal p-1.5"
+                        aria-label="장바구니"
+                    >
+                        <ShoppingBag className="w-5 h-5" />
+                        {cartCount > 0 && (
+                            <span className="absolute top-0 right-0 min-w-[16px] h-[16px] px-1 rounded-full bg-accent text-charcoal text-[10px] font-black flex items-center justify-center">
+                                {cartCount > 9 ? '9+' : cartCount}
+                            </span>
+                        )}
+                    </Link>
                     <Link
                         href="/gallery/wishlist"
                         className="text-gray-700 hover:text-charcoal p-1.5"
@@ -239,6 +267,20 @@ export default function Navbar() {
                         >
                             아트팩토리 소개
                         </Link>
+                        <div className="py-3 border-b border-gray-50 flex gap-2">
+                            <Link
+                                href="/orders/track"
+                                className="flex-1 py-2 px-3 bg-gray-50 text-gray-700 text-center text-xs font-bold rounded-xl"
+                            >
+                                비회원 주문 조회
+                            </Link>
+                            <Link
+                                href="/logistics/track"
+                                className="flex-1 py-2 px-3 bg-gray-50 text-gray-700 text-center text-xs font-bold rounded-xl"
+                            >
+                                물류 견적 조회
+                            </Link>
+                        </div>
 
                         {/* Mobile Auth & Account Section */}
                         <div className="py-5 border-b border-gray-100 flex flex-col gap-3">

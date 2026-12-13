@@ -6,10 +6,11 @@ import { useSession } from 'next-auth/react';
 import { createOrder } from '@/app/actions/order';
 import { getArtworkById } from '@/app/actions/artwork';
 import { getMyAccountInfo } from '@/app/actions/user';
+import { useCart } from '@/context/CartContext';
 import AddressSearchButton from '@/components/common/AddressSearchButton';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Check, Copy, Lock, AlertCircle, Building2 } from 'lucide-react';
+import { Check, Copy, AlertCircle, Building2, LogIn, Search } from 'lucide-react';
 
 interface BankInfo {
     bankName: string;
@@ -36,22 +37,28 @@ interface ArtworkData {
 function CheckoutContent() {
     const searchParams = useSearchParams();
     const { data: session, status: authStatus } = useSession();
+    const { items: cartItems, clearCart } = useCart();
+
+    const mode = searchParams.get('mode');
+    const isCartMode = mode === 'cart';
+
+    const artworkId = searchParams.get('artworkId');
+    const rawType = searchParams.get('type');
+    const singleType: 'purchase' | 'rental' | null =
+        rawType === 'purchase' || rawType === 'rental' ? rawType : null;
+    const titleParam = searchParams.get('title');
 
     const [isLoading, setIsLoading] = useState(false);
     const [step, setStep] = useState<'form' | 'success'>('form');
     const [bankInfo, setBankInfo] = useState<BankInfo | null>(null);
     const [orderNumber, setOrderNumber] = useState<string>('');
+    const [submittedTotal, setSubmittedTotal] = useState<number>(0);
     const [copiedAccount, setCopiedAccount] = useState(false);
+    const [copiedOrderNo, setCopiedOrderNo] = useState(false);
     const [error, setError] = useState('');
 
-    const artworkId = searchParams.get('artworkId');
-    const rawType = searchParams.get('type');
-    const type: 'purchase' | 'rental' | null =
-        rawType === 'purchase' || rawType === 'rental' ? rawType : null;
-    const title = searchParams.get('title');
-
     const [artwork, setArtwork] = useState<ArtworkData | null>(null);
-    const [isArtworkLoading, setIsArtworkLoading] = useState(Boolean(artworkId));
+    const [isArtworkLoading, setIsArtworkLoading] = useState(!isCartMode && Boolean(artworkId));
     const [rentalMonths, setRentalMonths] = useState<3 | 6 | 12>(3);
     const [agreedTerms, setAgreedTerms] = useState(false);
 
@@ -59,6 +66,7 @@ function CheckoutContent() {
     const [formData, setFormData] = useState({
         recipient: '',
         phone: '',
+        guestEmail: '',
         zipCode: '',
         address: '',
         detailAddress: '',
@@ -66,9 +74,9 @@ function CheckoutContent() {
         saveAddress: true,
     });
 
-    // 작품 정보 로드
+    // 단일 작품 모드일 때 작품 정보 로드
     useEffect(() => {
-        if (!artworkId) return;
+        if (isCartMode || !artworkId) return;
         let isMounted = true;
         getArtworkById(artworkId)
             .then((res) => {
@@ -76,7 +84,7 @@ function CheckoutContent() {
                     setArtwork(res.artwork as ArtworkData);
                 }
             })
-            .catch((err: unknown) => console.error("Failed to load artwork for checkout:", err))
+            .catch((err: unknown) => console.error('Failed to load artwork for checkout:', err))
             .finally(() => {
                 if (isMounted) setIsArtworkLoading(false);
             });
@@ -84,7 +92,7 @@ function CheckoutContent() {
         return () => {
             isMounted = false;
         };
-    }, [artworkId]);
+    }, [isCartMode, artworkId]);
 
     // 로그인 회원의 저장된 배송지·연락처·이름 자동 채움
     useEffect(() => {
@@ -110,55 +118,43 @@ function CheckoutContent() {
 
     const currentQuery = searchParams.toString();
     const callbackUrl = `/checkout${currentQuery ? `?${currentQuery}` : ''}`;
+    const isAuthenticated = authStatus === 'authenticated' && Boolean(session?.user);
 
-    // 1) 비회원 선제 로그인 게이트 (폼 작성 후 입력 유실 방지)
-    if (authStatus === 'loading') {
-        return (
-            <div className="min-h-[60vh] flex items-center justify-center text-sm text-gray-500">
-                주문 정보를 불러오는 중입니다...
-            </div>
-        );
-    }
+    // 주문할 아이템 정규화
+    const checkoutItems = isCartMode
+        ? cartItems.map((it) => ({
+              artworkId: it.artworkId,
+              title: it.title,
+              artistName: it.artistName,
+              imageUrl: it.imageUrl,
+              type: it.type,
+              rentalMonths: it.rentalMonths,
+              price: it.type === 'rental' ? it.rentalPrice : it.price,
+          }))
+        : artwork && artworkId && singleType
+        ? [
+              {
+                  artworkId,
+                  title: artwork.title || titleParam || '작품 정보',
+                  artistName: artwork.artist_id?.name || '작가 미상',
+                  imageUrl: artwork.firebase_image_url || '',
+                  type: singleType,
+                  rentalMonths,
+                  price: (singleType === 'rental' ? artwork.rental_price : artwork.price) || 0,
+              },
+          ]
+        : [];
 
-    if (authStatus === 'unauthenticated' || !session?.user) {
-        return (
-            <div className="max-w-md mx-auto py-24 px-6 text-center">
-                <div className="bg-white rounded-[36px] p-10 border border-gray-100 shadow-lg space-y-6">
-                    <div className="w-16 h-16 bg-surface rounded-full flex items-center justify-center mx-auto text-accent">
-                        <Lock className="w-7 h-7" />
-                    </div>
-                    <h1 className="text-2xl sm:text-3xl font-serif text-charcoal">
-                        로그인 후 주문을 진행해 주세요
-                    </h1>
-                    <p className="text-sm text-gray-600 leading-relaxed">
-                        안전한 작품 배송 조회, 입금 확인 및 렌탈 계약 관리를 위해 회원 로그인이 필요합니다. 로그인하시면 바로 이 주문 화면으로 돌아옵니다.
-                    </p>
-                    <div className="flex flex-col gap-3 pt-2">
-                        <Link
-                            href={`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-                            className="w-full py-4 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
-                        >
-                            로그인하고 주문 계속하기
-                        </Link>
-                        <Link
-                            href={`/signup?callbackUrl=${encodeURIComponent(callbackUrl)}`}
-                            className="w-full py-3.5 bg-gray-100 text-charcoal rounded-full text-sm font-bold hover:bg-gray-200 transition-colors"
-                        >
-                            간편 회원가입 (1분)
-                        </Link>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+    const totalPrice = checkoutItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
+    const hasRentalItem = checkoutItems.some((it) => it.type === 'rental');
 
-    // 2) 작품 ID 누락 또는 주문 불가 상태 즉시 차단
-    const isUnavailable =
-        !isArtworkLoading &&
-        (!artworkId ||
-            !type ||
-            !artwork ||
-            (artwork.rental_status && artwork.rental_status !== 'available'));
+    const isUnavailable = isCartMode
+        ? checkoutItems.length === 0
+        : !isArtworkLoading &&
+          (!artworkId ||
+              !singleType ||
+              !artwork ||
+              (artwork.rental_status && artwork.rental_status !== 'available'));
 
     if (isUnavailable && step !== 'success') {
         return (
@@ -167,15 +163,19 @@ function CheckoutContent() {
                     <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto text-red-500">
                         <AlertCircle className="w-8 h-8" />
                     </div>
-                    <h1 className="text-2xl font-serif text-charcoal">주문할 수 없는 작품입니다</h1>
+                    <h1 className="text-2xl font-serif text-charcoal">
+                        {isCartMode ? '장바구니가 비어 있습니다' : '주문할 수 없는 작품입니다'}
+                    </h1>
                     <p className="text-sm text-gray-600 leading-relaxed">
-                        {!artworkId || !type
+                        {isCartMode
+                            ? '장바구니에 담긴 작품이 없습니다. 갤러리에서 원하시는 작품을 먼저 담아 주세요.'
+                            : !artworkId || !singleType
                             ? '선택된 작품 정보가 없습니다. 갤러리에서 원하시는 작품을 먼저 선택해 주세요.'
                             : '이미 렌탈·판매되었거나 현재 예약 진행 중인 작품입니다.'}
                     </p>
                     <Link
                         href="/gallery"
-                        className="inline-block px-8 py-3.5 bg-black text-white rounded-full text-sm font-bold hover:bg-accent transition-colors"
+                        className="inline-block px-8 py-3.5 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
                     >
                         갤러리로 이동하기
                     </Link>
@@ -183,24 +183,6 @@ function CheckoutContent() {
             </div>
         );
     }
-
-    const effectiveTitle = artwork?.title || title || '작품 정보';
-    const effectivePrice =
-        (type === 'rental' ? artwork?.rental_price : artwork?.price) || 0;
-    const artistName = artwork?.artist_id?.name || '작가 미상';
-
-    const getDimensionText = () => {
-        if (!artwork) return '';
-        const parts = [];
-        if (artwork.ho) parts.push(`${artwork.ho}호`);
-        if (artwork.width && artwork.height) {
-            parts.push(`(${artwork.width} × ${artwork.height}cm)`);
-        } else if (artwork.size) {
-            parts.push(artwork.size);
-        }
-        return parts.join(' ');
-    };
-    const dimensionText = getDimensionText();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -210,20 +192,21 @@ function CheckoutContent() {
             setError('구매·렌탈 약관 및 개인정보 수집·이용에 동의해 주세요.');
             return;
         }
-        if (!artworkId || !type || !effectivePrice) {
-            setError('주문 정보가 올바르지 않습니다.');
+        if (checkoutItems.length === 0 || totalPrice <= 0) {
+            setError('주문 가능한 작품과 금액 정보를 확인해 주세요.');
             return;
         }
 
         setIsLoading(true);
-        const orderParams = {
-            items: [{
-                artwork_id: artworkId,
-                price: effectivePrice,
-                type,
-                ...(type === 'rental' ? { rental_months: rentalMonths } : {}),
-            }],
+        const result = await createOrder({
+            items: checkoutItems.map((it) => ({
+                artwork_id: it.artworkId,
+                price: it.price,
+                type: it.type,
+                ...(it.type === 'rental' ? { rental_months: it.rentalMonths } : {}),
+            })),
             depositor_name: formData.depositorName,
+            guest_email: !isAuthenticated ? formData.guestEmail : undefined,
             shipping_address: {
                 recipient: formData.recipient,
                 phone: formData.phone,
@@ -231,14 +214,16 @@ function CheckoutContent() {
                 detailAddress: formData.detailAddress,
                 zipCode: formData.zipCode,
             },
-            save_address: formData.saveAddress,
-        };
-
-        const result = await createOrder(orderParams);
+            save_address: isAuthenticated && formData.saveAddress,
+        });
 
         if (result.success && result.bankInfo) {
             setBankInfo(result.bankInfo);
-            setOrderNumber((result as { orderNumber?: string }).orderNumber || '');
+            setOrderNumber(result.orderNumber || '');
+            setSubmittedTotal(result.totalAmount || totalPrice);
+            if (isCartMode) {
+                clearCart();
+            }
             setStep('success');
         } else {
             setError(result.error || '주문 생성에 실패했습니다.');
@@ -257,6 +242,17 @@ function CheckoutContent() {
         }
     };
 
+    const handleCopyOrderNo = async () => {
+        if (!orderNumber) return;
+        try {
+            await navigator.clipboard.writeText(orderNumber);
+            setCopiedOrderNo(true);
+            setTimeout(() => setCopiedOrderNo(false), 2000);
+        } catch {
+            // ignore
+        }
+    };
+
     if (step === 'success' && bankInfo) {
         return (
             <div className="max-w-xl mx-auto py-16 sm:py-20 px-6 text-center">
@@ -265,11 +261,25 @@ function CheckoutContent() {
                 </div>
                 <h2 className="text-3xl font-serif mb-3">주문이 접수되었습니다!</h2>
                 {orderNumber && (
-                    <p className="text-xs font-mono font-bold text-gray-500 mb-3">주문번호: {orderNumber}</p>
+                    <div className="inline-flex items-center gap-2 bg-gray-100 px-4 py-1.5 rounded-full mb-4">
+                        <span className="text-xs font-mono font-bold text-charcoal">주문번호: {orderNumber}</span>
+                        <button
+                            type="button"
+                            onClick={handleCopyOrderNo}
+                            className="text-xs font-bold text-accent hover:underline inline-flex items-center gap-1"
+                        >
+                            {copiedOrderNo ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                            {copiedOrderNo ? '복사됨' : '복사'}
+                        </button>
+                    </div>
                 )}
                 <p className="text-sm sm:text-base text-gray-700 mb-8 leading-relaxed">
                     아래 계좌로 입금해 주시면 확인 후 24시간 이내에 운송·설치 일정을 안내해 드립니다.<br />
-                    <span className="text-xs text-gray-500">계좌 정보는 마이페이지 주문 내역에서도 언제든 다시 확인하실 수 있습니다.</span>
+                    <span className="text-xs text-gray-500">
+                        {isAuthenticated
+                            ? '계좌 정보는 마이페이지 주문 내역에서도 언제든 다시 확인하실 수 있습니다.'
+                            : '주문번호와 입력하신 연락처로 비회원 주문 조회 페이지에서 언제든 진행 상황을 확인·취소하실 수 있습니다.'}
+                    </span>
                 </p>
 
                 <div className="bg-white p-7 sm:p-8 rounded-3xl text-left space-y-4 mb-10 border border-gray-100 shadow-sm">
@@ -301,9 +311,9 @@ function CheckoutContent() {
                     </div>
                     <div className="pt-4 border-t border-gray-100 mt-4">
                         <span className="text-xs font-bold text-gray-500 block mb-1">
-                            {type === 'rental' ? `초기 입금 금액 (첫 달 선납 · ${rentalMonths}개월 약정)` : '총 입금 금액'}
+                            {hasRentalItem ? '초기 입금 금액 (렌탈 첫 달 선납 포함)' : '총 입금 금액'}
                         </span>
-                        <p className="font-serif text-3xl font-bold text-charcoal">₩ {effectivePrice.toLocaleString()}</p>
+                        <p className="font-serif text-3xl font-bold text-charcoal">₩ {submittedTotal.toLocaleString()}</p>
                     </div>
                 </div>
 
@@ -311,9 +321,19 @@ function CheckoutContent() {
                     <Link href="/" className="px-7 py-3.5 bg-gray-100 rounded-full text-sm font-bold hover:bg-gray-200 transition-colors">
                         홈으로
                     </Link>
-                    <Link href="/mypage" className="px-7 py-3.5 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors">
-                        마이페이지에서 주문 확인
-                    </Link>
+                    {isAuthenticated ? (
+                        <Link href="/mypage" className="px-7 py-3.5 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors">
+                            마이페이지에서 주문 확인
+                        </Link>
+                    ) : (
+                        <Link
+                            href={`/orders/track${orderNumber ? `?orderNumber=${encodeURIComponent(orderNumber)}` : ''}`}
+                            className="inline-flex items-center gap-2 px-7 py-3.5 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
+                        >
+                            <Search className="w-4 h-4" />
+                            비회원 주문 진행 조회
+                        </Link>
+                    )}
                 </div>
             </div>
         );
@@ -321,10 +341,14 @@ function CheckoutContent() {
 
     return (
         <div className="max-w-5xl mx-auto py-12 sm:py-16 px-6">
-            <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <span className="text-xs font-black tracking-[0.2em] text-accent uppercase block mb-2">
-                        {type === 'rental' ? '렌탈 신청' : '구매 신청'}
+                        {isCartMode
+                            ? `장바구니 일괄 신청 (${checkoutItems.length}점)`
+                            : singleType === 'rental'
+                            ? '렌탈 신청'
+                            : '구매 신청'}
                     </span>
                     <h1 className="text-3xl sm:text-4xl font-serif">주문 · 배송 신청</h1>
                 </div>
@@ -334,52 +358,78 @@ function CheckoutContent() {
                 </span>
             </div>
 
+            {/* 비회원 안내 소프트 배너 (로그인 강제 없음) */}
+            {authStatus === 'unauthenticated' && (
+                <div className="mb-8 bg-white border border-gray-200 rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <p className="text-xs sm:text-sm text-gray-700">
+                        <strong className="text-charcoal">회원가입 없이 비회원으로 바로 주문</strong>하실 수 있습니다. 기존 회원이시면 로그인 시 저장된 배송지를 자동으로 불러옵니다.
+                    </p>
+                    <Link
+                        href={`/login?callbackUrl=${encodeURIComponent(callbackUrl)}`}
+                        className="shrink-0 inline-flex items-center gap-1.5 px-4 py-2 bg-gray-100 hover:bg-black hover:text-white rounded-full text-xs font-bold text-charcoal transition-colors self-start sm:self-auto"
+                    >
+                        <LogIn className="w-3.5 h-3.5" /> 회원 로그인
+                    </Link>
+                </div>
+            )}
+
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12">
                 {/* 주문 요약 */}
-                <div className="lg:col-span-5 order-1">
-                    <h2 className="text-xs font-bold mb-4 border-b border-black/10 pb-2 text-charcoal">
-                        주문 작품 요약
-                    </h2>
-                    <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex gap-4 items-start">
-                        {isArtworkLoading ? (
-                            <div className="w-24 h-24 bg-gray-200 rounded-2xl animate-pulse shrink-0" />
-                        ) : artwork?.firebase_image_url ? (
-                            <div className="w-24 h-24 rounded-2xl overflow-hidden relative shrink-0 border border-gray-100 bg-[#F7F6F3] p-2">
-                                <div className="relative w-full h-full">
-                                    <Image
-                                        src={artwork.firebase_image_url}
-                                        alt={effectiveTitle}
-                                        fill
-                                        className="object-contain"
-                                    />
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="w-24 h-24 bg-gray-100 rounded-2xl flex items-center justify-center text-gray-400 text-xs shrink-0">
-                                이미지 없음
-                            </div>
+                <div className="lg:col-span-5 order-1 space-y-5">
+                    <div className="flex items-center justify-between border-b border-black/10 pb-2">
+                        <h2 className="text-xs font-bold text-charcoal">주문 작품 요약 ({checkoutItems.length}점)</h2>
+                        {isCartMode && (
+                            <Link href="/cart" className="text-xs font-bold text-accent hover:underline">
+                                장바구니 수정
+                            </Link>
                         )}
-                        <div className="flex-1 min-w-0">
-                            <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold mb-1.5 bg-accent/15 text-accent">
-                                {type === 'rental' ? '월 렌탈 서비스' : '원화 소장 구매'}
-                            </span>
-                            <h3 className="font-serif text-lg text-charcoal font-semibold truncate">
-                                {effectiveTitle}
-                            </h3>
-                            <p className="text-xs text-gray-600 mt-0.5">
-                                {artistName} 작가
-                            </p>
-                            {dimensionText && (
-                                <p className="text-xs text-gray-500 mt-1">
-                                    규격: {dimensionText}
-                                </p>
-                            )}
-                        </div>
                     </div>
 
-                    {/* 렌탈 약정 기간 선택 */}
-                    {type === 'rental' && (
-                        <div className="mt-5 bg-white p-5 rounded-3xl border border-gray-100 shadow-sm space-y-3">
+                    {isArtworkLoading ? (
+                        <div className="bg-white p-5 rounded-3xl border border-gray-100 animate-pulse h-28" />
+                    ) : (
+                        <div className="space-y-3">
+                            {checkoutItems.map((it) => (
+                                <div
+                                    key={it.artworkId}
+                                    className="bg-white p-4 rounded-3xl border border-gray-100 shadow-sm flex gap-4 items-start"
+                                >
+                                    {it.imageUrl ? (
+                                        <div className="w-20 h-20 rounded-2xl overflow-hidden relative shrink-0 border border-gray-100 bg-[#F7F6F3] p-1.5">
+                                            <div className="relative w-full h-full">
+                                                <Image
+                                                    src={it.imageUrl}
+                                                    alt={it.title}
+                                                    fill
+                                                    className="object-contain"
+                                                />
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="w-20 h-20 bg-gray-100 rounded-2xl flex items-center justify-center text-gray-400 text-xs shrink-0">
+                                            이미지
+                                        </div>
+                                    )}
+                                    <div className="flex-1 min-w-0">
+                                        <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold mb-1 bg-accent/15 text-accent">
+                                            {it.type === 'rental' ? `월 렌탈 (${it.rentalMonths}개월 약정)` : '원화 소장 구매'}
+                                        </span>
+                                        <h3 className="font-serif text-base text-charcoal font-semibold truncate">
+                                            {it.title}
+                                        </h3>
+                                        <p className="text-xs text-gray-600 mt-0.5">{it.artistName} 작가</p>
+                                        <p className="text-sm font-black text-charcoal mt-1.5">
+                                            ₩ {it.price.toLocaleString()}
+                                        </p>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* 단일 렌탈 주문 시 약정 기간 선택 */}
+                    {!isCartMode && singleType === 'rental' && (
+                        <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm space-y-3">
                             <label className="text-xs font-bold text-charcoal block">
                                 렌탈 약정 기간 선택 (최소 3개월)
                             </label>
@@ -400,15 +450,15 @@ function CheckoutContent() {
                                 ))}
                             </div>
                             <p className="text-xs text-gray-600 leading-relaxed">
-                                • 이번 주문 시 <strong>첫 달 렌탈료 ₩{effectivePrice.toLocaleString()}</strong>을 선납하며, 2개월차부터는 매월 계좌이체(세금계산서 발행)로 진행됩니다.
+                                • 이번 주문 시 <strong>첫 달 렌탈료 ₩{totalPrice.toLocaleString()}</strong>을 선납하며, 2개월차부터는 매월 계좌이체(세금계산서 발행)로 진행됩니다.
                             </p>
                         </div>
                     )}
 
-                    <div className="mt-5 bg-white p-5 rounded-3xl border border-gray-100 shadow-sm space-y-3">
+                    <div className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm space-y-3">
                         <div className="flex justify-between items-center text-sm text-gray-600">
-                            <span>{type === 'rental' ? `월 렌탈료 (${rentalMonths}개월 약정)` : '작품 금액 (VAT 포함)'}</span>
-                            <span className="font-bold text-charcoal">₩ {effectivePrice.toLocaleString()}</span>
+                            <span>작품 합계 ({checkoutItems.length}점 · VAT 포함)</span>
+                            <span className="font-bold text-charcoal">₩ {totalPrice.toLocaleString()}</span>
                         </div>
                         <div className="flex justify-between items-center text-sm text-gray-600">
                             <span>안전 배송 및 설치</span>
@@ -416,10 +466,10 @@ function CheckoutContent() {
                         </div>
                         <div className="pt-3.5 border-t border-gray-100 flex justify-between items-center">
                             <span className="font-bold text-sm text-charcoal">
-                                {type === 'rental' ? '초기 입금 예정 금액 (1개월분)' : '최종 입금 예정 금액'}
+                                {hasRentalItem ? '초기 입금 예정 금액' : '최종 입금 예정 금액'}
                             </span>
                             <span className="font-serif text-2xl font-bold text-accent">
-                                ₩ {effectivePrice.toLocaleString()}
+                                ₩ {totalPrice.toLocaleString()}
                             </span>
                         </div>
                     </div>
@@ -429,7 +479,7 @@ function CheckoutContent() {
                 <form onSubmit={handleSubmit} className="lg:col-span-7 order-2 bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-sm space-y-7">
                     <div>
                         <h2 className="text-xs font-bold mb-5 border-b border-black/10 pb-2 text-charcoal">
-                            배송지 정보
+                            주문자 · 배송지 정보
                         </h2>
                         <div className="space-y-4">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -441,23 +491,37 @@ function CheckoutContent() {
                                         required
                                         className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none transition-colors"
                                         value={formData.recipient}
-                                        onChange={e => setFormData({ ...formData, recipient: e.target.value })}
+                                        onChange={(e) => setFormData({ ...formData, recipient: e.target.value })}
                                         placeholder="성함 또는 담당자명"
                                     />
                                 </div>
                                 <div>
-                                    <label htmlFor="checkout-phone" className="block text-xs font-bold text-gray-700 mb-1.5">연락처 *</label>
+                                    <label htmlFor="checkout-phone" className="block text-xs font-bold text-gray-700 mb-1.5">연락처 * (주문 조회 시 사용)</label>
                                     <input
                                         id="checkout-phone"
                                         type="tel"
                                         required
                                         className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none transition-colors"
                                         value={formData.phone}
-                                        onChange={e => setFormData({ ...formData, phone: e.target.value })}
+                                        onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                                         placeholder="010-0000-0000"
                                     />
                                 </div>
                             </div>
+
+                            {!isAuthenticated && (
+                                <div>
+                                    <label htmlFor="checkout-guest-email" className="block text-xs font-bold text-gray-700 mb-1.5">이메일 (선택 · 세금계산서/안내 수신용)</label>
+                                    <input
+                                        id="checkout-guest-email"
+                                        type="email"
+                                        className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none transition-colors"
+                                        value={formData.guestEmail}
+                                        onChange={(e) => setFormData({ ...formData, guestEmail: e.target.value })}
+                                        placeholder="example@company.co.kr"
+                                    />
+                                </div>
+                            )}
 
                             <div>
                                 <label htmlFor="checkout-zipcode" className="block text-xs font-bold text-gray-700 mb-1.5">우편번호 및 기본 주소 *</label>
@@ -468,7 +532,7 @@ function CheckoutContent() {
                                         required
                                         className="w-32 px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none bg-gray-50"
                                         value={formData.zipCode}
-                                        onChange={e => setFormData({ ...formData, zipCode: e.target.value })}
+                                        onChange={(e) => setFormData({ ...formData, zipCode: e.target.value })}
                                         placeholder="우편번호"
                                     />
                                     <AddressSearchButton
@@ -484,7 +548,7 @@ function CheckoutContent() {
                                     aria-label="기본 주소"
                                     className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none"
                                     value={formData.address}
-                                    onChange={e => setFormData({ ...formData, address: e.target.value })}
+                                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                                     placeholder="주소 검색 버튼을 누르거나 도로명 주소를 입력해 주세요"
                                 />
                             </div>
@@ -496,20 +560,22 @@ function CheckoutContent() {
                                     type="text"
                                     className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none"
                                     value={formData.detailAddress}
-                                    onChange={e => setFormData({ ...formData, detailAddress: e.target.value })}
+                                    onChange={(e) => setFormData({ ...formData, detailAddress: e.target.value })}
                                     placeholder="동, 호수, 층수 등"
                                 />
                             </div>
 
-                            <label className="flex items-center gap-2 pt-1 cursor-pointer">
-                                <input
-                                    type="checkbox"
-                                    className="w-4 h-4 rounded border-gray-300 text-black focus:ring-black"
-                                    checked={formData.saveAddress}
-                                    onChange={e => setFormData({ ...formData, saveAddress: e.target.checked })}
-                                />
-                                <span className="text-xs sm:text-sm text-gray-700">이 배송지를 기본 배송지로 저장</span>
-                            </label>
+                            {isAuthenticated && (
+                                <label className="flex items-center gap-2 pt-1 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        className="w-4 h-4 rounded border-gray-300 text-black focus:ring-black"
+                                        checked={formData.saveAddress}
+                                        onChange={(e) => setFormData({ ...formData, saveAddress: e.target.checked })}
+                                    />
+                                    <span className="text-xs sm:text-sm text-gray-700">이 배송지를 기본 배송지로 저장</span>
+                                </label>
+                            )}
                         </div>
                     </div>
 
@@ -525,14 +591,14 @@ function CheckoutContent() {
                                 required
                                 className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none"
                                 value={formData.depositorName}
-                                onChange={e => setFormData({ ...formData, depositorName: e.target.value })}
+                                onChange={(e) => setFormData({ ...formData, depositorName: e.target.value })}
                                 placeholder="실제 입금하실 성함 또는 법인명"
                             />
                             <p className="text-xs text-gray-500 mt-1.5">법인 세금계산서 발급이 필요하신 경우 입금자명에 법인명을 적어주세요.</p>
                         </div>
                     </div>
 
-                    {/* 필수 전자상거래 약관 및 개인정보 동의 */}
+                    {/* 필수 약관 및 개인정보 동의 */}
                     <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
                         <label className="flex items-start gap-2.5 text-xs sm:text-sm text-gray-700 cursor-pointer">
                             <input
@@ -550,7 +616,7 @@ function CheckoutContent() {
                                 <Link href="/privacy" target="_blank" className="underline font-bold text-charcoal">
                                     개인정보처리방침
                                 </Link>
-                                을 확인하였으며 결제 진행에 동의합니다. <strong className="text-accent">(필수)</strong>
+                                을 확인하였으며 신청 진행에 동의합니다. <strong className="text-accent">(필수)</strong>
                             </span>
                         </label>
                     </div>
@@ -566,7 +632,7 @@ function CheckoutContent() {
                         disabled={isLoading || !agreedTerms}
                         className="w-full py-4.5 bg-black text-white text-sm font-bold rounded-full hover:bg-accent hover:text-charcoal transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed shadow-lg shadow-black/10"
                     >
-                        {isLoading ? '주문 접수 중...' : `₩ ${effectivePrice.toLocaleString()} 주문 접수하기 (무통장 입금)`}
+                        {isLoading ? '주문 접수 중...' : `₩ ${totalPrice.toLocaleString()} 주문 접수하기 (무통장 입금)`}
                     </button>
                 </form>
             </div>

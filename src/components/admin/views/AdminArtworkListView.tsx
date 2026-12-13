@@ -45,6 +45,7 @@ export interface IAdminArtwork {
     rental_price: number;
     rental_status?: 'available' | 'processing' | 'rented' | 'unavailable';
     status: 'pending' | 'approved' | 'rejected';
+    rejection_reason?: string;
     isCurated: boolean;
     createdAt: string | Date;
 }
@@ -64,6 +65,15 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
     const [loadingId, setLoadingId] = useState<string | null>(null);
+    const [rejectTarget, setRejectTarget] = useState<IAdminArtwork | null>(null);
+    const [rejectReason, setRejectReason] = useState('');
+
+    const REJECT_PRESETS = [
+        '작품 이미지 해상도 또는 조명·구도 보완이 필요합니다.',
+        '작품 규격(호수·가로/세로) 또는 재료 정보를 정확히 기입해 주세요.',
+        '판매가 또는 월 렌탈료 책정 기준 확인이 필요합니다.',
+        '작품 설명 및 제작 연도 정보를 보완해 주세요.',
+    ];
 
     const filteredArtworks = artworks.filter(art => {
         const matchesSearch = art.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -72,16 +82,34 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
         return matchesSearch && matchesStatus;
     });
 
-    const handleUpdateStatus = async (id: string, status: 'approved' | 'rejected') => {
+    const handleUpdateStatus = async (id: string, status: 'approved' | 'rejected', reason?: string) => {
         setLoadingId(id);
         try {
-            const res = await updateArtworkStatus(id, status);
+            const res = await updateArtworkStatus(id, status, reason);
             if (res.success) {
-                setArtworks(prev => prev.map(art => art._id === id ? { ...art, status } : art));
+                setArtworks((prev) =>
+                    prev.map((art) =>
+                        art._id === id
+                            ? { ...art, status, rejection_reason: status === 'rejected' ? reason || '' : '' }
+                            : art
+                    )
+                );
+                toast.success(status === 'approved' ? '작품이 승인되었습니다.' : '보완 요청(반려) 처리되었습니다.');
+            } else {
+                toast.error(res.error || '상태 변경에 실패했습니다.');
             }
         } finally {
             setLoadingId(null);
         }
+    };
+
+    const handleConfirmReject = async () => {
+        if (!rejectTarget) return;
+        const targetId = rejectTarget._id;
+        const finalReason = rejectReason.trim() || '작품 정보 또는 이미지를 보완해 다시 제출해 주세요.';
+        setRejectTarget(null);
+        setRejectReason('');
+        await handleUpdateStatus(targetId, 'rejected', finalReason);
     };
 
     const handleUpdateRentalStatus = async (id: string, rental_status: 'available' | 'processing' | 'rented' | 'unavailable') => {
@@ -303,8 +331,13 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
                                             art.status === 'rejected' ? 'bg-red-50 text-red-600 border-red-100' :
                                                 'bg-yellow-50 text-yellow-600 border-yellow-100'
                                             }`}>
-                                            {art.status === 'approved' ? '승인됨' : art.status === 'rejected' ? '거절됨' : '대기 중'}
+                                            {art.status === 'approved' ? '승인됨' : art.status === 'rejected' ? '반려됨' : '대기 중'}
                                         </span>
+                                        {art.status === 'rejected' && art.rejection_reason && (
+                                            <p className="text-[11px] text-red-600 mt-1.5 max-w-[180px] line-clamp-2" title={art.rejection_reason}>
+                                                사유: {art.rejection_reason}
+                                            </p>
+                                        )}
                                     </td>
                                     <td className="px-8 py-5 text-right">
                                         <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -319,9 +352,13 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
                                             ) : null}
                                             {art.status === 'pending' || art.status === 'approved' ? (
                                                 <button
-                                                    onClick={() => handleUpdateStatus(art._id, 'rejected')}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setRejectTarget(art);
+                                                        setRejectReason(art.rejection_reason || '');
+                                                    }}
                                                     className="p-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-600 hover:text-white transition-all shadow-sm"
-                                                    title="거절"
+                                                    title="반려(보완 요청)"
                                                 >
                                                     <X className="w-4 h-4" />
                                                 </button>
@@ -359,6 +396,77 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
                     </div>
                 )}
             </div>
+
+            {/* 작품 반려 사유 입력 모달 */}
+            {rejectTarget && (
+                <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5">
+                        <div className="flex items-start justify-between gap-3">
+                            <div>
+                                <h3 className="text-lg font-bold text-gray-900">작품 보완 요청 (반려) 사유 입력</h3>
+                                <p className="text-xs text-gray-600 mt-0.5">
+                                    &ldquo;{rejectTarget.title}&rdquo; — 입력하신 사유는 작가 대시보드와 알림에 바로 표시됩니다.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setRejectTarget(null)}
+                                aria-label="닫기"
+                                className="p-1.5 text-gray-400 hover:text-black rounded-lg"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <div className="space-y-2">
+                            <span className="text-xs font-bold text-gray-600 block">자주 쓰는 사유 선택</span>
+                            <div className="flex flex-wrap gap-1.5">
+                                {REJECT_PRESETS.map((preset) => (
+                                    <button
+                                        key={preset}
+                                        type="button"
+                                        onClick={() => setRejectReason(preset)}
+                                        className="px-3 py-1.5 bg-gray-100 hover:bg-black hover:text-white rounded-xl text-xs font-medium text-left transition-colors"
+                                    >
+                                        {preset}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div>
+                            <label htmlFor="artwork-reject-reason" className="block text-xs font-bold text-gray-700 mb-1.5">
+                                보완 요청 사유 *
+                            </label>
+                            <textarea
+                                id="artwork-reject-reason"
+                                rows={3}
+                                value={rejectReason}
+                                onChange={(e) => setRejectReason(e.target.value)}
+                                placeholder="작가가 어떤 항목을 수정해야 승인될 수 있는지 구체적으로 안내해 주세요."
+                                className="w-full p-3 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-black"
+                            />
+                        </div>
+
+                        <div className="flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setRejectTarget(null)}
+                                className="px-5 py-2.5 bg-gray-100 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-200"
+                            >
+                                취소
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleConfirmReject}
+                                className="px-5 py-2.5 bg-red-600 text-white rounded-xl text-xs font-bold hover:bg-red-700"
+                            >
+                                반려 사유 전달 및 처리
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

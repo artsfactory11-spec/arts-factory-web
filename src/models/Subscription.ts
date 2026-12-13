@@ -1,7 +1,10 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface ISubscription extends Document {
-    user_id: mongoose.Types.ObjectId;
+    user_id?: mongoose.Types.ObjectId;
+    guest_name?: string;
+    guest_phone?: string;
+    guest_email?: string;
     artwork_id: mongoose.Types.ObjectId;
     order_id: mongoose.Types.ObjectId;
     status: 'pending_approve' | 'active' | 'overdue' | 'ended' | 'cancelled';
@@ -26,7 +29,10 @@ export interface ISubscription extends Document {
 }
 
 const SubscriptionSchema: Schema = new Schema({
-    user_id: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    user_id: { type: Schema.Types.ObjectId, ref: 'User', required: false },
+    guest_name: { type: String, trim: true },
+    guest_phone: { type: String, trim: true },
+    guest_email: { type: String, trim: true, lowercase: true },
     artwork_id: { type: Schema.Types.ObjectId, ref: 'Artwork', required: true },
     order_id: { type: Schema.Types.ObjectId, ref: 'Order', required: true },
     status: {

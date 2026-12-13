@@ -213,6 +213,13 @@ export async function updateArtistProfile(userId: string, data: {
     youtube_url?: string;
     blog_url?: string;
     tiktok_url?: string;
+    settlement_bank?: {
+        bankName?: string;
+        accountNumber?: string;
+        accountHolder?: string;
+        taxType?: 'individual_33' | 'business_vat';
+        businessNumber?: string;
+    };
 }) {
     try {
         const auth = await requireSession();
@@ -271,6 +278,17 @@ export async function updateArtistProfile(userId: string, data: {
                 const safe = sanitizeSafeUrl(data[field]);
                 if (safe !== undefined) allowedUpdate[field] = safe;
             }
+        }
+
+        if (data.settlement_bank !== undefined) {
+            const sb = data.settlement_bank;
+            allowedUpdate.settlement_bank = {
+                bankName: asCleanString(sb.bankName, 60) || '',
+                accountNumber: asCleanString(sb.accountNumber, 60) || '',
+                accountHolder: asCleanString(sb.accountHolder, 60) || '',
+                taxType: sb.taxType === 'business_vat' ? 'business_vat' : 'individual_33',
+                businessNumber: asCleanString(sb.businessNumber, 40) || '',
+            };
         }
 
         const updatedUser = await User.findByIdAndUpdate(
@@ -441,7 +459,9 @@ export async function changePassword(currentPassword: string, newPassword: strin
         }
 
         user.password = await bcrypt.hash(newPassword, 10);
+        user.mustChangePassword = false;
         await user.save();
+        revalidatePath('/mypage');
         return { success: true };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };
@@ -516,14 +536,30 @@ export async function getPartnerSalesData(partnerId?: string) {
                 ? partnerId
                 : auth.user.id;
 
-        const artworks = await Artwork.find({ artist_id: targetId })
-            .select('_id title price rental_price rental_status')
-            .lean<{ _id: { toString(): string }; title: string; price: number; rental_price: number; rental_status?: string }[]>();
+        const [partnerDoc, artworks] = await Promise.all([
+            User.findById(targetId)
+                .select('name settlement_bank')
+                .lean<{
+                    name?: string;
+                    settlement_bank?: {
+                        bankName?: string;
+                        accountNumber?: string;
+                        accountHolder?: string;
+                        taxType?: 'individual_33' | 'business_vat';
+                        businessNumber?: string;
+                    };
+                } | null>(),
+            Artwork.find({ artist_id: targetId })
+                .select('_id title price rental_price rental_status')
+                .lean<{ _id: { toString(): string }; title: string; price: number; rental_price: number; rental_status?: string }[]>(),
+        ]);
 
         const artworkIds = artworks.map((a) => a._id);
         if (artworkIds.length === 0) {
             return {
                 success: true,
+                partnerName: partnerDoc?.name || '',
+                settlementBank: partnerDoc?.settlement_bank || null,
                 summary: { totalRevenue: 0, activeRentals: 0, totalSalesCount: 0, pendingSettlement: 0 },
                 transactions: [],
             };
@@ -537,12 +573,14 @@ export async function getPartnerSalesData(partnerId?: string) {
                 .populate('user_id', 'name')
                 .populate('items.artwork_id', 'title')
                 .sort({ createdAt: -1 })
-                .limit(100)
+                .limit(200)
                 .lean<{
                     _id: { toString(): string };
+                    order_number?: string;
                     createdAt: Date;
                     status: string;
                     user_id?: { name?: string } | null;
+                    shipping_address?: { recipient?: string };
                     items: {
                         artwork_id?: { _id?: { toString(): string }; title?: string } | null;
                         price: number;
@@ -552,14 +590,23 @@ export async function getPartnerSalesData(partnerId?: string) {
             Subscription.countDocuments({ artwork_id: { $in: artworkIds }, status: 'active' }),
         ]);
 
+        const maskName = (raw?: string) => {
+            const name = (raw || '').trim();
+            if (!name) return '고객';
+            if (name.length === 1) return `${name}*`;
+            return `${name[0]}${'*'.repeat(Math.min(name.length - 1, 2))}`;
+        };
+
         const artworkIdSet = new Set(artworkIds.map((id) => id.toString()));
         const transactions: {
             id: string;
+            orderNumber: string;
             artworkTitle: string;
             type: 'purchase' | 'rental';
             buyer: string;
             amount: number;
             date: string;
+            monthKey: string;
             status: string;
         }[] = [];
 
@@ -567,6 +614,8 @@ export async function getPartnerSalesData(partnerId?: string) {
         let pendingSettlement = 0;
 
         for (const order of orders) {
+            const dt = new Date(order.createdAt);
+            const monthKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
             for (const item of order.items) {
                 const artId = item.artwork_id?._id?.toString();
                 if (!artId || !artworkIdSet.has(artId)) continue;
@@ -577,11 +626,13 @@ export async function getPartnerSalesData(partnerId?: string) {
                 }
                 transactions.push({
                     id: `${order._id.toString()}-${artId}`,
+                    orderNumber: order.order_number || order._id.toString().slice(-6).toUpperCase(),
                     artworkTitle: item.artwork_id?.title || '작품 정보 없음',
                     type: item.type,
-                    buyer: order.user_id?.name || '고객',
+                    buyer: `${maskName(order.user_id?.name || order.shipping_address?.recipient)} 고객`,
                     amount,
-                    date: new Date(order.createdAt).toLocaleDateString('ko-KR'),
+                    date: dt.toLocaleDateString('ko-KR'),
+                    monthKey,
                     status: order.status === 'completed' ? '정산 완료' : '정산 대기',
                 });
             }
@@ -589,6 +640,8 @@ export async function getPartnerSalesData(partnerId?: string) {
 
         return {
             success: true,
+            partnerName: partnerDoc?.name || '',
+            settlementBank: partnerDoc?.settlement_bank || null,
             summary: {
                 totalRevenue,
                 activeRentals,

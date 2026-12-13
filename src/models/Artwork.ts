@@ -22,6 +22,8 @@ export interface IArtwork extends Document {
     firebase_storage_path: string;
     vr_url?: string;
     status: 'pending' | 'approved' | 'rejected';
+    rejection_reason?: string;
+    rejected_at?: Date;
     rental_status: 'available' | 'processing' | 'rented' | 'unavailable' | 'sold';
     isCurated: boolean;
     edition_total?: number;
@@ -53,6 +55,8 @@ const ArtworkSchema: Schema = new Schema({
     firebase_storage_path: { type: String, required: true },
     vr_url: { type: String },
     status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending' },
+    rejection_reason: { type: String, trim: true },
+    rejected_at: { type: Date },
     rental_status: {
         type: String,
         enum: ['available', 'processing', 'rented', 'unavailable', 'sold'],

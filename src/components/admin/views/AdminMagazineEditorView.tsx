@@ -7,8 +7,42 @@ import {
     Loader2,
     CheckCircle2,
     ChevronLeft,
-    Upload
+    Upload,
+    Sparkles
 } from 'lucide-react';
+
+const MAGAZINE_TEMPLATES: {
+    id: string;
+    label: string;
+    category: string;
+    title: string;
+    content: string;
+}[] = [
+    {
+        id: 'curation',
+        label: '공간 큐레이션 사례',
+        category: 'Story',
+        title: '[공간 큐레이션] 기업 라운지와 로비에 어울리는 원화 렌탈 가이드',
+        content:
+            '공간의 첫인상을 결정짓는 로비와 라운지에 원화 한 점이 더해지면 브랜드의 분위기가 완전히 달라집니다.\n\n1. 공간 규모에 맞는 호수 선정\n- 20~30평대 회의실 및 접견실: 20호~30호 단품 또는 10호 2점 연작\n- 대형 로비 및 복도: 50호~100호 이상의 대형 원화로 시선 집중\n\n2. 계절·전시 주기에 맞춘 교체 운영\n아트팩토리 원화 렌탈은 최소 3개월 약정 후 공간 분위기에 맞춰 작품을 유연하게 교체할 수 있으며, 법인 렌탈 비용은 전액 손금(비용) 처리가 가능합니다.\n\n3. 전문 설치(DP)까지 원스톱\n작품 선정부터 자체 미술품 전용 차량 운송, 레이저 수평 설치까지 한 번에 지원합니다.',
+    },
+    {
+        id: 'interview',
+        label: '작가 인터뷰',
+        category: 'Interview',
+        title: '[작가 노트] 빛과 질감으로 일상의 온도를 담다 — 전속 파트너 작가 인터뷰',
+        content:
+            '작가의 작업실은 작품이 세상과 만나기 전 가장 치열한 시간이 머무는 공간입니다.\n\nQ. 이번 시리즈에서 가장 중요하게 다룬 주제는 무엇인가요?\nA. 일상 속에서 무심코 지나치는 계절의 결, 그리고 그 안에 머무는 빛의 온도를 캔버스 위에 겹겹이 쌓아 올리고자 했습니다.\n\nQ. 어떤 공간에 작품이 걸리길 바라시나요?\nA. 하루를 시작하고 마무리하는 거실이나, 잠시 숨을 고르는 사무실 라운지에서 편안한 쉼표가 되었으면 합니다.\n\n아트팩토리 갤러리에서 작가님의 전체 포트폴리오와 렌탈·소장 가능 작품을 확인해 보세요.',
+    },
+    {
+        id: 'logistics',
+        label: '아트물류 비하인드',
+        category: 'Exhibition',
+        title: '[아트물류 현장] 대형 원화·유리 액자 전시 반입 및 설치(DP) 체크리스트',
+        content:
+            '미술품 운송은 일반 화물과 달리 진동·습도·접촉 충격에 대한 세심한 사전 설계가 필수입니다.\n\n1. 반입 동선 사전 점검\n화물 엘리베이터 내경, 출입문 폭, 계단 회전 반경을 사전에 확인해 현장 리스크를 줄입니다.\n\n2. 작품 재질별 맞춤 포장\n캔버스 원화, 유리·아크릴 액자, 입체 조각품에 맞춰 무산지·완충재·전용 크레이트 포장을 적용합니다.\n\n3. 전시장 수평 설치(DP) 및 철수\n레이저 레벨기를 활용한 정밀 설치와 전시 종료 후 원상 철수까지 전문 팀이 안전하게 책임집니다.',
+    },
+];
 import { uploadImageAsWebP } from '@/lib/upload';
 import { createMagazine, updateMagazine } from '@/app/actions/magazine';
 import Image from 'next/image';
@@ -132,6 +166,36 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-8">
+                {/* 초안 템플릿 빠른 불러오기 (신규 작성 시) */}
+                {!initialData?._id && (
+                    <div className="bg-[#F4F1EE]/80 border border-[#C5A059]/30 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 text-xs font-bold text-[#9e7c38]">
+                            <Sparkles className="w-4 h-4 shrink-0" />
+                            <span>빠른 초안 템플릿 불러오기 (제목·본문 자동 채움)</span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {MAGAZINE_TEMPLATES.map((tpl) => (
+                                <button
+                                    key={tpl.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setFormData((prev) => ({
+                                            ...prev,
+                                            category: tpl.category,
+                                            title: tpl.title,
+                                            content: tpl.content,
+                                        }));
+                                        toast.success(`"${tpl.label}" 초안이 적용되었습니다. 썸네일을 등록해 발행하세요.`);
+                                    }}
+                                    className="px-3.5 py-1.5 bg-white border border-gray-200 hover:border-black rounded-full text-xs font-bold text-charcoal transition-colors"
+                                >
+                                    {tpl.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {/* Thumbnail Upload Zone */}
                 <div
                     onClick={() => fileInputRef.current?.click()}

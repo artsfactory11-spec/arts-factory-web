@@ -15,9 +15,10 @@ import {
     ChevronRight,
     Home,
     X,
+    Layers,
 } from 'lucide-react';
 
-export type ViewType = 'home' | 'artworks' | 'artwork-edit' | 'upload' | 'sales' | 'profile' | 'analytics';
+export type ViewType = 'home' | 'artworks' | 'artwork-edit' | 'upload' | 'bulk-upload' | 'sales' | 'profile' | 'analytics';
 
 interface SidebarItemProps {
     icon: React.ComponentType<{ className?: string }>;
@@ -67,7 +68,8 @@ const PartnerSidebar = ({
         { id: 'home', label: '홈', icon: LayoutDashboard },
         { id: 'artworks', label: '작품 관리', icon: Palette },
         { id: 'upload', label: '새 작품 등록', icon: PlusCircle },
-        { id: 'sales', label: '판매/렌탈 현황', icon: CreditCard },
+        { id: 'bulk-upload', label: '작품 대량 등록', icon: Layers },
+        { id: 'sales', label: '판매/렌탈 정산', icon: CreditCard },
         { id: 'profile', label: '작가 프로필', icon: User },
         { id: 'analytics', label: '활동 통계', icon: BarChart3 },
     ];

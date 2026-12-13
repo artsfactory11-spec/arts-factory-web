@@ -6,6 +6,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Heart, BarChart2 } from 'lucide-react';
 import { toggleWishlist } from '@/app/actions/wishlist';
+import { toggleGuestWishlistId, useGuestWishlistIds } from '@/lib/guest-wishlist';
 import { useSession } from 'next-auth/react';
 import { useCompare } from '@/context/CompareContext';
 
@@ -41,9 +42,12 @@ export default function GalleryItem({ artwork }: GalleryItemProps) {
     const [wishedOverride, setWishedOverride] = useState<boolean | null>(null);
     const [feedback, setFeedback] = useState<string | null>(null);
     const { data: session } = useSession();
+    const guestWishlistIds = useGuestWishlistIds();
     const { addToCompare, removeFromCompare, isInCompare } = useCompare();
 
-    const isWished = wishedOverride ?? Boolean(artwork.isWished);
+    const isWished = session
+        ? wishedOverride ?? Boolean(artwork.isWished)
+        : guestWishlistIds.includes(artwork._id);
     const isCompared = isInCompare(artwork._id);
     const statusBadge = getStatusBadge(artwork.rental_status);
 
@@ -54,7 +58,8 @@ export default function GalleryItem({ artwork }: GalleryItemProps) {
 
     const handleWishToggle = async () => {
         if (!session) {
-            showFeedback('로그인 후 찜하기가 가능합니다');
+            const added = toggleGuestWishlistId(artwork._id);
+            showFeedback(added ? '위시리스트에 담았습니다' : '위시리스트에서 제외했습니다');
             return;
         }
 

@@ -7,6 +7,8 @@ import UploadForm, { PartnerArtworkEditData } from '../upload/UploadForm';
 import ArtworkListView from './views/ArtworkListView';
 import ProfileView from './views/ProfileView';
 import SalesStatusView from './views/SalesStatusView';
+import PartnerBulkUploadView from './views/PartnerBulkUploadView';
+import PartnerInquirySummaryWidget from './views/PartnerInquirySummaryWidget';
 import NotificationBell from '../layout/NotificationBell';
 import {
     Home as HomeIcon,
@@ -123,10 +125,12 @@ const PartnerDashboard = ({ partnerName, partnerId, stats }: PartnerDashboardPro
                                     onClick={() => setCurrentView('profile')}
                                     className="w-full py-4 bg-white text-black rounded-xl font-bold mt-8 hover:bg-gray-100 transition-colors active:scale-95 shadow-lg shadow-white/10"
                                 >
-                                    프로필 업데이트하기
+                                    프로필 · 정산 계좌 업데이트
                                 </button>
                             </div>
                         </div>
+
+                        <PartnerInquirySummaryWidget partnerId={partnerId} />
                     </div>
                 );
             case 'upload':
@@ -135,6 +139,18 @@ const PartnerDashboard = ({ partnerName, partnerId, stats }: PartnerDashboardPro
                         <UploadForm
                             artistId={partnerId}
                             onSuccess={() => {
+                                router.refresh();
+                                setCurrentView('artworks');
+                            }}
+                        />
+                    </ViewContainer>
+                );
+            case 'bulk-upload':
+                return (
+                    <ViewContainer title="작품 대량 등록">
+                        <PartnerBulkUploadView
+                            artistId={partnerId}
+                            onAllDone={() => {
                                 router.refresh();
                                 setCurrentView('artworks');
                             }}

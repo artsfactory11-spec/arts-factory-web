@@ -25,6 +25,14 @@ export interface IUser extends Document {
     address?: string;
     detailAddress?: string;
     zipCode?: string;
+    mustChangePassword?: boolean;
+    settlement_bank?: {
+        bankName?: string;
+        accountNumber?: string;
+        accountHolder?: string;
+        taxType?: 'individual_33' | 'business_vat';
+        businessNumber?: string;
+    };
     isDeleted?: boolean;
     deletedAt?: Date;
     createdAt: Date;
@@ -56,6 +64,14 @@ const UserSchema: Schema = new Schema({
     address: { type: String },
     detailAddress: { type: String },
     zipCode: { type: String },
+    mustChangePassword: { type: Boolean, default: false },
+    settlement_bank: {
+        bankName: { type: String, trim: true },
+        accountNumber: { type: String, trim: true },
+        accountHolder: { type: String, trim: true },
+        taxType: { type: String, enum: ['individual_33', 'business_vat'], default: 'individual_33' },
+        businessNumber: { type: String, trim: true },
+    },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date },
 }, { timestamps: true });

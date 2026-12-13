@@ -1786,3 +1786,60 @@ export async function updateLogisticsB2GAndMeta(
         return { success: false, error: getErrorMessage(error) };
     }
 }
+
+/**
+ * 비회원·회원 공용 공개 아트물류 견적 진행 조회 (견적번호 + 신청자 연락처 일치 검증)
+ * 내부 메모·원가정산·협력기사 개인 연락처 등 민감 정보는 완전히 제외하여 반환합니다.
+ */
+export async function lookupPublicLogisticsQuote(quoteNumber: string, phone: string) {
+    try {
+        const cleanNo = asCleanString(quoteNumber, 60)?.toUpperCase();
+        const cleanPhone = asCleanString(phone, 40);
+        if (!cleanNo || !cleanPhone) {
+            return { success: false, error: '견적번호와 신청 시 입력한 연락처를 모두 입력해 주세요.' };
+        }
+
+        const inputDigits = cleanPhone.replace(/\D/g, '');
+        if (inputDigits.length < 8) {
+            return { success: false, error: '연락처를 정확히 입력해 주세요.' };
+        }
+
+        const rl = checkRateLimit(`logistics_lookup:${cleanNo}`, 10, 5 * 60 * 1000);
+        if (!rl.allowed) {
+            return { success: false, error: `조회 요청이 너무 많습니다. ${rl.retryAfterSec}초 후 다시 시도해 주세요.` };
+        }
+
+        const conn = await dbConnect();
+        if (!conn) return { success: false, error: '데이터베이스 연결에 실패했습니다.' };
+
+        const quote = await LogisticsQuote.findOne({ quote_number: cleanNo })
+            .select(
+                'quote_number sign_token intake_type service_package organization name phone desired_schedule_date desired_return_date trip_type origin_region dest_region total_pieces estimated_quote final_quote dispatch.confirmed_date dispatch.return_date dispatch.vehicle_info status admin_reply replied_at contract.signed_at contract.signer_name createdAt updatedAt'
+            )
+            .lean<{
+                phone?: string;
+                [key: string]: unknown;
+            } | null>();
+
+        if (!quote) {
+            return { success: false, error: '일치하는 견적 내역을 찾을 수 없습니다. 견적번호와 연락처를 확인해 주세요.' };
+        }
+
+        const storedDigits = (quote.phone || '').replace(/\D/g, '');
+        if (!storedDigits || storedDigits !== inputDigits) {
+            return { success: false, error: '일치하는 견적 내역을 찾을 수 없습니다. 견적번호와 연락처를 확인해 주세요.' };
+        }
+
+        // 연락처 마스킹 후 반환
+        const safeQuote = {
+            ...JSON.parse(JSON.stringify(quote)),
+            phone: storedDigits.length >= 8
+                ? `${storedDigits.slice(0, 3)}-****-${storedDigits.slice(-4)}`
+                : '****',
+        };
+
+        return { success: true, quote: safeQuote };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error, '견적 조회 중 오류가 발생했습니다.') };
+    }
+}

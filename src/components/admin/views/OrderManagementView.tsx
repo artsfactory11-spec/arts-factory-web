@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     getAdminOrders,
     confirmDeposit as confirmDepositAction,
@@ -8,11 +8,13 @@ import {
     updateOrderTracking,
 } from '@/app/actions/order';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
-import { Truck, Check } from 'lucide-react';
+import { Truck, Check, Search, Download } from 'lucide-react';
 
 interface OrderItem {
     _id: string;
     order_number?: string;
+    is_guest?: boolean;
+    guest_email?: string;
     createdAt: string;
     depositor_name: string;
     total_amount: number;
@@ -25,6 +27,7 @@ interface OrderItem {
         artwork_id?: { title?: string } | null;
         artwork_snapshot?: { title?: string };
         type: 'purchase' | 'rental';
+        rental_months?: number;
         price: number;
     }[];
     shipping_address?: {
@@ -51,6 +54,8 @@ export default function OrderManagementView() {
     const [isLoading, setIsLoading] = useState(true);
     const [editingTrackingId, setEditingTrackingId] = useState<string | null>(null);
     const [trackingForm, setTrackingForm] = useState({ carrier: '', number: '' });
+    const [statusFilter, setStatusFilter] = useState<'all' | OrderItem['status']>('all');
+    const [searchQuery, setSearchQuery] = useState('');
 
     const loadOrders = useCallback(async () => {
         setIsLoading(true);
@@ -123,13 +128,169 @@ export default function OrderManagementView() {
         }
     };
 
+    const statusCounts = useMemo(() => {
+        return {
+            all: orders.length,
+            pending_deposit: orders.filter((o) => o.status === 'pending_deposit').length,
+            paid: orders.filter((o) => o.status === 'paid').length,
+            shipping: orders.filter((o) => o.status === 'shipping').length,
+            completed: orders.filter((o) => o.status === 'completed').length,
+            cancelled: orders.filter((o) => o.status === 'cancelled').length,
+        };
+    }, [orders]);
+
+    const filteredOrders = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return orders.filter((order) => {
+            if (statusFilter !== 'all' && order.status !== statusFilter) return false;
+            if (!q) return true;
+            const itemTitles = order.items
+                .map((it) => it.artwork_id?.title || it.artwork_snapshot?.title || '')
+                .join(' ');
+            const hay = [
+                order.order_number,
+                order._id,
+                order.user_id?.name,
+                order.user_id?.email,
+                order.guest_email,
+                order.depositor_name,
+                order.shipping_address?.recipient,
+                order.shipping_address?.phone,
+                order.shipping_address?.address,
+                itemTitles,
+            ]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase();
+            return hay.includes(q);
+        });
+    }, [orders, statusFilter, searchQuery]);
+
+    const handleDownloadCsv = () => {
+        if (filteredOrders.length === 0) {
+            toast.error('내보낼 주문 내역이 없습니다.');
+            return;
+        }
+        const escapeCell = (val: unknown) => {
+            const str = String(val ?? '').replace(/\r?\n/g, ' ');
+            return `"${str.replace(/"/g, '""')}"`;
+        };
+        const headers = [
+            '주문번호',
+            '주문일시',
+            '상태',
+            '회원구분',
+            '주문자/수령인',
+            '입금자명',
+            '연락처',
+            '작품목록',
+            '결제금액(원)',
+            '배송지',
+            '운송사',
+            '운송장번호',
+        ];
+        const rows = filteredOrders.map((o) => {
+            const buyerName = o.user_id?.name || o.shipping_address?.recipient || '비회원';
+            const titles = o.items
+                .map(
+                    (it) =>
+                        `${it.artwork_id?.title || it.artwork_snapshot?.title || '삭제된 작품'}(${
+                            it.type === 'rental' ? `렌탈 ${it.rental_months || 3}개월` : '구매'
+                        })`
+                )
+                .join(' / ');
+            const fullAddress = [
+                o.shipping_address?.zipCode ? `(${o.shipping_address.zipCode})` : '',
+                o.shipping_address?.address || '',
+                o.shipping_address?.detailAddress || '',
+            ]
+                .filter(Boolean)
+                .join(' ');
+            return [
+                o.order_number || o._id,
+                new Date(o.createdAt).toLocaleString('ko-KR'),
+                STATUS_LABELS[o.status] || o.status,
+                o.user_id ? '회원' : '비회원',
+                buyerName,
+                o.depositor_name,
+                o.shipping_address?.phone || '',
+                titles,
+                o.total_amount,
+                fullAddress,
+                o.tracking_carrier || '',
+                o.tracking_number || '',
+            ]
+                .map(escapeCell)
+                .join(',');
+        });
+        const csvContent = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `artsfactory-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        toast.success(`${filteredOrders.length}건의 주문 내역을 CSV로 내려받았습니다.`);
+    };
+
     return (
         <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
                 <h2 className="text-2xl font-serif font-bold">주문 관리 (입금 · 배송 · 운송장)</h2>
-                <button type="button" onClick={loadOrders} className="text-sm font-bold underline hover:text-accent">
-                    새로고침
-                </button>
+                <div className="flex items-center gap-3">
+                    <button
+                        type="button"
+                        onClick={handleDownloadCsv}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-black text-white text-xs font-bold rounded-xl hover:bg-accent hover:text-charcoal transition-colors"
+                    >
+                        <Download className="w-3.5 h-3.5" /> 엑셀(CSV) 다운로드
+                    </button>
+                    <button type="button" onClick={loadOrders} className="text-sm font-bold underline hover:text-accent">
+                        새로고침
+                    </button>
+                </div>
+            </div>
+
+            {/* 상태 필터 탭 + 검색 바 */}
+            <div className="bg-white rounded-2xl border border-gray-100 p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                        [
+                            { id: 'all', label: `전체 (${statusCounts.all})` },
+                            { id: 'pending_deposit', label: `입금 대기 (${statusCounts.pending_deposit})` },
+                            { id: 'paid', label: `결제 완료 (${statusCounts.paid})` },
+                            { id: 'shipping', label: `배송 중 (${statusCounts.shipping})` },
+                            { id: 'completed', label: `완료 (${statusCounts.completed})` },
+                            { id: 'cancelled', label: `취소 (${statusCounts.cancelled})` },
+                        ] as const
+                    ).map((tab) => (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setStatusFilter(tab.id)}
+                            className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                                statusFilter === tab.id
+                                    ? 'bg-black text-white'
+                                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                            }`}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
+                </div>
+                <div className="relative lg:w-72">
+                    <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="주문번호, 주문자, 입금자, 작품명..."
+                        className="w-full pl-9 pr-3 py-2 text-xs border border-gray-200 rounded-xl focus:outline-none focus:border-black"
+                    />
+                </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-gray-100 overflow-x-auto">
@@ -148,10 +309,10 @@ export default function OrderManagementView() {
                     <tbody className="divide-y divide-gray-50">
                         {isLoading ? (
                             <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-500">불러오는 중...</td></tr>
-                        ) : orders.length === 0 ? (
-                            <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-600">주문 내역이 없습니다.</td></tr>
+                        ) : filteredOrders.length === 0 ? (
+                            <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-600">조건에 맞는 주문 내역이 없습니다.</td></tr>
                         ) : (
-                            orders.map((order) => (
+                            filteredOrders.map((order) => (
                                 <tr key={order._id} className="hover:bg-gray-50/50 align-top">
                                     <td className="px-5 py-4">
                                         <div className="font-mono text-xs font-bold text-gray-800">
@@ -162,8 +323,18 @@ export default function OrderManagementView() {
                                         </div>
                                     </td>
                                     <td className="px-5 py-4">
-                                        <div className="font-bold text-sm">{order.user_id?.name || '알 수 없음'}</div>
+                                        <div className="font-bold text-sm flex items-center gap-1.5">
+                                            {!order.user_id && (
+                                                <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-black">
+                                                    비회원
+                                                </span>
+                                            )}
+                                            <span>{order.user_id?.name || order.shipping_address?.recipient || '비회원 고객'}</span>
+                                        </div>
                                         <div className="text-xs text-blue-700">입금자: {order.depositor_name}</div>
+                                        {order.shipping_address?.phone && (
+                                            <div className="text-xs text-gray-600">{order.shipping_address.phone}</div>
+                                        )}
                                         {order.shipping_address?.address && (
                                             <div
                                                 className="text-xs text-gray-600 mt-1 max-w-[210px] truncate"

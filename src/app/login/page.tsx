@@ -181,6 +181,14 @@ function LoginForm() {
                             파트너 로그인
                         </Link>
                     </div>
+                    <div className="pt-3 border-t border-gray-100 flex flex-wrap justify-center gap-4 text-xs">
+                        <Link href="/orders/track" className="text-gray-600 hover:text-charcoal font-bold underline underline-offset-4">
+                            비회원 주문 조회
+                        </Link>
+                        <Link href="/logistics/track" className="text-gray-600 hover:text-charcoal font-bold underline underline-offset-4">
+                            물류 견적 진행 조회
+                        </Link>
+                    </div>
                 </div>
             </motion.div>
         </div>

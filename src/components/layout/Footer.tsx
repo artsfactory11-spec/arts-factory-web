@@ -44,6 +44,8 @@ export default async function Footer() {
                             <nav className="flex flex-wrap gap-x-5 gap-y-2 text-xs lg:text-[13px] font-bold tracking-wider text-gray-300">
                                 <Link href="/about" className="hover:text-accent transition-colors">소개</Link>
                                 <Link href="/logistics" className="hover:text-accent transition-colors">아트물류</Link>
+                                <Link href="/orders/track" className="hover:text-accent transition-colors">비회원 주문조회</Link>
+                                <Link href="/logistics/track" className="hover:text-accent transition-colors">물류 견적조회</Link>
                                 <Link href="/terms" className="hover:text-accent transition-colors">이용약관</Link>
                                 <Link href="/privacy" className="hover:text-accent transition-colors">개인정보처리방침</Link>
                             </nav>

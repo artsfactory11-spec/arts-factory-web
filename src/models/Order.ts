@@ -2,7 +2,9 @@ import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IOrder extends Document {
     order_number?: string;
-    user_id: mongoose.Types.ObjectId;
+    user_id?: mongoose.Types.ObjectId;
+    is_guest?: boolean;
+    guest_email?: string;
     items: {
         artwork_id: mongoose.Types.ObjectId;
         price: number;
@@ -43,7 +45,9 @@ export interface IOrder extends Document {
 
 const OrderSchema: Schema = new Schema({
     order_number: { type: String, unique: true, sparse: true },
-    user_id: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    user_id: { type: Schema.Types.ObjectId, ref: 'User', required: false },
+    is_guest: { type: Boolean, default: false },
+    guest_email: { type: String, trim: true, lowercase: true },
     items: [{
         artwork_id: { type: Schema.Types.ObjectId, ref: 'Artwork', required: true },
         price: { type: Number, required: true, min: 0 },

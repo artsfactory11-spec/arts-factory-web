@@ -76,6 +76,8 @@ interface PopulatedInquiry {
     type: 'purchase' | 'rental' | 'general';
     status: 'pending' | 'contacted' | 'completed';
     message?: string;
+    admin_reply?: string;
+    replied_at?: string;
     artwork_id?: {
         _id: string;
         title: string;
@@ -91,6 +93,7 @@ interface PopulatedUser {
     address?: string;
     detailAddress?: string;
     zipCode?: string;
+    mustChangePassword?: boolean;
     role: string;
     status: string;
     wishlist: PopulatedArtwork[];
@@ -226,6 +229,26 @@ export default async function MyPage() {
     return (
         <main className="min-h-screen bg-white pt-16 pb-20 px-6 lg:px-12">
             <div className="max-w-7xl mx-auto space-y-16 sm:space-y-20">
+                {/* 임시 비밀번호 변경 권장 배너 */}
+                {user.mustChangePassword && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <p className="text-sm font-bold text-amber-900">
+                                임시 비밀번호로 로그인하셨습니다.
+                            </p>
+                            <p className="text-xs text-amber-800 mt-0.5">
+                                안전한 계정 보호를 위해 아래 &lsquo;계정 관리 &gt; 비밀번호 변경&rsquo;에서 새 비밀번호로 변경해 주세요.
+                            </p>
+                        </div>
+                        <a
+                            href="#account-controls"
+                            className="shrink-0 px-4 py-2 bg-amber-900 text-white rounded-full text-xs font-bold hover:bg-black transition-colors text-center"
+                        >
+                            비밀번호 변경하러 가기
+                        </a>
+                    </div>
+                )}
+
                 {/* Header */}
                 <div className="border-b border-black pb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
                     <div>
@@ -496,9 +519,24 @@ export default async function MyPage() {
                                             {new Date(inq.createdAt).toLocaleDateString('ko-KR')}
                                         </span>
                                     </div>
-                                    <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed line-clamp-3">
+                                    <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">
                                         {inq.message || '(문의 내용 없음)'}
                                     </p>
+                                    {inq.admin_reply && (
+                                        <div className="mt-3 p-4 rounded-xl bg-[#F4F1EE]/70 border border-[#C5A059]/30 space-y-1.5">
+                                            <div className="flex items-center justify-between text-xs">
+                                                <span className="font-bold text-[#9e7c38]">관리자 답변</span>
+                                                {inq.replied_at && (
+                                                    <span className="text-gray-500">
+                                                        {new Date(inq.replied_at).toLocaleString('ko-KR')}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <p className="text-xs sm:text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">
+                                                {inq.admin_reply}
+                                            </p>
+                                        </div>
+                                    )}
                                 </div>
                             ))}
                         </div>
@@ -683,7 +721,8 @@ export default async function MyPage() {
                 )}
 
                 {/* Account Management */}
-                <MyAccountControls
+                <div id="account-controls">
+                    <MyAccountControls
                     initialProfile={{
                         name: user.name,
                         phone: user.phone,
@@ -693,6 +732,7 @@ export default async function MyPage() {
                         role: user.role,
                     }}
                 />
+                </div>
             </div>
         </main>
     );

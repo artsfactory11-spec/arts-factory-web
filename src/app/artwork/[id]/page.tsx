@@ -314,7 +314,10 @@ export default async function ArtworkPage({ params }: Props) {
                                 artwork={{
                                     id: id,
                                     title: artwork.title,
-                                    artist: artistName
+                                    artist: artistName,
+                                    imageUrl: artwork.firebase_image_url,
+                                    price: artwork.price || 0,
+                                    rentalPrice: artwork.rental_price || 0,
                                 }}
                             />
                         ) : (

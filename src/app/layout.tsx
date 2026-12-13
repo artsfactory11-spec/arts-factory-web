@@ -5,6 +5,8 @@ import AuthContext from "@/components/auth/AuthContext";
 import Footer from "@/components/layout/Footer";
 import MainContentWrapper from "@/components/layout/MainContentWrapper";
 import { CompareProvider } from "@/context/CompareContext";
+import { CartProvider } from "@/context/CartContext";
+import WishlistSync from "@/components/gallery/WishlistSync";
 import CompareTray from "@/components/gallery/CompareTray";
 import GoogleAnalytics from "@/components/layout/GoogleAnalytics";
 import ImageProtection from "@/components/common/ImageProtection";
@@ -61,17 +63,20 @@ export default function RootLayout({
       <body className="font-sans antialiased text-[#121212] bg-[#F4F1EE]">
         <GoogleAnalytics ga_id={gaId} />
         <UIProvider>
-          <CompareProvider>
-            <AuthContext>
-              <ImageProtection />
-              <Navbar />
-              <MainContentWrapper>
-                {children}
-              </MainContentWrapper>
-              <CompareTray />
-              <Footer />
-            </AuthContext>
-          </CompareProvider>
+          <CartProvider>
+            <CompareProvider>
+              <AuthContext>
+                <WishlistSync />
+                <ImageProtection />
+                <Navbar />
+                <MainContentWrapper>
+                  {children}
+                </MainContentWrapper>
+                <CompareTray />
+                <Footer />
+              </AuthContext>
+            </CompareProvider>
+          </CartProvider>
         </UIProvider>
       </body>
     </html>

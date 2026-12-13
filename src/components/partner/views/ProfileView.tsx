@@ -16,6 +16,7 @@ import {
     Youtube,
     Globe,
     Video,
+    Landmark,
 } from 'lucide-react';
 import { updateArtistProfile, getArtistProfileById } from '@/app/actions/user';
 
@@ -43,6 +44,13 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
             exhibitions: '',
             region: '',
             material: ''
+        },
+        settlementBank: {
+            bankName: '',
+            accountNumber: '',
+            accountHolder: '',
+            taxType: 'individual_33' as 'individual_33' | 'business_vat',
+            businessNumber: '',
         }
     });
 
@@ -66,9 +74,16 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                         exhibitions: a.activity_exhibitions || '',
                         region: a.activity_region || '',
                         material: a.activity_material || ''
+                    },
+                    settlementBank: {
+                        bankName: a.settlement_bank?.bankName || '',
+                        accountNumber: a.settlement_bank?.accountNumber || '',
+                        accountHolder: a.settlement_bank?.accountHolder || a.name || '',
+                        taxType: a.settlement_bank?.taxType === 'business_vat' ? 'business_vat' : 'individual_33',
+                        businessNumber: a.settlement_bank?.businessNumber || '',
                     }
                 });
-                setAvatarPreview(a.avatar_url || "https://api.dicebear.com/7.x/avataaars/svg?seed=Felix");
+                setAvatarPreview(a.avatar_url || '');
                 setSignaturePreview(a.signature_url || null);
             }
             if (active) setLoading(false);
@@ -79,13 +94,19 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
         };
     }, [artistId]);
 
-    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         const { name, value } = e.target;
         if (name.startsWith('activity.')) {
             const field = name.split('.')[1];
             setProfile(prev => ({
                 ...prev,
                 activity: { ...prev.activity, [field]: value }
+            }));
+        } else if (name.startsWith('bank.')) {
+            const field = name.split('.')[1];
+            setProfile(prev => ({
+                ...prev,
+                settlementBank: { ...prev.settlementBank, [field]: value }
             }));
         } else {
             setProfile(prev => ({ ...prev, [name]: value }));
@@ -134,7 +155,8 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                 instagram_url: profile.instagram,
                 youtube_url: profile.youtube,
                 blog_url: profile.blog,
-                tiktok_url: profile.tiktok
+                tiktok_url: profile.tiktok,
+                settlement_bank: profile.settlementBank,
             });
 
             if (res.success) {
@@ -171,12 +193,11 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                         alt="Artist Avatar"
                                         fill
                                         sizes="128px"
-                                        unoptimized={avatarPreview.includes('dicebear.com')}
                                         className="object-cover"
                                     />
                                 ) : (
-                                    <div className="w-full h-full bg-gray-50 flex items-center justify-center">
-                                        <Loader2 className="w-6 h-6 text-gray-400 animate-spin" />
+                                    <div className="w-full h-full bg-gray-900 text-white flex items-center justify-center font-serif text-4xl font-light">
+                                        {(profile.name || 'A').slice(0, 1).toUpperCase()}
                                     </div>
                                 )}
                                 <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
@@ -272,6 +293,81 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                     onChange={handleInputChange}
                                     className="w-full px-4 py-2 bg-gray-50 border-none rounded-xl text-sm font-medium text-gray-900 focus:bg-white focus:ring-1 focus:ring-black outline-none transition-all"
                                 />
+                            </div>
+                        </div>
+                        {/* 정산 계좌 및 세무 정보 */}
+                        <div className="mt-10 pt-8 border-t border-gray-100">
+                            <div className="flex items-center gap-2 mb-2">
+                                <Landmark className="w-5 h-5 text-gray-800" />
+                                <h4 className="text-base font-bold text-gray-900">정산 계좌 및 세무 정보</h4>
+                            </div>
+                            <p className="text-xs text-gray-600 mb-6">
+                                작품 판매·렌탈 수익 정산 시 입금받을 계좌 정보입니다. (본인과 관리자만 확인할 수 있습니다)
+                            </p>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <div className="space-y-2">
+                                    <label htmlFor="bank-name" className="text-xs font-bold text-gray-700 ml-1">은행명</label>
+                                    <input
+                                        type="text"
+                                        id="bank-name"
+                                        name="bank.bankName"
+                                        value={profile.settlementBank.bankName}
+                                        onChange={handleInputChange}
+                                        placeholder="예: 국민은행, 신한은행, 기업은행"
+                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label htmlFor="bank-holder" className="text-xs font-bold text-gray-700 ml-1">예금주</label>
+                                    <input
+                                        type="text"
+                                        id="bank-holder"
+                                        name="bank.accountHolder"
+                                        value={profile.settlementBank.accountHolder}
+                                        onChange={handleInputChange}
+                                        placeholder="작가 본인 또는 사업자 예금주명"
+                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label htmlFor="bank-account" className="text-xs font-bold text-gray-700 ml-1">계좌번호</label>
+                                    <input
+                                        type="text"
+                                        id="bank-account"
+                                        name="bank.accountNumber"
+                                        value={profile.settlementBank.accountNumber}
+                                        onChange={handleInputChange}
+                                        placeholder="하이픈(-) 포함 또는 숫자만 입력"
+                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all font-mono"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label htmlFor="bank-tax-type" className="text-xs font-bold text-gray-700 ml-1">세무 정산 구분</label>
+                                    <select
+                                        id="bank-tax-type"
+                                        name="bank.taxType"
+                                        value={profile.settlementBank.taxType}
+                                        onChange={handleInputChange}
+                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
+                                    >
+                                        <option value="individual_33">개인 작가 (사업소득 3.3% 원천징수)</option>
+                                        <option value="business_vat">개인/법인 사업자 (세금계산서 발행)</option>
+                                    </select>
+                                </div>
+                                {profile.settlementBank.taxType === 'business_vat' && (
+                                    <div className="md:col-span-2 space-y-2">
+                                        <label htmlFor="bank-biz-no" className="text-xs font-bold text-gray-700 ml-1">사업자등록번호 (선택)</label>
+                                        <input
+                                            type="text"
+                                            id="bank-biz-no"
+                                            name="bank.businessNumber"
+                                            value={profile.settlementBank.businessNumber}
+                                            onChange={handleInputChange}
+                                            placeholder="000-00-00000"
+                                            className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all font-mono"
+                                        />
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -426,6 +522,81 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                         />
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+                        {/* 정산 계좌 및 세무 정보 */}
+                        <div className="mt-10 pt-8 border-t border-gray-100">
+                            <div className="flex items-center gap-2 mb-2">
+                                <Landmark className="w-5 h-5 text-gray-800" />
+                                <h4 className="text-base font-bold text-gray-900">정산 계좌 및 세무 정보</h4>
+                            </div>
+                            <p className="text-xs text-gray-600 mb-6">
+                                작품 판매·렌탈 수익 정산 시 입금받을 계좌 정보입니다. (본인과 관리자만 확인할 수 있습니다)
+                            </p>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <div className="space-y-2">
+                                    <label htmlFor="bank-name" className="text-xs font-bold text-gray-700 ml-1">은행명</label>
+                                    <input
+                                        type="text"
+                                        id="bank-name"
+                                        name="bank.bankName"
+                                        value={profile.settlementBank.bankName}
+                                        onChange={handleInputChange}
+                                        placeholder="예: 국민은행, 신한은행, 기업은행"
+                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label htmlFor="bank-holder" className="text-xs font-bold text-gray-700 ml-1">예금주</label>
+                                    <input
+                                        type="text"
+                                        id="bank-holder"
+                                        name="bank.accountHolder"
+                                        value={profile.settlementBank.accountHolder}
+                                        onChange={handleInputChange}
+                                        placeholder="작가 본인 또는 사업자 예금주명"
+                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label htmlFor="bank-account" className="text-xs font-bold text-gray-700 ml-1">계좌번호</label>
+                                    <input
+                                        type="text"
+                                        id="bank-account"
+                                        name="bank.accountNumber"
+                                        value={profile.settlementBank.accountNumber}
+                                        onChange={handleInputChange}
+                                        placeholder="하이픈(-) 포함 또는 숫자만 입력"
+                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all font-mono"
+                                    />
+                                </div>
+                                <div className="space-y-2">
+                                    <label htmlFor="bank-tax-type" className="text-xs font-bold text-gray-700 ml-1">세무 정산 구분</label>
+                                    <select
+                                        id="bank-tax-type"
+                                        name="bank.taxType"
+                                        value={profile.settlementBank.taxType}
+                                        onChange={handleInputChange}
+                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
+                                    >
+                                        <option value="individual_33">개인 작가 (사업소득 3.3% 원천징수)</option>
+                                        <option value="business_vat">개인/법인 사업자 (세금계산서 발행)</option>
+                                    </select>
+                                </div>
+                                {profile.settlementBank.taxType === 'business_vat' && (
+                                    <div className="md:col-span-2 space-y-2">
+                                        <label htmlFor="bank-biz-no" className="text-xs font-bold text-gray-700 ml-1">사업자등록번호 (선택)</label>
+                                        <input
+                                            type="text"
+                                            id="bank-biz-no"
+                                            name="bank.businessNumber"
+                                            value={profile.settlementBank.businessNumber}
+                                            onChange={handleInputChange}
+                                            placeholder="000-00-00000"
+                                            className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all font-mono"
+                                        />
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>

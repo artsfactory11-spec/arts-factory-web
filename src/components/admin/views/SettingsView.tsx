@@ -295,6 +295,27 @@ const SettingsView = () => {
                                     rows={3}
                                     className="w-full px-6 py-5 bg-gray-50 border-2 border-transparent rounded-[24px] focus:bg-white focus:border-black text-sm font-bold outline-none transition-all shadow-sm resize-none"
                                 />
+                                {settings.operationHours &&
+                                    ((settings.operationHours.includes('SAT') && settings.operationHours.includes('주말')) ||
+                                        (settings.operationHours.includes('토') && settings.operationHours.includes('주말 휴무'))) && (
+                                        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                            <p className="text-xs text-amber-900 font-medium">
+                                                운영시간 문구에 토요일(SAT) 운영과 주말 휴무가 함께 표기되어 있습니다. DB 원본 문구를 정리해 저장하시는 것을 권장합니다.
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setSettings((prev) => ({
+                                                        ...prev,
+                                                        operationHours: '평일 10:00 - 18:00 (점심 12:00 ~ 13:00 / 주말·공휴일 휴무)',
+                                                    }))
+                                                }
+                                                className="shrink-0 px-3.5 py-2 bg-amber-900 text-white rounded-xl text-xs font-bold hover:bg-black transition-colors"
+                                            >
+                                                권장 문구 적용
+                                            </button>
+                                        </div>
+                                    )}
                             </div>
                         </div>
                     </div>

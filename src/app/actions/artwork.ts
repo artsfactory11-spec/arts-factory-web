@@ -6,6 +6,7 @@ import User from "@/models/User";
 import Subscription from "@/models/Subscription";
 import Order from "@/models/Order";
 import { revalidatePath } from "next/cache";
+import { notifyAdmins } from "@/lib/notifications";
 import {
     requirePartnerOrAdmin,
     requireSession,
@@ -269,7 +270,9 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
 
         if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작품 ID입니다." };
 
-        const existing = await Artwork.findById(id).select('artist_id').lean<{ artist_id?: { toString(): string } } | null>();
+        const existing = await Artwork.findById(id)
+            .select('artist_id status title')
+            .lean<{ artist_id?: { toString(): string }; status?: string; title?: string } | null>();
         if (!existing) return { success: false, error: "작품을 찾을 수 없습니다." };
 
         const isOwner = existing.artist_id?.toString() === auth.user.id;
@@ -315,6 +318,11 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
             if (typeof data.isCurated === 'boolean') {
                 updateData.isCurated = data.isCurated;
             }
+        } else if (existing.status === 'rejected') {
+            // 반려된 작품을 작가가 수정 저장하면 자동으로 재심사 대기 상태로 전환
+            updateData.status = 'pending';
+            updateData.rejection_reason = '';
+            updateData.rejected_at = null;
         }
 
         const artwork = await Artwork.findByIdAndUpdate(
@@ -322,6 +330,15 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
             { $set: updateData },
             { new: true, runValidators: true }
         ).lean();
+
+        if (auth.user.role !== 'admin' && existing.status === 'rejected') {
+            await notifyAdmins({
+                type: 'system',
+                title: '반려 작품 재심사 요청',
+                message: `"${(updateData.title as string) || existing.title || '작품'}"이(가) 수정되어 재심사 대기 상태로 전환되었습니다.`,
+                link: '/admin',
+            });
+        }
 
         revalidatePath('/');
         revalidatePath('/gallery');

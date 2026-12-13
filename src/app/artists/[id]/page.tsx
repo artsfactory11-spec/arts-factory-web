@@ -157,7 +157,7 @@ export default async function ArtistPortfolioPage({ params }: Props) {
                         </div>
 
                         <div className="flex flex-wrap gap-4 pt-4">
-                            <ArtistInquiryButton artistName={artist.name} />
+                            <ArtistInquiryButton artistId={artist._id} artistName={artist.name} />
                             {officialInstagram && (
                                 <a
                                     href={officialInstagram}

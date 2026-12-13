@@ -20,6 +20,7 @@ import {
 export interface IPartnerArtwork extends PartnerArtworkEditData {
     category: string;
     status: 'pending' | 'approved' | 'rejected' | 'hidden';
+    rejection_reason?: string;
     price: number;
     rental_price?: number;
     createdAt: string;
@@ -198,8 +199,25 @@ const ArtworkListView = ({ artistId, onNewClick, onEdit }: ArtworkListViewProps)
                                                     ? 'bg-orange-50 text-orange-600'
                                                     : 'bg-red-50 text-red-600'
                                             }`}>
-                                                {art.status === 'approved' ? '노출 중' : art.status === 'pending' ? '심사 대기' : '반려됨'}
+                                                {art.status === 'approved' ? '노출 중' : art.status === 'pending' ? '심사 대기' : '보완 요청(반려)'}
                                             </span>
+                                            {art.status === 'rejected' && (
+                                                <div className="mt-2 p-2.5 rounded-xl bg-red-50/80 border border-red-100 max-w-[260px] space-y-1.5">
+                                                    <p className="text-[11px] text-red-800 leading-relaxed">
+                                                        <strong>보완 사유:</strong>{' '}
+                                                        {art.rejection_reason || '작품 정보 또는 이미지를 보완해 다시 제출해 주세요.'}
+                                                    </p>
+                                                    {onEdit && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onEdit(art)}
+                                                            className="text-[11px] font-bold text-red-700 underline hover:text-black"
+                                                        >
+                                                            수정 후 재심사 요청하기 →
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="px-6 py-4">
                                             <div className="text-sm">

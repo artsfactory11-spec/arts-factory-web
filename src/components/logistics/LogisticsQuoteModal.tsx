@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, CheckCircle2, Printer, Building2, User, Phone, Mail, Calendar, Camera, ImagePlus, Trash2 } from 'lucide-react';
@@ -321,9 +322,18 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                         </div>
                                     )}
                                     <p className="text-sm text-gray-700 max-w-md mx-auto leading-relaxed">
-                                        물류 상담이 정상적으로 저장되었습니다. 담당자가 확인 후 기재해주신 연락처·이메일로 <strong>상세 견적서(비교견적서)</strong>와 일정을 안내해 드리겠습니다. (로그인 회원은 마이페이지에서도 견적 검토 결과와 답변을 확인하실 수 있습니다.)
+                                        물류 상담이 정상적으로 저장되었습니다. 담당자가 확인 후 기재해주신 연락처·이메일로 <strong>상세 견적서(비교견적서)</strong>와 일정을 안내해 드리겠습니다. 접수 견적번호와 연락처로 회원가입 없이도 진행 현황을 조회하실 수 있습니다.
                                     </p>
-                                    <div className="pt-6 flex items-center justify-center gap-3">
+                                    <div className="pt-6 flex flex-wrap items-center justify-center gap-3">
+                                        {savedQuoteNumber && (
+                                            <Link
+                                                href={`/logistics/track?quoteNumber=${encodeURIComponent(savedQuoteNumber)}`}
+                                                onClick={onClose}
+                                                className="px-6 py-3 bg-[#C5A059] text-[#121212] rounded-full text-xs sm:text-sm font-bold hover:bg-[#b08e4c] transition-colors"
+                                            >
+                                                진행 현황 조회
+                                            </Link>
+                                        )}
                                         <button
                                             type="button"
                                             onClick={() => setActiveTab('print')}

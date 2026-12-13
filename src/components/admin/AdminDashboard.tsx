@@ -30,6 +30,7 @@ const SettingsView = dynamic(() => import('./views/SettingsView'), { loading: Vi
 const AdminMagazineEditorView = dynamic(() => import('./views/AdminMagazineEditorView'), { loading: ViewFallback });
 const AdminNoticeEditorView = dynamic(() => import('./views/AdminNoticeEditorView'), { loading: ViewFallback });
 const AdminLogisticsView = dynamic(() => import('./views/AdminLogisticsView'), { loading: ViewFallback });
+const AdminMemberListView = dynamic(() => import('./views/AdminMemberListView'), { loading: ViewFallback });
 
 interface AdminDashboardProps {
     initialArtworks: IAdminArtwork[];
@@ -94,6 +95,8 @@ const AdminDashboard = ({ initialArtworks, initialUsers, stats }: AdminDashboard
                         }}
                     />
                 );
+            case 'members':
+                return <AdminMemberListView />;
             case 'artist-register':
                 return <AdminArtistRegisterView onSuccess={() => refreshAndGo('artists')} />;
             case 'artist-edit':

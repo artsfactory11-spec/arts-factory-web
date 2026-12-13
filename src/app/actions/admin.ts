@@ -8,6 +8,8 @@ import Subscription from "@/models/Subscription";
 import Inquiry from "@/models/Inquiry";
 import LogisticsQuote from "@/models/LogisticsQuote";
 import { revalidatePath } from "next/cache";
+import crypto from "crypto";
+import bcrypt from "bcryptjs";
 import { createNotificationInternal } from "@/lib/notifications";
 import {
     requireAdmin,
@@ -21,7 +23,11 @@ import {
 /**
  * 작품 상태 업데이트 (승인/거절/대기)
  */
-export async function updateArtworkStatus(id: string, status: 'pending' | 'approved' | 'rejected') {
+export async function updateArtworkStatus(
+    id: string,
+    status: 'pending' | 'approved' | 'rejected',
+    rejectionReason?: string
+) {
     try {
         const auth = await requireAdmin();
         if (!auth.ok) return { success: false, error: auth.error };
@@ -31,9 +37,19 @@ export async function updateArtworkStatus(id: string, status: 'pending' | 'appro
             return { success: false, error: "유효하지 않은 상태 값입니다." };
         }
 
+        const cleanReason = asCleanString(rejectionReason, 500);
+        const updatePayload: Record<string, unknown> = { status };
+        if (status === 'rejected') {
+            updatePayload.rejection_reason = cleanReason || '작품 정보 또는 이미지를 보완해 다시 제출해 주세요.';
+            updatePayload.rejected_at = new Date();
+        } else if (status === 'approved' || status === 'pending') {
+            updatePayload.rejection_reason = '';
+            updatePayload.rejected_at = null;
+        }
+
         const artwork = await Artwork.findByIdAndUpdate(
             id,
-            { status },
+            { $set: updatePayload },
             { new: true, runValidators: true }
         );
 
@@ -44,8 +60,11 @@ export async function updateArtworkStatus(id: string, status: 'pending' | 'appro
             await createNotificationInternal({
                 recipient_id: artwork.artist_id.toString(),
                 type: status === 'approved' ? 'artwork_approval' : 'artwork_rejection',
-                title: status === 'approved' ? '작품이 승인되었습니다!' : '작품 승인이 거절되었습니다.',
-                message: `등록하신 작품 "${artwork.title}"의 심사 결과가 나왔습니다.`,
+                title: status === 'approved' ? '작품이 승인되었습니다!' : '작품 승인이 보완 요청(반려)되었습니다.',
+                message:
+                    status === 'approved'
+                        ? `등록하신 작품 "${artwork.title}"이(가) 승인되어 갤러리에 공개되었습니다.`
+                        : `작품 "${artwork.title}" 보완 요청 사유: ${updatePayload.rejection_reason}`,
                 link: '/partner'
             });
         }
@@ -617,6 +636,120 @@ export async function getAdminAnalytics() {
             activities,
             growthRate,
             thisMonthArtworks,
+        };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+/**
+ * 관리자 회원 목록 조회 (일반 회원·파트너 전체, 주문/문의 건수 집계)
+ */
+export async function getAdminMembers() {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error, members: [] };
+
+        const [users, orderCounts, inquiryCounts] = await Promise.all([
+            User.find({ isDeleted: { $ne: true }, role: { $ne: 'admin' } })
+                .select('name email phone role status mustChangePassword address createdAt')
+                .sort({ createdAt: -1 })
+                .limit(500)
+                .lean<{
+                    _id: { toString(): string };
+                    name: string;
+                    email: string;
+                    phone?: string;
+                    role: 'user' | 'partner';
+                    status: string;
+                    mustChangePassword?: boolean;
+                    address?: string;
+                    createdAt: Date;
+                }[]>(),
+            Order.aggregate<{ _id: { toString(): string }; count: number }>([
+                { $match: { user_id: { $ne: null } } },
+                { $group: { _id: '$user_id', count: { $sum: 1 } } },
+            ]),
+            Inquiry.aggregate<{ _id: string; count: number }>([
+                { $group: { _id: '$email', count: { $sum: 1 } } },
+            ]),
+        ]);
+
+        const orderMap = new Map(orderCounts.map((o) => [o._id.toString(), o.count]));
+        const inquiryMap = new Map(inquiryCounts.map((i) => [(i._id || '').toLowerCase(), i.count]));
+
+        const members = users.map((u) => ({
+            _id: u._id.toString(),
+            name: u.name,
+            email: u.email,
+            phone: u.phone || '',
+            role: u.role,
+            status: u.status,
+            mustChangePassword: Boolean(u.mustChangePassword),
+            address: u.address || '',
+            orderCount: orderMap.get(u._id.toString()) || 0,
+            inquiryCount: inquiryMap.get(u.email.toLowerCase()) || 0,
+            createdAt: new Date(u.createdAt).toISOString(),
+        }));
+
+        return { success: true, members };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error), members: [] };
+    }
+}
+
+/**
+ * 관리자 원클릭 임시 비밀번호 발급 (10자리 혼동 없는 영문/숫자)
+ */
+export async function issueTemporaryPassword(userId: string) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (!isValidObjectId(userId)) {
+            return { success: false, error: "유효하지 않은 회원 ID입니다." };
+        }
+
+        const target = await User.findById(userId)
+            .select('role name email isDeleted')
+            .lean<{ role: string; name: string; email: string; isDeleted?: boolean } | null>();
+
+        if (!target || target.isDeleted) {
+            return { success: false, error: "존재하지 않거나 탈퇴한 회원입니다." };
+        }
+        if (target.role === 'admin') {
+            return { success: false, error: "관리자 계정은 이 기능으로 초기화할 수 없습니다." };
+        }
+
+        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+        const bytes = crypto.randomBytes(10);
+        let tempPassword = '';
+        for (let i = 0; i < 10; i++) {
+            tempPassword += alphabet[bytes[i] % alphabet.length];
+        }
+
+        const hashedPassword = await bcrypt.hash(tempPassword, 10);
+        await User.findByIdAndUpdate(userId, {
+            $set: {
+                password: hashedPassword,
+                mustChangePassword: true,
+            },
+        });
+
+        await createNotificationInternal({
+            recipient_id: userId,
+            type: 'system',
+            title: '임시 비밀번호가 발급되었습니다.',
+            message: '로그인 후 마이페이지에서 새 비밀번호로 변경해 주세요.',
+            link: '/mypage',
+        });
+
+        revalidatePath('/admin');
+        return {
+            success: true,
+            tempPassword,
+            memberName: target.name,
+            memberEmail: target.email,
         };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };

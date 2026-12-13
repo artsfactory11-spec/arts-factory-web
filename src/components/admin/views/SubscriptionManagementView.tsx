@@ -13,6 +13,9 @@ interface SubscriptionItem {
     _id: string;
     artwork_id?: { title?: string } | null;
     user_id?: { name?: string; email?: string } | null;
+    guest_name?: string;
+    guest_phone?: string;
+    guest_email?: string;
     billing_cycle: string;
     start_date?: string;
     end_date?: string;
@@ -142,8 +145,17 @@ export default function SubscriptionManagementView() {
                                         <div className="text-xs text-gray-600">{sub.billing_cycle === 'monthly' ? '월 정기' : '연 정기'}</div>
                                     </td>
                                     <td className="px-5 py-4">
-                                        <div className="text-sm font-medium">{sub.user_id?.name || '-'}</div>
-                                        <div className="text-xs text-gray-600">{sub.user_id?.email || '-'}</div>
+                                        <div className="text-sm font-medium flex items-center gap-1.5">
+                                            {!sub.user_id && (
+                                                <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-black">
+                                                    비회원
+                                                </span>
+                                            )}
+                                            <span>{sub.user_id?.name || sub.guest_name || '비회원 고객'}</span>
+                                        </div>
+                                        <div className="text-xs text-gray-600">
+                                            {sub.user_id?.email || sub.guest_phone || sub.guest_email || '-'}
+                                        </div>
                                     </td>
                                     <td className="px-5 py-4 text-xs">
                                         <div>{sub.start_date ? new Date(sub.start_date).toLocaleDateString('ko-KR') : '-'} ~</div>

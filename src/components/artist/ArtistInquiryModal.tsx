@@ -11,10 +11,11 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 interface ArtistInquiryModalProps {
     isOpen: boolean;
     onClose: () => void;
+    artistId?: string;
     artistName: string;
 }
 
-const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalProps) => {
+const ArtistInquiryModal = ({ isOpen, onClose, artistId, artistName }: ArtistInquiryModalProps) => {
     const { data: session } = useSession();
     const [formData, setFormData] = useState({
         name: '',
@@ -55,6 +56,7 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
 
         const result = await createInquiry({
             ...formData,
+            artist_id: artistId,
             message: finalMessage,
             type: 'general'
         });
