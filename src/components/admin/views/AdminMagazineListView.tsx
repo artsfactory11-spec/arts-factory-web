@@ -16,8 +16,7 @@ import {
 } from 'lucide-react';
 import { getAllMagazinesAdmin, deleteMagazine } from '@/app/actions/magazine';
 import { toggleMagazineFeatured } from '@/app/actions/admin';
-import { storage } from '@/lib/firebase';
-import { ref, deleteObject } from 'firebase/storage';
+import { deleteStorageFileByUrl } from '@/lib/upload';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
 import type { IMagazine } from './AdminMagazineEditorView';
 
@@ -68,11 +67,7 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
         const res = await deleteMagazine(id);
         if (res.success) {
             if (res.storagePath) {
-                try {
-                    await deleteObject(ref(storage, res.storagePath));
-                } catch (err) {
-                    console.warn('Magazine storage cleanup skipped:', err);
-                }
+                await deleteStorageFileByUrl(res.storagePath);
             }
             toast.success('매거진 기사가 삭제되었습니다.');
             fetchMagazines();

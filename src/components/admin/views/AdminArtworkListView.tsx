@@ -17,8 +17,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { updateArtworkStatus, updateArtworkRentalStatus, toggleArtworkCurated } from '@/app/actions/admin';
 import { deleteArtwork } from '@/app/actions/artwork';
-import { storage } from '@/lib/firebase';
-import { ref, deleteObject } from 'firebase/storage';
+import { deleteStorageFileByUrl } from '@/lib/upload';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
 
 export interface IAdminArtwork {
@@ -122,17 +121,12 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
 
         setLoadingId(artwork._id);
         try {
-            if (artwork.firebase_storage_path) {
-                try {
-                    const storageRef = ref(storage, artwork.firebase_storage_path);
-                    await deleteObject(storageRef);
-                } catch (error) {
-                    console.error("Firebase image deletion failed:", error);
-                }
-            }
-
             const res = await deleteArtwork(artwork._id);
             if (res.success) {
+                const target = res.storagePath || artwork.firebase_storage_path || artwork.firebase_image_url;
+                if (target) {
+                    await deleteStorageFileByUrl(target);
+                }
                 setArtworks(prev => prev.filter(art => art._id !== artwork._id));
                 toast.success('작품이 삭제되었습니다.');
             } else {

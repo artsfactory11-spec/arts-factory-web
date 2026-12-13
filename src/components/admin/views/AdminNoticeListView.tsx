@@ -3,8 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, Edit2, Trash2, Eye, EyeOff, Calendar } from 'lucide-react';
 import { getNotices, deleteNotice, toggleNoticeActive } from '@/app/actions/notice';
-import { storage } from '@/lib/firebase';
-import { ref, deleteObject } from 'firebase/storage';
+import { deleteStorageFileByUrl } from '@/lib/upload';
 import Image from 'next/image';
 import type { IBaseNotice } from '@/models/Notice';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
@@ -53,7 +52,7 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
         if (res.success) {
             if (Array.isArray(res.imagePaths) && res.imagePaths.length > 0) {
                 await Promise.allSettled(
-                    res.imagePaths.map((p) => deleteObject(ref(storage, p)))
+                    res.imagePaths.map((p) => deleteStorageFileByUrl(p))
                 );
             }
             setNotices(prev => prev.filter(n => n._id !== id));

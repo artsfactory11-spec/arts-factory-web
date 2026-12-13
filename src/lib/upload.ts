@@ -1,6 +1,4 @@
 import imageCompression from 'browser-image-compression';
-import { storage } from './firebase';
-import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from "firebase/storage";
 import UTIF from 'utif';
 
 interface UploadOptions {
@@ -8,6 +6,15 @@ interface UploadOptions {
     maxWidthOrHeight?: number;
     initialQuality?: number;
     onProgress?: (progress: number) => void;
+}
+
+interface PresignResponse {
+    uploadUrl: string;
+    downloadURL: string;
+    storagePath: string;
+    headers?: Record<string, string>;
+    deleteToken?: string;
+    error?: string;
 }
 
 const ALLOWED_FOLDERS = new Set(['artworks', 'magazine', 'profiles', 'notices', 'signatures', 'avatars', 'logistics']);
@@ -25,6 +32,9 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 const ALLOWED_EXT_REGEX = /\.(jpe?g|png|webp|gif|tiff?|avif|bmp|heic|heif)$/i;
 const MAX_RAW_FILE_BYTES = 30 * 1024 * 1024; // 30MB raw input limit
+
+// 공개 업로드(비로그인 물류 상담/서명)에서 같은 세션 내 즉시 취소 삭제를 허용하기 위한 서명 토큰 캐시
+const recentDeleteTokens = new Map<string, string>();
 
 async function convertTiffToPngFile(tiffFile: File): Promise<File> {
     return new Promise((resolve, reject) => {
@@ -69,6 +79,48 @@ async function convertTiffToPngFile(tiffFile: File): Promise<File> {
         };
         reader.onerror = () => reject(reader.error || new Error('파일 읽기에 실패했습니다.'));
         reader.readAsArrayBuffer(tiffFile);
+    });
+}
+
+function uploadViaPresignedPut(
+    uploadUrl: string,
+    file: Blob,
+    headers: Record<string, string>,
+    onProgress?: (progress: number) => void
+): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', uploadUrl, true);
+
+        for (const [key, value] of Object.entries(headers)) {
+            xhr.setRequestHeader(key, value);
+        }
+
+        xhr.upload.onprogress = (event) => {
+            if (onProgress && event.lengthComputable && event.total > 0) {
+                const progress = Math.min(100, (event.loaded / event.total) * 100);
+                onProgress(progress);
+            }
+        };
+
+        xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+                if (onProgress) onProgress(100);
+                resolve();
+            } else {
+                reject(new Error(`스토리지 업로드 실패 (HTTP ${xhr.status})`));
+            }
+        };
+
+        xhr.onerror = () => {
+            reject(new Error('스토리지 서버와 네트워크 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.'));
+        };
+
+        xhr.onabort = () => {
+            reject(new Error('업로드가 취소되었습니다.'));
+        };
+
+        xhr.send(file);
     });
 }
 
@@ -154,89 +206,112 @@ export async function uploadImageAsWebP(
             compressedFile.type === 'image/webp'
                 ? 'image/webp'
                 : compressedFile.type || 'image/webp';
-        const outputExt = outputMime === 'image/webp' ? 'webp' : outputMime.split('/')[1] || 'webp';
 
-        const rawBase = fileToCompress.name.replace(/\.[^.]+$/, '');
-        const baseName = rawBase.replace(/[^a-z0-9]/gi, '_').toLowerCase().slice(0, 40) || 'photo';
-        const randomSuffix = Math.random().toString(36).substring(2, 8);
-        const storagePath = `${cleanFolder}/${Date.now()}_${randomSuffix}_${baseName}.${outputExt}`;
-        const storageRef = ref(storage, storagePath);
-
-        const uploadTask = uploadBytesResumable(storageRef, compressedFile, {
-            contentType: outputMime,
-            cacheControl: 'public, max-age=31536000, immutable',
+        const presignRes = await fetch('/api/storage/presign', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                folder: cleanFolder,
+                fileName: fileToCompress.name || 'photo.webp',
+                contentType: outputMime,
+                fileSize: compressedFile.size,
+            }),
         });
 
-        const originalSize = file.size;
-        const compressedSize = compressedFile.size;
+        const presignData = (await presignRes.json().catch(() => ({}))) as PresignResponse;
+        if (!presignRes.ok || !presignData.uploadUrl || !presignData.downloadURL || !presignData.storagePath) {
+            throw new Error(presignData.error || `업로드 권한 발급에 실패했습니다. (HTTP ${presignRes.status})`);
+        }
 
-        return new Promise<{
-            downloadURL: string;
-            storagePath: string;
-            originalSize: number;
-            compressedSize: number;
-            mimeType: string;
-        }>((resolve, reject) => {
-            uploadTask.on(
-                'state_changed',
-                (snapshot) => {
-                    const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-                    if (onProgress) onProgress(progress);
-                },
-                (error) => {
-                    console.error("Upload failed:", error);
-                    reject(error);
-                },
-                async () => {
-                    try {
-                        const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-                        resolve({
-                            downloadURL,
-                            storagePath,
-                            originalSize,
-                            compressedSize,
-                            mimeType: outputMime,
-                        });
-                    } catch (err) {
-                        reject(err);
-                    }
-                }
-            );
-        });
+        const uploadHeaders = presignData.headers || {
+            'Content-Type': outputMime,
+            'Cache-Control': 'public, max-age=31536000, immutable',
+        };
+
+        await uploadViaPresignedPut(
+            presignData.uploadUrl,
+            compressedFile,
+            uploadHeaders,
+            onProgress
+        );
+
+        if (presignData.deleteToken) {
+            recentDeleteTokens.set(presignData.downloadURL, presignData.deleteToken);
+            recentDeleteTokens.set(presignData.storagePath, presignData.deleteToken);
+        }
+
+        return {
+            downloadURL: presignData.downloadURL,
+            storagePath: presignData.storagePath,
+            originalSize: file.size,
+            compressedSize: compressedFile.size,
+            mimeType: outputMime,
+        };
     } catch (error) {
-        console.error("WebP conversion or upload error:", error);
+        console.error('WebP conversion or upload error:', error);
         throw error;
     }
 }
 
+function isManagedStorageTarget(target: string): boolean {
+    if (
+        target.startsWith('https://firebasestorage.googleapis.com/') ||
+        target.startsWith('https://storage.googleapis.com/') ||
+        target.startsWith('gs://')
+    ) {
+        return false;
+    }
+
+    if (target.startsWith('http://') || target.startsWith('https://')) {
+        const publicBase = (process.env.NEXT_PUBLIC_STORAGE_PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+        if (publicBase && target.startsWith(`${publicBase}/`)) {
+            return true;
+        }
+        return target.startsWith('https://img.artsfactory.co.kr/artsfactory/');
+    }
+
+    const firstSegment = target.replace(/^\/+/, '').split('/')[0];
+    return ALLOWED_FOLDERS.has(firstSegment);
+}
+
 /**
- * Firebase Storage 다운로드 URL(또는 gs:// URL)에 해당하는 실제 저장 파일을 안전하게 삭제합니다.
- * 이미 삭제된 파일이거나 Firebase Storage URL이 아닌 경우 예외를 던지지 않고 false를 반환합니다.
+ * 자체 MinIO 스토리지 URL 또는 상대 경로(예: artworks/...)에 해당하는 실제 저장 파일을 안전하게 삭제합니다.
+ * 관리 대상이 아닌 외부/레거시 URL이거나 이미 삭제된 파일인 경우 예외를 던지지 않고 false를 반환합니다.
  */
-export async function deleteStorageFileByUrl(downloadUrl?: string | null): Promise<boolean> {
-    if (!downloadUrl || typeof downloadUrl !== 'string') return false;
-    const trimmed = downloadUrl.trim();
-    const isFirebaseUrl =
-        trimmed.startsWith('https://firebasestorage.googleapis.com/') ||
-        trimmed.startsWith('https://storage.googleapis.com/') ||
-        trimmed.startsWith('gs://');
-    if (!isFirebaseUrl) return false;
+export async function deleteStorageFileByUrl(downloadUrlOrPath?: string | null): Promise<boolean> {
+    if (!downloadUrlOrPath || typeof downloadUrlOrPath !== 'string') return false;
+    const trimmed = downloadUrlOrPath.trim();
+    if (!trimmed || !isManagedStorageTarget(trimmed)) return false;
 
     try {
-        const fileRef = ref(storage, trimmed);
-        await deleteObject(fileRef);
-        return true;
-    } catch (error: unknown) {
-        const code = (error as { code?: string })?.code;
-        if (code !== 'storage/object-not-found') {
-            console.warn('Firebase Storage delete warning:', code || error);
+        const deleteToken = recentDeleteTokens.get(trimmed);
+        const res = await fetch('/api/storage/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                target: trimmed,
+                ...(deleteToken ? { deleteToken } : {}),
+            }),
+        });
+
+        if (!res.ok) {
+            console.warn('Storage delete warning:', res.status);
+            return false;
         }
+
+        const data = (await res.json().catch(() => ({}))) as { deleted?: boolean };
+        if (deleteToken) {
+            recentDeleteTokens.delete(trimmed);
+        }
+        return Boolean(data.deleted);
+    } catch (error: unknown) {
+        console.warn('Storage delete warning:', error);
         return false;
     }
 }
 
 /**
- * 캔버스 서명 등 data:image/... URL을 File로 변환한 뒤 WebP로 압축하여 Firebase Storage에 저장합니다.
+ * 캔버스 서명 등 data:image/... URL을 File로 변환한 뒤 WebP로 압축하여 자체 스토리지에 저장합니다.
  */
 export async function uploadDataUrlAsWebP(
     dataUrl: string,

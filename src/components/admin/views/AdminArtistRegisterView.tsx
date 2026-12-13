@@ -2,9 +2,7 @@
 
 
 import React, { useState, useRef, useEffect } from 'react';
-import { storage } from '@/lib/firebase';
-import { ref, uploadBytesResumable, getDownloadURL } from "firebase/storage";
-import imageCompression from 'browser-image-compression';
+import { uploadImageAsWebP } from '@/lib/upload';
 import Image from 'next/image';
 import {
     User,
@@ -93,23 +91,19 @@ const AdminArtistRegisterView = ({ onSuccess, initialData, isEdit = false }: Adm
         if (!file) return;
 
         setLoading(true);
+        let objectUrl: string | null = null;
         try {
-            const options = {
-                maxSizeMB: 0.5,
-                maxWidthOrHeight: 800,
-                useWebWorker: true,
-                fileType: 'image/webp' as const,
-            };
-            const compressedFile = await imageCompression(file, options);
-
-            const objectUrl = URL.createObjectURL(compressedFile);
+            objectUrl = URL.createObjectURL(file);
             if (type === 'avatar') setAvatarPreview(objectUrl);
             else setSignaturePreview(objectUrl);
 
-            const storagePath = `profiles/${Date.now()}_${type}.webp`;
-            const storageRef = ref(storage, storagePath);
-            await uploadBytesResumable(storageRef, compressedFile);
-            const downloadURL = await getDownloadURL(storageRef);
+            const { downloadURL } = await uploadImageAsWebP(file, 'profiles', {
+                maxSizeMB: 0.5,
+                maxWidthOrHeight: 800,
+            });
+
+            if (type === 'avatar') setAvatarPreview(downloadURL);
+            else setSignaturePreview(downloadURL);
 
             setFormData(prev => ({
                 ...prev,
@@ -117,8 +111,9 @@ const AdminArtistRegisterView = ({ onSuccess, initialData, isEdit = false }: Adm
             }));
         } catch (error) {
             console.error("Image upload failed:", error);
-            setError("이미지 업로드에 실패했습니다.");
+            setError(error instanceof Error ? error.message : "이미지 업로드에 실패했습니다.");
         } finally {
+            if (objectUrl) URL.revokeObjectURL(objectUrl);
             setLoading(false);
         }
     };

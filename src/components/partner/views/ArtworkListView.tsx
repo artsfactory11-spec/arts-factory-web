@@ -4,8 +4,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { getArtworks, deleteArtwork } from '@/app/actions/artwork';
-import { storage } from '@/lib/firebase';
-import { ref, deleteObject } from 'firebase/storage';
+import { deleteStorageFileByUrl } from '@/lib/upload';
 import { PartnerArtworkEditData } from '@/components/upload/UploadForm';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
 import {
@@ -81,13 +80,9 @@ const ArtworkListView = ({ artistId, onNewClick, onEdit }: ArtworkListViewProps)
         setMessage(null);
         const res = await deleteArtwork(art._id);
         if (res.success) {
-            const pathToRemove = res.storagePath || art.firebase_storage_path;
+            const pathToRemove = res.storagePath || art.firebase_storage_path || art.firebase_image_url;
             if (pathToRemove) {
-                try {
-                    await deleteObject(ref(storage, pathToRemove));
-                } catch (err) {
-                    console.warn('Partner artwork storage cleanup skipped:', err);
-                }
+                await deleteStorageFileByUrl(pathToRemove);
             }
             setArtworks((prev) => prev.filter((item) => item._id !== art._id));
             setMessage('작품이 삭제되었습니다.');
