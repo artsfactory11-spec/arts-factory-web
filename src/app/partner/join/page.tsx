@@ -3,12 +3,18 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { applyForPartner } from '@/app/actions/user';
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSession } from 'next-auth/react';
-import { CheckCircle2, ArrowRight, Upload, Loader2, X } from 'lucide-react';
+import { CheckCircle2, ArrowRight, Upload, Loader2, X, Clock } from 'lucide-react';
+
+function normalizeUrl(raw: string): string {
+    const t = raw.trim();
+    if (!t) return '';
+    return /^https?:\/\//i.test(t) ? t : `https://${t}`;
+}
 
 export default function PartnerJoinPage() {
     const router = useRouter();
@@ -22,8 +28,14 @@ export default function PartnerJoinPage() {
     useEffect(() => {
         if (authStatus === 'unauthenticated') {
             router.push('/login?callbackUrl=/partner/join');
+        } else if (
+            authStatus === 'authenticated' &&
+            (session?.user?.role === 'admin' ||
+                (session?.user?.role === 'partner' && session?.user?.status === 'approved'))
+        ) {
+            router.replace('/partner');
         }
-    }, [authStatus, router]);
+    }, [authStatus, session, router]);
 
     const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -57,8 +69,8 @@ export default function PartnerJoinPage() {
             activity_region: (formData.get('region') as string) || '',
             activity_material: (formData.get('material') as string) || '',
             artist_bio: (formData.get('bio') as string) || '',
-            instagram_url: (formData.get('instagram_url') as string) || '',
-            blog_url: (formData.get('blog_url') as string) || '',
+            instagram_url: normalizeUrl((formData.get('instagram_url') as string) || ''),
+            blog_url: normalizeUrl((formData.get('blog_url') as string) || ''),
             avatar_url: avatarUrl || undefined,
         };
 
@@ -71,7 +83,48 @@ export default function PartnerJoinPage() {
         setLoading(false);
     };
 
-    if (authStatus === 'loading') return null;
+    if (authStatus === 'loading') {
+        return (
+            <main className="min-h-screen bg-surface flex items-center justify-center p-6">
+                <div className="flex items-center gap-2 text-sm text-gray-600 font-medium">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    계정 상태를 확인하는 중입니다...
+                </div>
+            </main>
+        );
+    }
+
+    if (session?.user?.status === 'pending' && !success) {
+        return (
+            <main className="min-h-screen bg-surface flex flex-col items-center justify-center p-6 text-center grain">
+                <div className="max-w-md w-full bg-white rounded-[36px] p-10 border border-gray-100 shadow-xl space-y-6">
+                    <div className="w-16 h-16 bg-amber-100 text-amber-700 rounded-full flex items-center justify-center mx-auto">
+                        <Clock className="w-8 h-8" />
+                    </div>
+                    <h1 className="text-2xl sm:text-3xl font-serif text-charcoal">
+                        파트너 입점 심사가 진행 중입니다
+                    </h1>
+                    <p className="text-gray-600 text-sm leading-relaxed">
+                        이미 접수된 파트너 입점 신청을 관리자가 검토하고 있습니다. 승인 완료 시 마이페이지와 사이트 알림으로 안내해 드립니다.
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                        <Link
+                            href="/mypage"
+                            className="flex-1 py-3.5 bg-charcoal text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
+                        >
+                            마이페이지 확인
+                        </Link>
+                        <Link
+                            href="/partner"
+                            className="flex-1 py-3.5 bg-gray-100 text-charcoal rounded-full text-sm font-bold hover:bg-gray-200 transition-colors"
+                        >
+                            파트너 안내로
+                        </Link>
+                    </div>
+                </div>
+            </main>
+        );
+    }
 
     if (success) {
         return (
@@ -185,7 +238,7 @@ export default function PartnerJoinPage() {
                                 <input
                                     id="pj-insta"
                                     name="instagram_url"
-                                    type="url"
+                                    type="text"
                                     className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
                                     placeholder="https://instagram.com/..."
                                 />
@@ -197,7 +250,7 @@ export default function PartnerJoinPage() {
                                 <input
                                     id="pj-blog"
                                     name="blog_url"
-                                    type="url"
+                                    type="text"
                                     className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
                                     placeholder="https://..."
                                 />
@@ -216,7 +269,11 @@ export default function PartnerJoinPage() {
                                     </div>
                                     <button
                                         type="button"
-                                        onClick={() => setAvatarUrl('')}
+                                        onClick={() => {
+                                            const prev = avatarUrl;
+                                            setAvatarUrl('');
+                                            if (prev) deleteStorageFileByUrl(prev).catch(() => {});
+                                        }}
                                         aria-label="첨부 이미지 제거"
                                         className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-black text-white flex items-center justify-center shadow"
                                     >

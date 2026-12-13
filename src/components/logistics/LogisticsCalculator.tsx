@@ -62,7 +62,7 @@ export default function LogisticsCalculator({ pricingConfig, consultPhone }: Log
     const [artworks, setArtworks] = useState<ArtworkItem[]>([
         {
             id: 'art-1',
-            title: '작품 1 (샘플 입력값 · 수정해 주세요)',
+            title: '작품 1',
             type: 'painting',
             frameMaterial: 'none',
             sizeTier: '50',
@@ -186,7 +186,7 @@ export default function LogisticsCalculator({ pricingConfig, consultPhone }: Log
     );
 
     return (
-        <section id="calculator" className="py-20 lg:py-32 bg-[#F4F1EE] border-t border-[#121212]/10">
+        <section id="calculator" className="pt-20 pb-32 lg:py-32 bg-[#F4F1EE] border-t border-[#121212]/10">
             <div className="max-w-7xl mx-auto px-6 lg:px-12">
                 <div className="text-center max-w-3xl mx-auto mb-16">
                     <span className="text-xs font-bold text-[#C5A059] uppercase tracking-[0.25em] block mb-3">

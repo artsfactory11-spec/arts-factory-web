@@ -171,12 +171,20 @@ export async function extendSubscriptionPeriod(subscriptionId: string, months: n
             ? new Date(sub.end_date)
             : now;
 
+        const wasEnded = sub.status === 'ended';
         sub.end_date = addDaysSafe(baseEnd, safeMonths * 30);
-        if (sub.status === 'ended') sub.status = 'active';
+        if (wasEnded) sub.status = 'active';
         await sub.save();
+
+        if (wasEnded && sub.artwork_id) {
+            await Artwork.findByIdAndUpdate(sub.artwork_id, {
+                $set: { rental_status: 'rented' },
+            });
+        }
 
         revalidatePath('/admin');
         revalidatePath('/mypage');
+        revalidatePath('/gallery');
         return { success: true, endDate: sub.end_date.toISOString() };
     } catch (error: unknown) {
         console.error("Extend Subscription Error:", error);

@@ -14,6 +14,7 @@ import { createNotificationInternal } from "@/lib/notifications";
 import {
     requireAdmin,
     isValidObjectId,
+    escapeRegex,
     asCleanString,
     sanitizeSafeUrl,
     SAFE_USER_PROJECTION,
@@ -65,7 +66,7 @@ export async function updateArtworkStatus(
                     status === 'approved'
                         ? `등록하신 작품 "${artwork.title}"이(가) 승인되어 갤러리에 공개되었습니다.`
                         : `작품 "${artwork.title}" 보완 요청 사유: ${updatePayload.rejection_reason}`,
-                link: '/partner'
+                link: '/partner?tab=artworks'
             });
         }
 
@@ -753,5 +754,98 @@ export async function issueTemporaryPassword(userId: string) {
         };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+/**
+ * 관리자 작품 전체 서버 검색 · 필터 · 페이지네이션 (300건 제한 해소)
+ */
+export async function getAdminArtworks(params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    status?: 'all' | 'pending' | 'approved' | 'rejected';
+    rentalStatus?: 'all' | 'available' | 'processing' | 'rented' | 'unavailable' | 'sold';
+    exportAll?: boolean;
+} = {}) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) {
+            return { success: false, error: auth.error, artworks: [], totalCount: 0, page: 1, totalPages: 1 };
+        }
+
+        const query: Record<string, unknown> = { isDeleted: { $ne: true } };
+        if (params.status && params.status !== 'all') {
+            query.status = params.status;
+        }
+        if (params.rentalStatus && params.rentalStatus !== 'all') {
+            query.rental_status = params.rentalStatus;
+        }
+
+        const cleanSearch = asCleanString(params.search, 120);
+        if (cleanSearch) {
+            const safeRegex = escapeRegex(cleanSearch);
+            const matchedArtists = await User.find({ name: { $regex: safeRegex, $options: 'i' } })
+                .select('_id')
+                .limit(100)
+                .lean<{ _id: unknown }[]>();
+            const artistIds = matchedArtists.map((u) => u._id);
+
+            const orConds: Record<string, unknown>[] = [
+                { title: { $regex: safeRegex, $options: 'i' } },
+                { category: { $regex: safeRegex, $options: 'i' } },
+                { material: { $regex: safeRegex, $options: 'i' } },
+            ];
+            if (artistIds.length > 0) {
+                orConds.push({ artist_id: { $in: artistIds } });
+            }
+            query.$or = orConds;
+        }
+
+        const totalCount = await Artwork.countDocuments(query);
+
+        if (params.exportAll) {
+            const allRows = await Artwork.find(query)
+                .sort({ createdAt: -1 })
+                .limit(5000)
+                .populate('artist_id', 'name')
+                .lean();
+            return {
+                success: true,
+                artworks: JSON.parse(JSON.stringify(allRows)),
+                totalCount,
+                page: 1,
+                totalPages: 1,
+            };
+        }
+
+        const limit = Math.min(Math.max(Number(params.limit) || 50, 10), 100);
+        const totalPages = Math.max(1, Math.ceil(totalCount / limit));
+        const page = Math.min(Math.max(Number(params.page) || 1, 1), totalPages);
+        const skip = (page - 1) * limit;
+
+        const artworks = await Artwork.find(query)
+            .sort({ createdAt: -1 })
+            .skip(skip)
+            .limit(limit)
+            .populate('artist_id', 'name')
+            .lean();
+
+        return {
+            success: true,
+            artworks: JSON.parse(JSON.stringify(artworks)),
+            totalCount,
+            page,
+            totalPages,
+        };
+    } catch (error: unknown) {
+        return {
+            success: false,
+            error: getErrorMessage(error),
+            artworks: [],
+            totalCount: 0,
+            page: 1,
+            totalPages: 1,
+        };
     }
 }

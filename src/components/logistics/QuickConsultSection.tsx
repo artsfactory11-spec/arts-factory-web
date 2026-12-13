@@ -15,7 +15,11 @@ import {
     Phone,
     Mail,
     Calendar,
+    Copy,
+    Check,
 } from 'lucide-react';
+import { useSession } from 'next-auth/react';
+import { getMyAccountInfo } from '@/app/actions/user';
 import {
     CUSTOMER_SEGMENT_LABELS,
     CustomerSegment,
@@ -38,6 +42,8 @@ export default function QuickConsultSection({
 }: QuickConsultSectionProps) {
     const displayPhone = consultPhone.trim() || DEFAULT_LOGISTICS_CONSULT_PHONE;
     const telHref = formatTelHref(displayPhone);
+    const { status: authStatus } = useSession();
+    const [copiedQuoteNo, setCopiedQuoteNo] = useState(false);
     const [customerSegment, setCustomerSegment] = useState<CustomerSegment>('association');
     const [servicePackage, setServicePackage] = useState<ServicePackage>('transport_dp');
     const [originRegion, setOriginRegion] = useState<Region>('jeolla');
@@ -61,6 +67,22 @@ export default function QuickConsultSection({
     const [errorMsg, setErrorMsg] = useState('');
     const [quoteNumber, setQuoteNumber] = useState<string | null>(null);
     const todayIso = new Date().toISOString().split('T')[0];
+
+    // 로그인 회원 기본 연락처·성함·이메일 자동 채움
+    useEffect(() => {
+        if (authStatus !== 'authenticated') return;
+        let active = true;
+        getMyAccountInfo().then((res) => {
+            if (!active || !res.success || !res.user) return;
+            const u = res.user;
+            setName((prev) => prev || u.name || '');
+            setPhone((prev) => prev || u.phone || '');
+            setEmail((prev) => prev || u.email || '');
+        });
+        return () => {
+            active = false;
+        };
+    }, [authStatus]);
 
     // ServiceLineup 카드에서 "간편 상담 요청" 클릭 시 해당 패키지 자동 선택
     useEffect(() => {
@@ -165,12 +187,18 @@ export default function QuickConsultSection({
     const handleReset = () => {
         setStatus('idle');
         setQuoteNumber(null);
+        setCopiedQuoteNo(false);
         setOrganization('');
         setName('');
         setPhone('');
         setEmail('');
+        setScheduleDate('');
+        setReturnDate('');
+        setApproxPieces(5);
+        setNeedsConditionReport(false);
         setMemo('');
         setPhotos([]);
+        setAgreedPrivacy(false);
     };
 
     return (
@@ -200,6 +228,20 @@ export default function QuickConsultSection({
                         {quoteNumber && (
                             <div className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white border border-[#C5A059]/40 text-xs font-mono font-bold text-[#121212]">
                                 접수번호: <span className="text-[#9e7c38]">{quoteNumber}</span>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        navigator.clipboard.writeText(quoteNumber).then(() => {
+                                            setCopiedQuoteNo(true);
+                                            setTimeout(() => setCopiedQuoteNo(false), 2000);
+                                        }).catch(() => {});
+                                    }}
+                                    className="ml-1 inline-flex items-center gap-0.5 text-[#121212] hover:text-[#9e7c38]"
+                                    aria-label="접수번호 복사"
+                                >
+                                    {copiedQuoteNo ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                                    <span>{copiedQuoteNo ? '복사됨' : '복사'}</span>
+                                </button>
                             </div>
                         )}
                         <p className="text-sm text-gray-700 max-w-lg mx-auto leading-relaxed">

@@ -181,6 +181,7 @@ async function getMyData() {
         .select('-password')
         .populate({
             path: 'wishlist',
+            match: { status: 'approved' },
             populate: { path: 'artist_id', select: 'name' }
         })
         .lean() as unknown as PopulatedUser | null;
@@ -427,6 +428,16 @@ export default async function MyPage() {
                                                             {order.items.length > 1 && ` 외 ${order.items.length - 1}건`}
                                                         </p>
                                                     )}
+                                                    {order.items.length > 1 && (
+                                                        <ul className="mt-1.5 space-y-0.5 text-xs text-gray-600">
+                                                            {order.items.map((it, idx) => (
+                                                                <li key={idx}>
+                                                                    • {it.artwork_id?.title || it.artwork_snapshot?.title || '작품 정보'} (
+                                                                    {it.type === 'rental' ? `렌탈 ${it.rental_months || 3}개월` : '구매'})
+                                                                </li>
+                                                            ))}
+                                                        </ul>
+                                                    )}
                                                     <p className="text-xs text-gray-500">
                                                         주문일: {new Date(order.createdAt).toLocaleDateString('ko-KR')}
                                                     </p>
@@ -600,23 +611,39 @@ export default async function MyPage() {
                                             <div className="flex flex-col sm:flex-row lg:flex-col items-start lg:items-end gap-2">
                                                 <div className="lg:text-right">
                                                     <span className="text-xs font-bold text-gray-600 block mb-0.5">
-                                                        {confirmedTotal !== undefined ? '확정 견적 (VAT 포함)' : '예상 견적 (VAT 포함)'}
+                                                        {confirmedTotal !== undefined
+                                                            ? '확정 견적 (VAT 포함)'
+                                                            : displayTotal > 0
+                                                            ? '예상 견적 (VAT 포함)'
+                                                            : '견적 안내'}
                                                     </span>
                                                     <span className="font-serif text-xl font-bold text-black">
-                                                        ₩{displayTotal.toLocaleString()}
+                                                        {displayTotal > 0 ? `₩${displayTotal.toLocaleString()}` : '실사·상담 후 산출'}
                                                     </span>
                                                 </div>
-                                                {lq.sign_token && lq.status !== 'cancelled' && (
-                                                    <Link
-                                                        href={`/logistics/sign/${lq.sign_token}`}
-                                                        className={`px-4 py-2 rounded-full text-xs font-bold transition-colors ${
-                                                            lq.contract?.signed_at
-                                                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                                                                : 'bg-black text-white hover:bg-accent'
-                                                        }`}
-                                                    >
-                                                        {lq.contract?.signed_at ? '서명된 전자계약서 보기' : '전자계약서 확인 및 서명'}
-                                                    </Link>
+                                                {lq.status !== 'cancelled' && (
+                                                    lq.contract?.signed_at && lq.sign_token ? (
+                                                        <Link
+                                                            href={`/logistics/sign/${lq.sign_token}`}
+                                                            className="px-4 py-2 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                                                        >
+                                                            서명된 전자계약서 보기
+                                                        </Link>
+                                                    ) : lq.sign_token &&
+                                                      (lq.status === 'quoted' ||
+                                                          lq.status === 'confirmed' ||
+                                                          Number(lq.final_quote?.totalWithVat) > 0) ? (
+                                                        <Link
+                                                            href={`/logistics/sign/${lq.sign_token}`}
+                                                            className="px-4 py-2 rounded-full text-xs font-bold bg-black text-white hover:bg-accent transition-colors"
+                                                        >
+                                                            전자계약서 확인 및 서명
+                                                        </Link>
+                                                    ) : (
+                                                        <span className="px-3 py-1.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">
+                                                            견적 확정 후 서명 활성화
+                                                        </span>
+                                                    )
                                                 )}
                                             </div>
                                         </div>
@@ -723,15 +750,16 @@ export default async function MyPage() {
                 {/* Account Management */}
                 <div id="account-controls">
                     <MyAccountControls
-                    initialProfile={{
-                        name: user.name,
-                        phone: user.phone,
-                        address: user.address,
-                        detailAddress: user.detailAddress,
-                        zipCode: user.zipCode,
-                        role: user.role,
-                    }}
-                />
+                        initialTab={user.mustChangePassword ? 'password' : 'profile'}
+                        initialProfile={{
+                            name: user.name,
+                            phone: user.phone,
+                            address: user.address,
+                            detailAddress: user.detailAddress,
+                            zipCode: user.zipCode,
+                            role: user.role,
+                        }}
+                    />
                 </div>
             </div>
         </main>

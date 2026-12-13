@@ -98,9 +98,10 @@ export async function applyForPartner(userId: string, data: {
             return { success: false, error: "전문 분야, 활동 지역, 작가 소개를 모두 입력해 주세요." };
         }
 
-        const user = await User.findById(targetId).select('role name').lean<{ role: string; name: string } | null>();
+        const user = await User.findById(targetId).select('role status name').lean<{ role: string; status?: string; name: string } | null>();
         if (!user) return { success: false, error: "사용자를 찾을 수 없습니다." };
         if (user.role === 'partner') return { success: false, error: "이미 파트너 권한을 가지고 있습니다." };
+        if (user.status === 'pending') return { success: false, error: "이미 파트너 입점 신청이 접수되어 심사 진행 중입니다." };
 
         const updateFields: Record<string, unknown> = {
             artist_specialty: specialty,
@@ -127,7 +128,7 @@ export async function applyForPartner(userId: string, data: {
             type: 'system',
             title: '신규 파트너(작가) 신청',
             message: `${user.name}님이 파트너 입점을 신청했습니다.`,
-            link: '/admin',
+            link: '/admin?tab=artists',
         });
 
         revalidatePath('/partner/join');

@@ -336,7 +336,7 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
                 type: 'system',
                 title: '반려 작품 재심사 요청',
                 message: `"${(updateData.title as string) || existing.title || '작품'}"이(가) 수정되어 재심사 대기 상태로 전환되었습니다.`,
-                link: '/admin',
+                link: '/admin?tab=artworks',
             });
         }
 

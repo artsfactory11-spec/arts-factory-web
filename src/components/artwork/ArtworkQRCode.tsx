@@ -85,10 +85,10 @@ export default function ArtworkQRCode({ artworkId, title, artistName, price }: A
                 ctx.fillStyle = '#111827'; // gray-900
                 ctx.fillText(artistName, canvas.width / 2, 1160);
 
-                // 가격 (₩ 표시)
+                // 가격 (₩ 표시, 0원 시 별도 문의)
                 ctx.font = '600 42px sans-serif';
                 ctx.fillStyle = '#374151'; // gray-700
-                const formattedPrice = `₩ ${price.toLocaleString()}`;
+                const formattedPrice = price > 0 ? `₩ ${price.toLocaleString()}` : '가격 별도 문의';
                 ctx.fillText(formattedPrice, canvas.width / 2, 1250);
 
                 // 6. 하단 안내 문구

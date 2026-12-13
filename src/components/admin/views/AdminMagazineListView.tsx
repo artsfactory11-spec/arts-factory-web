@@ -206,7 +206,7 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
                                         </div>
                                     </td>
                                     <td className="px-6 py-5 text-right">
-                                        <div className="flex items-center justify-end gap-2 sm:opacity-0 sm:group-hover:opacity-100 transition-all">
+                                        <div className="flex items-center justify-end gap-2">
                                             <button
                                                 type="button"
                                                 onClick={() => onEdit(mag)}

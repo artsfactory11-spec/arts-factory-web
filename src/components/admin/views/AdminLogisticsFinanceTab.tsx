@@ -52,6 +52,17 @@ export default function AdminLogisticsFinanceTab({
         [quotes]
     );
 
+function toKstMonthKey(dateStr?: string): string {
+    if (!dateStr) return '';
+    if (/^\d{4}-\d{2}/.test(dateStr) && !dateStr.includes('T')) {
+        return dateStr.slice(0, 7);
+    }
+    const dt = new Date(dateStr);
+    if (Number.isNaN(dt.getTime())) return dateStr.slice(0, 7);
+    const kst = new Date(dt.getTime() + 9 * 60 * 60 * 1000);
+    return kst.toISOString().slice(0, 7);
+}
+
     // Cumulative corporate capital accumulation across all active months
     const cumulativeStats = useMemo(() => {
         const distinctMonths = new Set<string>();
@@ -60,7 +71,7 @@ export default function AdminLogisticsFinanceTab({
         let totalDirectCost = 0;
 
         for (const q of activeRevenueQuotes) {
-            const monthKey = (q.dispatch?.confirmed_date || q.createdAt).slice(0, 7);
+            const monthKey = toKstMonthKey(q.dispatch?.confirmed_date || q.createdAt);
             if (/^\d{4}-\d{2}$/.test(monthKey)) distinctMonths.add(monthKey);
 
             const supply = q.final_quote?.subtotal ?? q.estimated_quote?.subtotal ?? 0;
@@ -90,7 +101,7 @@ export default function AdminLogisticsFinanceTab({
     // Monthly pipeline breakdown (2차 개정판 4~5쪽 표 1:1 구현)
     const monthlyQuotes = useMemo(() => {
         return activeRevenueQuotes.filter((q) => {
-            const monthKey = (q.dispatch?.confirmed_date || q.createdAt).slice(0, 7);
+            const monthKey = toKstMonthKey(q.dispatch?.confirmed_date || q.createdAt);
             return monthKey === selectedMonth;
         });
     }, [activeRevenueQuotes, selectedMonth]);

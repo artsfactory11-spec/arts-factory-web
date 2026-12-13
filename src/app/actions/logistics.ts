@@ -961,11 +961,13 @@ export async function signLogisticsContract(
         if (!conn) return { success: false, error: '데이터베이스 연결에 실패했습니다.' };
 
         const existing = await LogisticsQuote.findOne({ sign_token: cleanToken })
-            .select('status contract quote_number organization name')
+            .select('status contract quote_number organization name estimated_quote.totalWithVat final_quote.totalWithVat')
             .lean<{
                 _id: { toString(): string };
                 status: LogisticsQuoteStatus;
                 contract?: { signed_at?: Date };
+                estimated_quote?: { totalWithVat?: number };
+                final_quote?: { totalWithVat?: number };
                 quote_number: string;
                 organization: string;
                 name: string;
@@ -977,6 +979,24 @@ export async function signLogisticsContract(
         }
         if (existing.contract?.signed_at) {
             return { success: false, error: '이미 전자서명이 완료된 계약서입니다.' };
+        }
+
+        const effectiveTotal =
+            Number(existing.final_quote?.totalWithVat) > 0
+                ? Number(existing.final_quote?.totalWithVat)
+                : Number(existing.estimated_quote?.totalWithVat) || 0;
+        const canSignStatus = existing.status === 'quoted' || existing.status === 'confirmed';
+        if (!canSignStatus && !(Number(existing.final_quote?.totalWithVat) > 0)) {
+            return {
+                success: false,
+                error: '담당자 검토 및 확정 견적 안내가 완료된 후 전자계약 서명이 가능합니다.',
+            };
+        }
+        if (effectiveTotal <= 0) {
+            return {
+                success: false,
+                error: '확정 견적 금액이 산정된 후 전자계약 서명을 진행할 수 있습니다.',
+            };
         }
 
         const nextStatus: LogisticsQuoteStatus = ['pending', 'reviewing', 'quoted'].includes(existing.status)
@@ -1019,7 +1039,7 @@ export async function signLogisticsContract(
             type: 'logistics',
             title: `아트물류 전자계약(${existing.quote_number}) 서명이 완료되었습니다.`,
             message: `[${existing.organization}] ${signerName}님이 확정 견적서에 전자서명하여 배차 확정 단계로 전환되었습니다.`,
-            link: '/admin',
+            link: '/admin?tab=logistics',
         });
 
         revalidatePath('/admin');

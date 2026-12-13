@@ -4,9 +4,11 @@ import React, { useState, useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Send, CheckCircle2, Printer, Building2, User, Phone, Mail, Calendar, Camera, ImagePlus, Trash2 } from 'lucide-react';
+import { X, Send, CheckCircle2, Printer, Building2, User, Phone, Mail, Calendar, Camera, ImagePlus, Trash2, Copy, Check } from 'lucide-react';
+import { useSession } from 'next-auth/react';
 import { createLogisticsQuote } from '@/app/actions/logistics';
 import { getSettings } from '@/app/actions/settings';
+import { getMyAccountInfo } from '@/app/actions/user';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import type {
     ArtworkItem,
@@ -60,12 +62,26 @@ interface LogisticsQuoteModalProps {
 }
 
 export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'form', consultPhone, quoteData }: LogisticsQuoteModalProps) {
+    const { status: authStatus } = useSession();
     const [activeTab, setActiveTab] = useState<'form' | 'print'>(initialTab);
+    const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
+    const [errorMessage, setErrorMessage] = useState('');
+    const [savedQuoteNumber, setSavedQuoteNumber] = useState<string | null>(null);
+    const [copiedNo, setCopiedNo] = useState(false);
+    const [agreedPrivacy, setAgreedPrivacy] = useState(false);
+
     const tabSyncKey = `${isOpen}-${initialTab}`;
     const [prevTabSyncKey, setPrevTabSyncKey] = useState(tabSyncKey);
     if (prevTabSyncKey !== tabSyncKey) {
         setPrevTabSyncKey(tabSyncKey);
         setActiveTab(initialTab);
+        if (isOpen) {
+            setStatus('idle');
+            setErrorMessage('');
+            setSavedQuoteNumber(null);
+            setCopiedNo(false);
+            setAgreedPrivacy(false);
+        }
     }
 
     const mounted = useSyncExternalStore(
@@ -90,11 +106,25 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
     >([]);
     const [uploadingPhotos, setUploadingPhotos] = useState(false);
     const [photoProgressText, setPhotoProgressText] = useState('');
-    const [agreedPrivacy, setAgreedPrivacy] = useState(false);
-    const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
-    const [errorMessage, setErrorMessage] = useState('');
-    const [savedQuoteNumber, setSavedQuoteNumber] = useState<string | null>(null);
     const todayIso = new Date().toISOString().split('T')[0];
+
+    useEffect(() => {
+        if (authStatus !== 'authenticated') return;
+        let active = true;
+        getMyAccountInfo().then((res) => {
+            if (!active || !res.success || !res.user) return;
+            const u = res.user;
+            setFormData((prev) => ({
+                ...prev,
+                name: prev.name || u.name || '',
+                phone: prev.phone || u.phone || '',
+                email: prev.email || u.email || '',
+            }));
+        });
+        return () => {
+            active = false;
+        };
+    }, [authStatus]);
     const [settings, setSettings] = useState<{
         companyName?: string;
         businessNumber?: string;
@@ -319,6 +349,20 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                     {savedQuoteNumber && (
                                         <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-[#F4F1EE] border border-[#C5A059]/40 rounded-full text-xs font-mono font-bold text-[#121212]">
                                             접수 견적번호: <span className="text-[#9e7c38]">{savedQuoteNumber}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    navigator.clipboard.writeText(savedQuoteNumber).then(() => {
+                                                        setCopiedNo(true);
+                                                        setTimeout(() => setCopiedNo(false), 2000);
+                                                    }).catch(() => {});
+                                                }}
+                                                className="ml-1 text-[#121212] hover:text-[#9e7c38] inline-flex items-center gap-0.5"
+                                                aria-label="접수 견적번호 복사"
+                                            >
+                                                {copiedNo ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                                                <span>{copiedNo ? '복사됨' : '복사'}</span>
+                                            </button>
                                         </div>
                                     )}
                                     <p className="text-sm text-gray-700 max-w-md mx-auto leading-relaxed">

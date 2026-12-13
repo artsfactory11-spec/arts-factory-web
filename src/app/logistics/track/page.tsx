@@ -270,20 +270,33 @@ function LogisticsTrackContent() {
                             </div>
                         )}
 
-                        {/* 전자계약서 서명 바로가기 */}
-                        {quote.sign_token && quote.status !== 'cancelled' && (
+                        {/* 전자계약서 서명 바로가기 (담당자 견적 확정 이후 또는 서명 완료 시에만 노출) */}
+                        {quote.status !== 'cancelled' && (
                             <div className="pt-2 flex justify-end">
-                                <Link
-                                    href={`/logistics/sign/${quote.sign_token}`}
-                                    className={`inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-bold transition-colors ${
-                                        quote.contract?.signed_at
-                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                                            : 'bg-black text-white hover:bg-accent hover:text-charcoal'
-                                    }`}
-                                >
-                                    <FileSignature className="w-4 h-4" />
-                                    {quote.contract?.signed_at ? '서명 완료된 계약서 보기' : '전자계약서 확인 및 서명하기'}
-                                </Link>
+                                {quote.contract?.signed_at && quote.sign_token ? (
+                                    <Link
+                                        href={`/logistics/sign/${quote.sign_token}`}
+                                        className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors"
+                                    >
+                                        <FileSignature className="w-4 h-4" />
+                                        서명 완료된 계약서 보기
+                                    </Link>
+                                ) : quote.sign_token &&
+                                  (quote.status === 'quoted' ||
+                                      quote.status === 'confirmed' ||
+                                      Number(quote.final_quote?.totalWithVat) > 0) ? (
+                                    <Link
+                                        href={`/logistics/sign/${quote.sign_token}`}
+                                        className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-bold bg-black text-white hover:bg-accent hover:text-charcoal transition-colors"
+                                    >
+                                        <FileSignature className="w-4 h-4" />
+                                        전자계약서 확인 및 서명하기
+                                    </Link>
+                                ) : (
+                                    <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-gray-100 text-gray-600">
+                                        담당자 검토 및 상세 견적 확정 후 전자계약 서명이 활성화됩니다.
+                                    </span>
+                                )}
                             </div>
                         )}
                     </div>

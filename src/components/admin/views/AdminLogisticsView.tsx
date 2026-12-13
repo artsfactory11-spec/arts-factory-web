@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
     AlertTriangle,
     Calendar,
@@ -47,11 +48,13 @@ interface LogisticsSummary {
 }
 
 export default function AdminLogisticsView() {
+    const router = useRouter();
     const toast = useToast();
     const [activeTab, setActiveTab] = useState<'quotes' | 'survey' | 'schedule' | 'finance' | 'config'>('quotes');
     const [quotes, setQuotes] = useState<SerializedLogisticsQuote[]>([]);
     const [pricingConfig, setPricingConfig] = useState<LogisticsPricingConfig>({ ...DEFAULT_LOGISTICS_CONFIG });
     const [partnerVehicles, setPartnerVehicles] = useState<PartnerVehicleItem[]>([]);
+    const [consultPhone, setConsultPhone] = useState<string>('');
     const [summary, setSummary] = useState<LogisticsSummary>({
         pending: 0,
         reviewing: 0,
@@ -82,6 +85,7 @@ export default function AdminLogisticsView() {
         if (cfgRes.success && cfgRes.config) {
             setPricingConfig(cfgRes.config);
             setPartnerVehicles(cfgRes.partnerVehicles || []);
+            setConsultPhone(cfgRes.consultPhone || '');
         }
         setLoading(false);
     }, [toast]);
@@ -168,12 +172,14 @@ export default function AdminLogisticsView() {
             setSummary({ pending, reviewing, confirmed, monthlyRevenue, total: nextList.length });
             return nextList;
         });
+        router.refresh();
     };
 
     const handleQuoteDeleted = (id: string) => {
         setSelectedQuoteId(null);
         setQuotes((prev) => prev.filter((q) => q._id !== id));
         loadQuotes();
+        router.refresh();
     };
 
     const handleExportExcel = async () => {
@@ -250,8 +256,10 @@ export default function AdminLogisticsView() {
     if (selectedQuote) {
         return (
             <AdminLogisticsDetailPanel
+                key={selectedQuote._id}
                 quote={selectedQuote}
                 partnerVehicles={partnerVehicles}
+                consultPhone={consultPhone}
                 onBack={() => setSelectedQuoteId(null)}
                 onOpenSurvey={(id) => {
                     setSelectedQuoteId(null);
@@ -309,7 +317,10 @@ export default function AdminLogisticsView() {
                         type="button"
                         role="tab"
                         aria-selected={activeTab === 'survey'}
-                        onClick={() => setActiveTab('survey')}
+                        onClick={() => {
+                            setSurveyTargetId(null);
+                            setActiveTab('survey');
+                        }}
                         className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                             activeTab === 'survey'
                                 ? 'bg-[#C5A059] text-black shadow-sm'
@@ -390,6 +401,7 @@ export default function AdminLogisticsView() {
             ) : activeTab === 'schedule' ? (
                 <AdminLogisticsCalendarTab
                     quotes={quotes}
+                    consultPhone={consultPhone}
                     onSelectQuote={(id) => setSelectedQuoteId(id)}
                     onQuoteUpdated={handleQuoteUpdated}
                 />

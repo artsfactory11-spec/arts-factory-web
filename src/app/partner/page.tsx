@@ -32,6 +32,7 @@ export default async function PartnerPage() {
     }
 
     const isPending = session?.user?.status === 'pending';
+    const isRejected = session?.user?.status === 'rejected';
 
     return (
         <main className="min-h-screen bg-surface pt-16 sm:pt-24 pb-24 px-6 lg:px-12">
@@ -69,6 +70,26 @@ export default async function PartnerPage() {
                             className="px-5 py-2.5 rounded-full bg-amber-900 text-white text-xs font-bold shrink-0"
                         >
                             마이페이지 확인
+                        </Link>
+                    </div>
+                )}
+
+                {/* 반려 안내 배너 */}
+                {isRejected && (
+                    <div className="bg-red-50 border border-red-200 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
+                        <div className="flex-1">
+                            <h2 className="text-base sm:text-lg font-black text-red-900">
+                                이전 파트너 입점 신청이 보완 요청(반려)되었습니다.
+                            </h2>
+                            <p className="text-sm text-red-800 mt-1">
+                                작가 소개, 포트폴리오 링크 및 대표 이미지를 보완하여 다시 입점 신청하실 수 있습니다.
+                            </p>
+                        </div>
+                        <Link
+                            href="/partner/join"
+                            className="px-5 py-2.5 rounded-full bg-red-700 text-white text-xs font-bold shrink-0 hover:bg-red-800"
+                        >
+                            내용 보완 후 다시 신청
                         </Link>
                     </div>
                 )}

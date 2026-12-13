@@ -1,23 +1,86 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCart } from '@/context/CartContext';
-import { Trash2, ShoppingBag, ArrowRight, MessageSquare } from 'lucide-react';
+import { getArtworksByIds } from '@/app/actions/wishlist';
+import { useConfirm } from '@/components/common/UIProvider';
+import { Trash2, ShoppingBag, ArrowRight, MessageSquare, AlertCircle } from 'lucide-react';
+
+interface LiveArtworkState {
+    _id: string;
+    price: number;
+    rental_price: number;
+    rental_status?: string;
+}
 
 export default function CartPage() {
-    const { items, removeItem, updateItemType, updateRentalMonths, clearCart } = useCart();
+    const { items, removeItem, updateItemType, updateRentalMonths, syncPrices, clearCart } = useCart();
+    const confirm = useConfirm();
+    const [unavailableIds, setUnavailableIds] = useState<Set<string>>(new Set());
+
+    const idsKey = items.map((i) => i.artworkId).join(',');
+
+    // 실시간 재고·가격 재검증
+    useEffect(() => {
+        if (!idsKey) return;
+        let active = true;
+        const requestedIds = idsKey.split(',');
+        getArtworksByIds(requestedIds)
+            .then((res) => {
+                if (!active || !res.success || !Array.isArray(res.artworks)) return;
+                const liveMap = new Map(
+                    (res.artworks as LiveArtworkState[]).map((a) => [a._id, a])
+                );
+                const bad = new Set<string>();
+                const priceMap: Record<string, { price: number; rentalPrice: number }> = {};
+
+                for (const id of requestedIds) {
+                    const live = liveMap.get(id);
+                    if (!live || (live.rental_status && live.rental_status !== 'available')) {
+                        bad.add(id);
+                    } else {
+                        priceMap[id] = {
+                            price: Number(live.price) || 0,
+                            rentalPrice: Number(live.rental_price) || 0,
+                        };
+                    }
+                }
+                setUnavailableIds(bad);
+                if (Object.keys(priceMap).length > 0) {
+                    syncPrices(priceMap);
+                }
+            })
+            .catch(() => {});
+
+        return () => {
+            active = false;
+        };
+    }, [idsKey, syncPrices]);
+
+    const handleClearCart = async () => {
+        const ok = await confirm({
+            title: '장바구니 비우기',
+            message: `장바구니에 담긴 ${items.length}점의 작품을 모두 비우시겠습니까?`,
+            confirmText: '모두 비우기',
+            danger: true,
+        });
+        if (ok) clearCart();
+    };
 
     const totalAmount = items.reduce((sum, item) => {
         const unit = item.type === 'purchase' ? item.price : item.rentalPrice;
         return sum + (Number(unit) || 0);
     }, 0);
 
+    const hasRental = items.some((item) => item.type === 'rental');
+    const hasUnavailable = items.some((item) => unavailableIds.has(item.artworkId));
     const hasInvalidPrice = items.some((item) => {
         const unit = item.type === 'purchase' ? item.price : item.rentalPrice;
         return !unit || unit <= 0;
     });
+    const cannotCheckout = hasInvalidPrice || hasUnavailable;
 
     const bulkInquiryItemsParam = items
         .map((item) => `${item.title} (${item.artistName} · ${item.type === 'rental' ? `렌탈 ${item.rentalMonths}개월` : '구매'})`)
@@ -39,7 +102,7 @@ export default function CartPage() {
                     {items.length > 0 && (
                         <button
                             type="button"
-                            onClick={clearCart}
+                            onClick={handleClearCart}
                             className="text-xs font-bold text-gray-500 hover:text-red-600 underline self-start sm:self-auto"
                         >
                             장바구니 비우기
@@ -77,10 +140,15 @@ export default function CartPage() {
                         <div className="lg:col-span-2 space-y-4">
                             {items.map((item) => {
                                 const unitPrice = item.type === 'purchase' ? item.price : item.rentalPrice;
+                                const isUnavailable = unavailableIds.has(item.artworkId);
+                                const canPurchase = (item.price || 0) > 0;
+                                const canRental = (item.rentalPrice || 0) > 0;
                                 return (
                                     <div
                                         key={item.artworkId}
-                                        className="flex flex-col sm:flex-row gap-5 p-5 bg-white border border-gray-100 rounded-3xl shadow-sm"
+                                        className={`flex flex-col sm:flex-row gap-5 p-5 bg-white border rounded-3xl shadow-sm ${
+                                            isUnavailable ? 'border-red-200 bg-red-50/30' : 'border-gray-100'
+                                        }`}
                                     >
                                         <Link
                                             href={`/artwork/${item.artworkId}`}
@@ -101,12 +169,19 @@ export default function CartPage() {
                                         <div className="flex-1 flex flex-col justify-between gap-4">
                                             <div className="flex justify-between items-start gap-3">
                                                 <div>
-                                                    <Link
-                                                        href={`/artwork/${item.artworkId}`}
-                                                        className="text-lg font-serif font-bold text-black hover:text-accent transition-colors"
-                                                    >
-                                                        {item.title}
-                                                    </Link>
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Link
+                                                            href={`/artwork/${item.artworkId}`}
+                                                            className="text-lg font-serif font-bold text-black hover:text-accent transition-colors"
+                                                        >
+                                                            {item.title}
+                                                        </Link>
+                                                        {isUnavailable && (
+                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-bold">
+                                                                <AlertCircle className="w-3 h-3" /> 현재 주문 불가
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                     <p className="text-xs text-gray-600 font-medium mt-0.5">{item.artistName}</p>
                                                 </div>
                                                 <button
@@ -124,8 +199,9 @@ export default function CartPage() {
                                                     <div className="inline-flex rounded-full bg-gray-100 p-0.5">
                                                         <button
                                                             type="button"
+                                                            disabled={!canPurchase}
                                                             onClick={() => updateItemType(item.artworkId, 'purchase')}
-                                                            className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${
+                                                            className={`px-3 py-1 rounded-full text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                                                                 item.type === 'purchase'
                                                                     ? 'bg-black text-white'
                                                                     : 'text-gray-600 hover:text-black'
@@ -135,8 +211,9 @@ export default function CartPage() {
                                                         </button>
                                                         <button
                                                             type="button"
+                                                            disabled={!canRental}
                                                             onClick={() => updateItemType(item.artworkId, 'rental')}
-                                                            className={`px-3 py-1 rounded-full text-xs font-bold transition-colors ${
+                                                            className={`px-3 py-1 rounded-full text-xs font-bold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                                                                 item.type === 'rental'
                                                                     ? 'bg-[#C5A059] text-charcoal'
                                                                     : 'text-gray-600 hover:text-black'
@@ -188,15 +265,26 @@ export default function CartPage() {
                                         주문 요약 ({items.length}점)
                                     </span>
                                     <div className="flex justify-between items-baseline border-b border-white/10 pb-4">
-                                        <span className="text-sm text-gray-300">초회 입금 예정 합계</span>
+                                        <span className="text-sm text-gray-300">
+                                            {hasRental ? '초회 입금 예정 합계' : '총 입금 예정 금액'}
+                                        </span>
                                         <span className="text-2xl sm:text-3xl font-black text-accent">
                                             ₩ {totalAmount.toLocaleString()}
                                         </span>
                                     </div>
                                     <p className="text-xs text-gray-400 mt-3 leading-relaxed">
-                                        무통장 입금 · 세금계산서 발행 지원. 렌탈 작품은 첫 달 요금 선납 후 월 정기 결제로 진행됩니다.
+                                        무통장 입금 · 세금계산서 발행 지원.{' '}
+                                        {hasRental
+                                            ? '렌탈 작품은 첫 달 요금 선납 후 월 정기 결제로 진행됩니다.'
+                                            : '입금 확인 후 전담팀이 안전한 배송·설치 일정을 안내해 드립니다.'}
                                     </p>
                                 </div>
+
+                                {hasUnavailable && (
+                                    <p className="text-xs text-red-200 bg-red-950/60 border border-red-500/40 rounded-xl p-3">
+                                        이미 예약·렌탈·판매 완료된 작품이 포함되어 있습니다. 해당 작품을 삭제한 뒤 주문을 진행해 주세요.
+                                    </p>
+                                )}
 
                                 {hasInvalidPrice && (
                                     <p className="text-xs text-amber-300 bg-amber-950/60 border border-amber-500/30 rounded-xl p-3">
@@ -206,12 +294,12 @@ export default function CartPage() {
 
                                 <div className="space-y-3">
                                     <Link
-                                        href={hasInvalidPrice ? '#' : '/checkout?mode=cart'}
+                                        href={cannotCheckout ? '#' : '/checkout?mode=cart'}
                                         onClick={(e) => {
-                                            if (hasInvalidPrice) e.preventDefault();
+                                            if (cannotCheckout) e.preventDefault();
                                         }}
                                         className={`w-full py-4 rounded-full font-black text-sm flex items-center justify-center gap-2 transition-colors ${
-                                            hasInvalidPrice
+                                            cannotCheckout
                                                 ? 'bg-gray-700 text-gray-400 cursor-not-allowed'
                                                 : 'bg-white text-black hover:bg-accent hover:text-charcoal'
                                         }`}

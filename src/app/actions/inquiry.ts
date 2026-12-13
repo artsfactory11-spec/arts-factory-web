@@ -94,7 +94,7 @@ export async function createInquiry(data: {
             type: 'inquiry',
             title: `새로운 ${typeLabel} 문의가 접수되었습니다.`,
             message: `${name} 고객님으로부터 ${typeLabel} 문의가 도착했습니다.`,
-            link: '/admin',
+            link: '/admin?tab=inquiries',
         });
 
         revalidatePath('/admin');

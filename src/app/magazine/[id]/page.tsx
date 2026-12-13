@@ -3,7 +3,8 @@ export const revalidate = 60;
 import { fetchPublishedMagazineById } from "@/lib/queries";
 import Link from "next/link";
 import NextImage from "next/image";
-import { Clock, Eye, ChevronLeft, Calendar, User } from "lucide-react";
+import { notFound } from "next/navigation";
+import { Eye, ChevronLeft, Calendar, User } from "lucide-react";
 import ShareButton from "@/components/magazine/ShareButton";
 import { Metadata, ResolvingMetadata } from "next";
 import MagazineEditorial from "@/components/magazine/MagazineEditorial";
@@ -24,7 +25,7 @@ export async function generateMetadata(
     const plainDesc = magazine.content?.replace(/<[^>]*>?/gm, '').substring(0, 160);
 
     return {
-        title: `${magazine.title} | Magazine`,
+        title: magazine.title,
         description: plainDesc,
         openGraph: {
             title: magazine.title,
@@ -40,17 +41,7 @@ export default async function MagazineDetailPage({ params }: Props) {
     const magazine = await fetchPublishedMagazineById(id, true);
 
     if (!magazine) {
-        return (
-            <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
-                <div className="w-20 h-20 bg-gray-50 rounded-3xl flex items-center justify-center mb-8 text-gray-400">
-                    <Clock className="w-10 h-10" />
-                </div>
-                <h1 className="text-3xl font-black tracking-tighter mb-4 text-black">기사를 찾을 수 없습니다</h1>
-                <Link href="/magazine" className="text-gray-600 hover:text-black transition-colors font-bold text-xs uppercase tracking-widest border-b border-transparent hover:border-black pb-1">
-                    Back to Magazine
-                </Link>
-            </div>
-        );
+        notFound();
     }
 
     // 한글 기준 읽기 시간 계산 (분당 약 500자)
@@ -94,7 +85,7 @@ export default async function MagazineDetailPage({ params }: Props) {
 
             {/* Thumbnail */}
             <div className="px-6 lg:px-12">
-                <div className="max-w-7xl mx-auto aspect-[21/9] rounded-[80px] overflow-hidden shadow-2xl shadow-black/5 bg-gray-50 border border-gray-100 relative">
+                <div className="max-w-7xl mx-auto aspect-[16/9] sm:aspect-[21/9] rounded-3xl sm:rounded-[48px] overflow-hidden shadow-2xl shadow-black/5 bg-gray-50 border border-gray-100 relative">
                     <NextImage
                         src={magazine.thumbnail_url}
                         alt={magazine.title}
@@ -108,7 +99,7 @@ export default async function MagazineDetailPage({ params }: Props) {
             </div>
 
             {/* Content */}
-            <article className="max-w-4xl mx-auto px-6 py-40">
+            <article className="max-w-4xl mx-auto px-6 py-12 sm:py-24">
                 <MagazineEditorial content={magazine.content || ''} />
 
                 {/* Share/Actions */}

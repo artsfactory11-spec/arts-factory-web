@@ -338,6 +338,17 @@ export default function GalleryContainer({
         </>
     );
 
+    const searchInputRef = useRef<HTMLInputElement>(null);
+
+    // Navbar 검색 아이콘(/gallery?focus=search) 클릭 시 검색창 자동 포커스
+    const focusParam = searchParams.get('focus');
+    useEffect(() => {
+        if (focusParam === 'search' && searchInputRef.current) {
+            searchInputRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            searchInputRef.current.focus();
+        }
+    }, [focusParam]);
+
     return (
         <div className="space-y-8 sm:space-y-10">
             {/* 검색 바 */}
@@ -345,6 +356,7 @@ export default function GalleryContainer({
                 <div className="relative group max-w-2xl">
                     <Search className="absolute left-5 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500 group-focus-within:text-black transition-colors" />
                     <input
+                        ref={searchInputRef}
                         id="gallery-search"
                         type="text"
                         placeholder="작품명 또는 작가명을 검색해보세요..."

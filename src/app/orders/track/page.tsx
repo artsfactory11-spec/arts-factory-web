@@ -54,6 +54,7 @@ function OrderTrackContent() {
 
     const [orderNumber, setOrderNumber] = useState(searchParams.get('orderNumber') || '');
     const [phone, setPhone] = useState('');
+    const [verifiedPhone, setVerifiedPhone] = useState('');
     const [loading, setLoading] = useState(false);
     const [cancelling, setCancelling] = useState(false);
     const [error, setError] = useState('');
@@ -67,8 +68,10 @@ function OrderTrackContent() {
         const res = await lookupGuestOrder(orderNumber, phone);
         if (res.success && res.order) {
             setOrder(res.order as TrackedOrder);
+            setVerifiedPhone(phone);
         } else {
             setOrder(null);
+            setVerifiedPhone('');
             setError(res.error || '주문을 찾을 수 없습니다.');
         }
         setLoading(false);
@@ -97,7 +100,7 @@ function OrderTrackContent() {
         if (!ok) return;
 
         setCancelling(true);
-        const res = await cancelGuestPendingOrder(order.order_number, phone);
+        const res = await cancelGuestPendingOrder(order.order_number, verifiedPhone || phone);
         if (res.success) {
             toast.success('주문이 정상적으로 취소되었습니다.');
             setOrder({ ...order, status: 'cancelled', cancellation_reason: '비회원 고객 직접 취소 (입금 전)' });
@@ -236,6 +239,20 @@ function OrderTrackContent() {
                                 );
                             })}
                         </div>
+
+                        {/* 배송지 정보 */}
+                        {order.shipping_address?.address && (
+                            <div className="p-4 rounded-2xl bg-gray-50 text-xs text-gray-700 space-y-1">
+                                <span className="font-bold text-gray-500 block">배송지 정보</span>
+                                <p className="font-bold text-charcoal">
+                                    수령인: {order.shipping_address.recipient || '-'}
+                                </p>
+                                <p>
+                                    ({order.shipping_address.zipCode || '-'}) {order.shipping_address.address}{' '}
+                                    {order.shipping_address.detailAddress || ''}
+                                </p>
+                            </div>
+                        )}
 
                         {/* 운송장 */}
                         {order.tracking_number && (

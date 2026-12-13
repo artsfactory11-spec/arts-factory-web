@@ -135,6 +135,13 @@ export default function AdminLogisticsConfigTab({ onSaved }: AdminLogisticsConfi
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        const incompleteCount = partnerVehicles.filter(
+            (pv) => !(pv.companyName.trim() && pv.driverName.trim() && pv.phone.trim() && pv.vehicleSpec.trim())
+        ).length;
+        if (incompleteCount > 0) {
+            toast.error(`협력 용차 항목 중 필수 정보(업체명·기사명·연락처·차량규격)가 비어있는 ${incompleteCount}건을 입력하거나 삭제해 주세요.`);
+            return;
+        }
         setSaving(true);
         const res = await updateLogisticsPricingConfig({ ...config, consultPhone, partnerVehicles });
         setSaving(false);

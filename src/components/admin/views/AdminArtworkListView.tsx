@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import {
     Check,
     X,
@@ -11,11 +12,18 @@ import {
     ExternalLink,
     Loader2,
     Edit3,
-    Trash2
+    Trash2,
+    ChevronLeft,
+    ChevronRight,
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { updateArtworkStatus, updateArtworkRentalStatus, toggleArtworkCurated } from '@/app/actions/admin';
+import {
+    getAdminArtworks,
+    updateArtworkStatus,
+    updateArtworkRentalStatus,
+    toggleArtworkCurated,
+} from '@/app/actions/admin';
 import { deleteArtwork } from '@/app/actions/artwork';
 import { deleteStorageFileByUrl } from '@/lib/upload';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
@@ -43,7 +51,7 @@ export interface IAdminArtwork {
     material?: string;
     price: number;
     rental_price: number;
-    rental_status?: 'available' | 'processing' | 'rented' | 'unavailable';
+    rental_status?: 'available' | 'processing' | 'rented' | 'unavailable' | 'sold';
     status: 'pending' | 'approved' | 'rejected';
     rejection_reason?: string;
     isCurated: boolean;
@@ -52,35 +60,90 @@ export interface IAdminArtwork {
 
 interface AdminArtworkListViewProps {
     initialArtworks: IAdminArtwork[];
+    initialTotalCount?: number;
     onEdit?: (artwork: IAdminArtwork) => void;
 }
 
-const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewProps) => {
+const REJECT_PRESETS = [
+    '작품 이미지 해상도 또는 조명·구도 보완이 필요합니다.',
+    '작품 규격(호수·가로/세로) 또는 재료 정보를 정확히 기입해 주세요.',
+    '판매가 또는 월 렌탈료 책정 기준 확인이 필요합니다.',
+    '작품 설명 및 제작 연도 정보를 보완해 주세요.',
+];
+
+const AdminArtworkListView = ({
+    initialArtworks,
+    initialTotalCount,
+    onEdit,
+}: AdminArtworkListViewProps) => {
+    const router = useRouter();
     const toast = useToast();
     const confirm = useConfirm();
+
     const [artworks, setArtworks] = useState<IAdminArtwork[]>(initialArtworks);
-    useEffect(() => {
-        setArtworks(initialArtworks);
-    }, [initialArtworks]);
-    const [searchTerm, setSearchTerm] = useState('');
+    const [totalCount, setTotalCount] = useState<number>(initialTotalCount ?? initialArtworks.length);
+    const [page, setPage] = useState<number>(1);
+    const [totalPages, setTotalPages] = useState<number>(
+        Math.max(1, Math.ceil((initialTotalCount ?? initialArtworks.length) / 50))
+    );
+    const [isFetching, setIsFetching] = useState(false);
+    const [exporting, setExporting] = useState(false);
+
+    const [searchInput, setSearchInput] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+    const [rentalFilter, setRentalFilter] = useState<
+        'all' | 'available' | 'processing' | 'rented' | 'unavailable' | 'sold'
+    >('all');
+
     const [loadingId, setLoadingId] = useState<string | null>(null);
     const [rejectTarget, setRejectTarget] = useState<IAdminArtwork | null>(null);
     const [rejectReason, setRejectReason] = useState('');
 
-    const REJECT_PRESETS = [
-        '작품 이미지 해상도 또는 조명·구도 보완이 필요합니다.',
-        '작품 규격(호수·가로/세로) 또는 재료 정보를 정확히 기입해 주세요.',
-        '판매가 또는 월 렌탈료 책정 기준 확인이 필요합니다.',
-        '작품 설명 및 제작 연도 정보를 보완해 주세요.',
-    ];
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchInput.trim());
+            setPage(1);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchInput]);
 
-    const filteredArtworks = artworks.filter(art => {
-        const matchesSearch = art.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            art.artist_id?.name?.toLowerCase().includes(searchTerm.toLowerCase());
-        const matchesStatus = statusFilter === 'all' || art.status === statusFilter;
-        return matchesSearch && matchesStatus;
-    });
+    const fetchServerPage = useCallback(
+        async (targetPage: number) => {
+            setIsFetching(true);
+            try {
+                const res = await getAdminArtworks({
+                    page: targetPage,
+                    limit: 50,
+                    search: debouncedSearch || undefined,
+                    status: statusFilter,
+                    rentalStatus: rentalFilter,
+                });
+                if (res.success) {
+                    setArtworks(res.artworks as IAdminArtwork[]);
+                    setTotalCount(res.totalCount);
+                    setTotalPages(res.totalPages);
+                    setPage(res.page);
+                } else {
+                    toast.error(res.error || '작품 목록을 불러오지 못했습니다.');
+                }
+            } finally {
+                setIsFetching(false);
+            }
+        },
+        [debouncedSearch, statusFilter, rentalFilter, toast]
+    );
+
+    // 초기 1페이지 기본 상태는 SSR props 사용, 검색/필터/페이지 변경 시 서버 조회
+    const isInitialDefault =
+        page === 1 && !debouncedSearch && statusFilter === 'all' && rentalFilter === 'all';
+    const [hasQueriedOnce, setHasQueriedOnce] = useState(false);
+
+    useEffect(() => {
+        if (isInitialDefault && !hasQueriedOnce) return;
+        setHasQueriedOnce(true);
+        fetchServerPage(page);
+    }, [page, debouncedSearch, statusFilter, rentalFilter, isInitialDefault, hasQueriedOnce, fetchServerPage]);
 
     const handleUpdateStatus = async (id: string, status: 'approved' | 'rejected', reason?: string) => {
         setLoadingId(id);
@@ -95,6 +158,7 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
                     )
                 );
                 toast.success(status === 'approved' ? '작품이 승인되었습니다.' : '보완 요청(반려) 처리되었습니다.');
+                router.refresh();
             } else {
                 toast.error(res.error || '상태 변경에 실패했습니다.');
             }
@@ -112,21 +176,28 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
         await handleUpdateStatus(targetId, 'rejected', finalReason);
     };
 
-    const handleUpdateRentalStatus = async (id: string, rental_status: 'available' | 'processing' | 'rented' | 'unavailable') => {
-        const previous = artworks.find(a => a._id === id)?.rental_status;
-        setArtworks(prev => prev.map(art => art._id === id ? { ...art, rental_status } : art));
+    const handleUpdateRentalStatus = async (
+        id: string,
+        rental_status: 'available' | 'processing' | 'rented' | 'unavailable' | 'sold'
+    ) => {
+        const previous = artworks.find((a) => a._id === id)?.rental_status;
+        setArtworks((prev) => prev.map((art) => (art._id === id ? { ...art, rental_status } : art)));
 
         try {
             const res = await updateArtworkRentalStatus(id, rental_status);
             if (!res.success) {
-                setArtworks(prev => prev.map(art => art._id === id ? { ...art, rental_status: previous } : art));
+                setArtworks((prev) =>
+                    prev.map((art) => (art._id === id ? { ...art, rental_status: previous } : art))
+                );
                 toast.error(res.error || '렌탈 상태 변경에 실패했습니다.');
             } else {
-                toast.success('렌탈 상태가 변경되었습니다.');
+                toast.success('작품 거래/렌탈 상태가 변경되었습니다.');
             }
         } catch (error) {
             console.error(error);
-            setArtworks(prev => prev.map(art => art._id === id ? { ...art, rental_status: previous } : art));
+            setArtworks((prev) =>
+                prev.map((art) => (art._id === id ? { ...art, rental_status: previous } : art))
+            );
             toast.error('렌탈 상태 변경 중 오류가 발생했습니다.');
         }
     };
@@ -134,7 +205,10 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
     const handleToggleCurated = async (id: string, isCurated: boolean) => {
         const res = await toggleArtworkCurated(id, isCurated);
         if (res.success) {
-            setArtworks(prev => prev.map(art => art._id === id ? { ...art, isCurated } : art));
+            setArtworks((prev) => prev.map((art) => (art._id === id ? { ...art, isCurated } : art)));
+            toast.success(isCurated ? '큐레이션 추천 작품으로 지정했습니다.' : '추천 지정을 해제했습니다.');
+        } else {
+            toast.error(res.error || '추천 상태 변경에 실패했습니다.');
         }
     };
 
@@ -155,8 +229,10 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
                 if (target) {
                     await deleteStorageFileByUrl(target);
                 }
-                setArtworks(prev => prev.filter(art => art._id !== artwork._id));
+                setArtworks((prev) => prev.filter((art) => art._id !== artwork._id));
+                setTotalCount((c) => Math.max(0, c - 1));
                 toast.success('작품이 삭제되었습니다.');
+                router.refresh();
             } else {
                 toast.error('작품 삭제에 실패했습니다: ' + res.error);
             }
@@ -166,7 +242,19 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
     };
 
     const exportToExcel = async () => {
+        setExporting(true);
         try {
+            const res = await getAdminArtworks({
+                search: debouncedSearch || undefined,
+                status: statusFilter,
+                rentalStatus: rentalFilter,
+                exportAll: true,
+            });
+            if (!res.success) {
+                toast.error(res.error || '작품 데이터를 불러오지 못했습니다.');
+                return;
+            }
+            const exportRows = res.artworks as IAdminArtwork[];
             const ExcelJS = (await import('exceljs')).default;
             const workbook = new ExcelJS.Workbook();
             const worksheet = workbook.addWorksheet('작품목록');
@@ -175,18 +263,18 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
                 { header: '작품명', key: 'title', width: 24 },
                 { header: '작가', key: 'artist', width: 16 },
                 { header: '카테고리', key: 'category', width: 16 },
-                { header: '호수', key: 'size', width: 12 },
+                { header: '호수', key: 'size', width: 14 },
                 { header: '제작연도', key: 'year', width: 10 },
                 { header: '재료', key: 'material', width: 20 },
                 { header: '판매가', key: 'price', width: 14 },
                 { header: '월렌탈료', key: 'rental_price', width: 14 },
-                { header: '렌탈상태', key: 'rental_status', width: 12 },
-                { header: '상태', key: 'status', width: 10 },
+                { header: '거래상태', key: 'rental_status', width: 12 },
+                { header: '심사상태', key: 'status', width: 10 },
                 { header: '추천여부', key: 'isCurated', width: 10 },
                 { header: '등록일', key: 'createdAt', width: 14 },
             ];
 
-            filteredArtworks.forEach((art) => {
+            exportRows.forEach((art) => {
                 worksheet.addRow({
                     title: art.title,
                     artist: art.artist_id?.name || '미정',
@@ -197,7 +285,7 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
                     price: art.price,
                     rental_price: art.rental_price,
                     rental_status: art.rental_status || 'available',
-                    status: art.status === 'approved' ? '승인' : art.status === 'rejected' ? '거절' : '대기',
+                    status: art.status === 'approved' ? '승인' : art.status === 'rejected' ? '반려' : '대기',
                     isCurated: art.isCurated ? 'Y' : 'N',
                     createdAt: new Date(art.createdAt).toLocaleDateString('ko-KR'),
                 });
@@ -210,189 +298,292 @@ const AdminArtworkListView = ({ initialArtworks, onEdit }: AdminArtworkListViewP
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `ArtsFactory_Admin_Artworks_${new Date().toISOString().split('T')[0]}.xlsx`;
+            a.download = `artsfactory-artworks-${new Date().toISOString().slice(0, 10)}.xlsx`;
+            document.body.appendChild(a);
             a.click();
+            a.remove();
             URL.revokeObjectURL(url);
-            toast.success('엑셀 파일이 다운로드되었습니다.');
+            toast.success(`전체 검색 결과 ${exportRows.length.toLocaleString()}점을 엑셀로 내려받았습니다.`);
         } catch (err) {
-            console.error('Excel export failed:', err);
-            toast.error('엑셀 내보내기에 실패했습니다.');
+            console.error(err);
+            toast.error('엑셀 다운로드 중 오류가 발생했습니다.');
+        } finally {
+            setExporting(false);
         }
     };
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
             {/* Control Bar */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-4 flex-1">
-                    <div className="relative flex-1 max-w-md group">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-3 flex-1">
+                    <div className="relative flex-1 min-w-[220px] max-w-md group">
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600 group-focus-within:text-black transition-colors" />
                         <input
                             type="text"
-                            placeholder="작품명 또는 작가명 검색"
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-black/5 focus:border-black transition-all shadow-sm"
+                            placeholder="전체 작품명, 작가명, 장르, 재료 검색..."
+                            value={searchInput}
+                            onChange={(e) => setSearchInput(e.target.value)}
+                            className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-2xl text-sm focus:outline-none focus:border-black transition-all shadow-sm"
                         />
                     </div>
-                    <div className="relative">
-                        <Filter className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600" />
+                    <div className="flex items-center gap-2">
+                        <Filter className="w-4 h-4 text-gray-500 hidden sm:block" />
                         <select
+                            aria-label="심사 상태 필터"
                             value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value as IAdminArtwork['status'] | 'all')}
-                            className="pl-12 pr-10 py-3 bg-white border border-gray-100 rounded-2xl text-sm focus:outline-none focus:border-black transition-all shadow-sm appearance-none cursor-pointer"
-                            title="작품 상태 필터"
+                            onChange={(e) => {
+                                setStatusFilter(e.target.value as typeof statusFilter);
+                                setPage(1);
+                            }}
+                            className="px-3.5 py-3 bg-white border border-gray-200 rounded-2xl text-xs font-bold focus:outline-none focus:border-black"
                         >
-                            <option value="all">전체 상태</option>
+                            <option value="all">전체 심사상태</option>
                             <option value="pending">승인 대기</option>
-                            <option value="approved">승인 완료</option>
-                            <option value="rejected">거절됨</option>
+                            <option value="approved">승인됨</option>
+                            <option value="rejected">반려됨</option>
+                        </select>
+                        <select
+                            aria-label="거래 상태 필터"
+                            value={rentalFilter}
+                            onChange={(e) => {
+                                setRentalFilter(e.target.value as typeof rentalFilter);
+                                setPage(1);
+                            }}
+                            className="px-3.5 py-3 bg-white border border-gray-200 rounded-2xl text-xs font-bold focus:outline-none focus:border-black"
+                        >
+                            <option value="all">전체 거래상태</option>
+                            <option value="available">대여·구매 가능</option>
+                            <option value="processing">예약·상담중</option>
+                            <option value="rented">렌탈중</option>
+                            <option value="sold">판매 완료</option>
+                            <option value="unavailable">이용 불가</option>
                         </select>
                     </div>
                 </div>
 
-                <button
-                    onClick={exportToExcel}
-                    className="flex items-center gap-2 px-6 py-3 border border-gray-200 text-gray-600 rounded-xl text-sm font-bold hover:bg-gray-50 transition-all active:scale-95"
-                >
-                    <Download className="w-4 h-4" /> 엑셀 내보내기
-                </button>
+                <div className="flex items-center gap-3">
+                    <span className="text-xs font-bold text-gray-600 whitespace-nowrap">
+                        총 <strong className="text-black">{totalCount.toLocaleString()}</strong>점
+                    </span>
+                    <button
+                        type="button"
+                        disabled={exporting}
+                        onClick={exportToExcel}
+                        className="flex items-center gap-2 px-5 py-3 bg-black text-white rounded-2xl text-xs font-black hover:bg-gray-800 transition-all shadow-sm disabled:opacity-50 whitespace-nowrap"
+                    >
+                        {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                        전체 엑셀 다운로드
+                    </button>
+                </div>
             </div>
 
-            {/* Table Section */}
+            {/* Table */}
             <div className="bg-white rounded-[32px] border border-gray-100 shadow-sm overflow-hidden">
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
+                    <table className="w-full text-left min-w-[960px]">
                         <thead>
-                            <tr className="bg-gray-50/50 border-b border-gray-50">
-                                <th className="px-8 py-5 text-xs font-black text-gray-600 uppercase tracking-widest">작품 정보</th>
-                                <th className="px-6 py-5 text-xs font-black text-gray-600 uppercase tracking-widest">작가</th>
-                                <th className="px-6 py-5 text-xs font-black text-gray-600 uppercase tracking-widest">가격 정보 (판매/렌탈)</th>
-                                <th className="px-6 py-5 text-xs font-black text-gray-600 uppercase tracking-widest text-center">렌탈 상태</th>
-                                <th className="px-6 py-5 text-xs font-black text-gray-600 uppercase tracking-widest text-center">큐레이션</th>
-                                <th className="px-6 py-5 text-xs font-black text-gray-600 uppercase tracking-widest">상태</th>
-                                <th className="px-8 py-5 text-xs font-black text-gray-600 uppercase tracking-widest text-right">작업</th>
+                            <tr className="bg-gray-50/70 border-b border-gray-100">
+                                <th className="px-6 py-4 text-xs font-black text-gray-600 uppercase tracking-widest">작품 정보</th>
+                                <th className="px-5 py-4 text-xs font-black text-gray-600 uppercase tracking-widest">작가</th>
+                                <th className="px-5 py-4 text-xs font-black text-gray-600 uppercase tracking-widest">가격 정보 (판매/렌탈)</th>
+                                <th className="px-5 py-4 text-xs font-black text-gray-600 uppercase tracking-widest text-center">거래 상태</th>
+                                <th className="px-4 py-4 text-xs font-black text-gray-600 uppercase tracking-widest text-center">큐레이션</th>
+                                <th className="px-5 py-4 text-xs font-black text-gray-600 uppercase tracking-widest">심사 상태</th>
+                                <th className="px-6 py-4 text-xs font-black text-gray-600 uppercase tracking-widest text-right">작업</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50">
-                            {filteredArtworks.map((art) => (
-                                <tr key={art._id} className="hover:bg-gray-50/30 transition-colors group">
-                                    <td className="px-8 py-5">
-                                        <div className="flex items-center gap-4">
-                                            <div className="w-14 h-14 rounded-xl overflow-hidden shadow-sm flex-shrink-0 bg-gray-50 border border-gray-100 relative">
-                                                <Image src={art.firebase_image_url} alt={art.title} fill className="object-cover group-hover:scale-110 transition-transform duration-500" />
-                                            </div>
-                                            <div>
-                                                <p className="font-bold text-gray-900 text-sm">{art.title}</p>
-                                                <div className="flex items-center gap-2 mt-1">
-                                                    <span className="text-xs text-gray-600 font-bold uppercase tracking-tighter">{art.category}</span>
-                                                    <span className="w-1 h-1 bg-gray-200 rounded-full" />
-                                                    <span className="text-xs text-gray-600 font-medium">{art.size}</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td className="px-6 py-5 text-sm font-medium text-gray-600">
-                                        {art.artist_id?.name || 'Unknown'}
-                                    </td>
-                                    <td className="px-6 py-5">
-                                        <div className="space-y-0.5">
-                                            <p className="text-sm font-black text-gray-900">₩{art.price?.toLocaleString()}</p>
-                                            <p className="text-xs font-bold text-blue-500">월 ₩{art.rental_price?.toLocaleString()}</p>
-                                        </div>
-                                    </td>
-                                    <td className="px-6 py-5 text-center">
-                                        <select
-                                            value={art.rental_status || 'available'}
-                                            onChange={(e) => handleUpdateRentalStatus(art._id, e.target.value as IAdminArtwork['rental_status'] & string)}
-                                            className="px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-bold focus:outline-none focus:border-black cursor-pointer"
-                                            title="렌탈 상태 변경"
-                                        >
-                                            <option value="available">대여 가능</option>
-                                            <option value="processing">대여 진행중</option>
-                                            <option value="rented">대여 완료</option>
-                                            <option value="unavailable">대여 불가</option>
-                                        </select>
-                                    </td>
-                                    <td className="px-6 py-5 text-center">
-                                        <button
-                                            onClick={() => handleToggleCurated(art._id, !art.isCurated)}
-                                            className={`p-2 rounded-xl transition-all shadow-sm mx-auto flex items-center justify-center ${art.isCurated
-                                                ? 'bg-yellow-50 text-yellow-400 border border-yellow-100'
-                                                : 'bg-gray-50 text-gray-500 border border-gray-100 hover:text-gray-700 hover:bg-gray-100'
-                                                }`}
-                                            title="큐레이션 추천 상태 변경"
-                                        >
-                                            <Star fill={art.isCurated ? "currentColor" : "none"} className="w-5 h-5" strokeWidth={art.isCurated ? 0 : 2} />
-                                        </button>
-                                    </td>
-                                    <td className="px-6 py-5">
-                                        <span className={`px-3 py-1 text-xs font-black uppercase tracking-widest rounded-full border ${art.status === 'approved' ? 'bg-green-50 text-green-600 border-green-100' :
-                                            art.status === 'rejected' ? 'bg-red-50 text-red-600 border-red-100' :
-                                                'bg-yellow-50 text-yellow-600 border-yellow-100'
-                                            }`}>
-                                            {art.status === 'approved' ? '승인됨' : art.status === 'rejected' ? '반려됨' : '대기 중'}
-                                        </span>
-                                        {art.status === 'rejected' && art.rejection_reason && (
-                                            <p className="text-[11px] text-red-600 mt-1.5 max-w-[180px] line-clamp-2" title={art.rejection_reason}>
-                                                사유: {art.rejection_reason}
-                                            </p>
-                                        )}
-                                    </td>
-                                    <td className="px-8 py-5 text-right">
-                                        <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                                            {art.status === 'pending' || art.status === 'rejected' ? (
-                                                <button
-                                                    onClick={() => handleUpdateStatus(art._id, 'approved')}
-                                                    className="p-2 bg-green-50 text-green-600 rounded-lg hover:bg-green-600 hover:text-white transition-all shadow-sm"
-                                                    title="승인"
-                                                >
-                                                    {loadingId === art._id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                                                </button>
-                                            ) : null}
-                                            {art.status === 'pending' || art.status === 'approved' ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setRejectTarget(art);
-                                                        setRejectReason(art.rejection_reason || '');
-                                                    }}
-                                                    className="p-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-600 hover:text-white transition-all shadow-sm"
-                                                    title="반려(보완 요청)"
-                                                >
-                                                    <X className="w-4 h-4" />
-                                                </button>
-                                            ) : null}
-                                            {onEdit && (
-                                                <button
-                                                    onClick={() => onEdit(art)}
-                                                    className="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-600 hover:text-white transition-all shadow-sm"
-                                                    title="수정"
-                                                >
-                                                    <Edit3 className="w-4 h-4" />
-                                                </button>
-                                            )}
-                                            <button
-                                                onClick={() => handleDelete(art)}
-                                                className="p-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-600 hover:text-white transition-all shadow-sm"
-                                                title="삭제"
-                                                disabled={loadingId === art._id}
-                                            >
-                                                {loadingId === art._id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                                            </button>
-                                            <Link href={`/artwork/${art._id}`} target="_blank" className="p-2 bg-gray-50 text-gray-600 rounded-lg hover:bg-black hover:text-white transition-all shadow-sm" title="작품 상세 페이지 방문">
-                                                <ExternalLink className="w-4 h-4" />
-                                            </Link>
-                                        </div>
+                            {isFetching ? (
+                                <tr>
+                                    <td colSpan={7} className="py-20 text-center text-gray-500 text-sm">
+                                        <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
+                                        작품 목록을 조회하는 중입니다...
                                     </td>
                                 </tr>
-                            ))}
+                            ) : (
+                                artworks.map((art) => (
+                                    <tr key={art._id} className="hover:bg-gray-50/40 transition-colors group">
+                                        <td className="px-6 py-4">
+                                            <div className="flex items-center gap-4">
+                                                <div className="w-14 h-14 rounded-xl overflow-hidden shadow-sm flex-shrink-0 bg-gray-50 border border-gray-100 relative">
+                                                    <Image src={art.firebase_image_url} alt={art.title} fill className="object-cover" sizes="56px" />
+                                                </div>
+                                                <div>
+                                                    <p className="font-bold text-gray-900 text-sm">{art.title}</p>
+                                                    <div className="flex items-center gap-2 mt-1">
+                                                        <span className="text-xs text-gray-600 font-bold">{art.category}</span>
+                                                        {art.size && (
+                                                            <>
+                                                                <span className="w-1 h-1 bg-gray-200 rounded-full" />
+                                                                <span className="text-xs text-gray-600 font-medium">{art.size}</span>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td className="px-5 py-4 text-sm font-medium text-gray-700">
+                                            {art.artist_id?.name || '미정'}
+                                        </td>
+                                        <td className="px-5 py-4">
+                                            <div className="space-y-0.5">
+                                                <p className="text-sm font-black text-gray-900">
+                                                    {(art.price || 0) > 0 ? `₩${art.price.toLocaleString()}` : '별도 문의'}
+                                                </p>
+                                                <p className="text-xs font-bold text-blue-600">
+                                                    {(art.rental_price || 0) > 0 ? `월 ₩${art.rental_price.toLocaleString()}` : '렌탈 문의'}
+                                                </p>
+                                            </div>
+                                        </td>
+                                        <td className="px-5 py-4 text-center">
+                                            <select
+                                                value={art.rental_status || 'available'}
+                                                onChange={(e) =>
+                                                    handleUpdateRentalStatus(
+                                                        art._id,
+                                                        e.target.value as NonNullable<IAdminArtwork['rental_status']>
+                                                    )
+                                                }
+                                                className="px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-bold focus:outline-none focus:border-black cursor-pointer"
+                                                title="거래/렌탈 상태 변경"
+                                            >
+                                                <option value="available">대여·구매 가능</option>
+                                                <option value="processing">예약·상담중</option>
+                                                <option value="rented">렌탈 완료</option>
+                                                <option value="sold">판매 완료</option>
+                                                <option value="unavailable">이용 불가</option>
+                                            </select>
+                                        </td>
+                                        <td className="px-4 py-4 text-center">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleToggleCurated(art._id, !art.isCurated)}
+                                                className={`p-2 rounded-xl transition-all shadow-sm mx-auto flex items-center justify-center ${
+                                                    art.isCurated
+                                                        ? 'bg-yellow-50 text-yellow-500 border border-yellow-200'
+                                                        : 'bg-gray-50 text-gray-400 border border-gray-100 hover:text-gray-700 hover:bg-gray-100'
+                                                }`}
+                                                title="큐레이션 추천 상태 변경"
+                                            >
+                                                <Star fill={art.isCurated ? 'currentColor' : 'none'} className="w-5 h-5" strokeWidth={art.isCurated ? 0 : 2} />
+                                            </button>
+                                        </td>
+                                        <td className="px-5 py-4">
+                                            <span
+                                                className={`px-3 py-1 text-xs font-black rounded-full border ${
+                                                    art.status === 'approved'
+                                                        ? 'bg-green-50 text-green-700 border-green-100'
+                                                        : art.status === 'rejected'
+                                                        ? 'bg-red-50 text-red-700 border-red-100'
+                                                        : 'bg-yellow-50 text-yellow-700 border-yellow-100'
+                                                }`}
+                                            >
+                                                {art.status === 'approved' ? '승인됨' : art.status === 'rejected' ? '반려됨' : '대기 중'}
+                                            </span>
+                                            {art.status === 'rejected' && art.rejection_reason && (
+                                                <p className="text-[11px] text-red-600 mt-1.5 max-w-[180px] line-clamp-2" title={art.rejection_reason}>
+                                                    사유: {art.rejection_reason}
+                                                </p>
+                                            )}
+                                        </td>
+                                        <td className="px-6 py-4 text-right">
+                                            {/* 터치 기기에서도 항상 보이는 액션 버튼 */}
+                                            <div className="flex items-center justify-end gap-1.5">
+                                                {(art.status === 'pending' || art.status === 'rejected') && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleUpdateStatus(art._id, 'approved')}
+                                                        className="p-2 bg-green-50 text-green-600 rounded-lg hover:bg-green-600 hover:text-white transition-all shadow-sm"
+                                                        title="승인"
+                                                        aria-label="승인"
+                                                    >
+                                                        {loadingId === art._id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                                                    </button>
+                                                )}
+                                                {(art.status === 'pending' || art.status === 'approved') && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setRejectTarget(art);
+                                                            setRejectReason(art.rejection_reason || '');
+                                                        }}
+                                                        className="p-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-600 hover:text-white transition-all shadow-sm"
+                                                        title="반려(보완 요청)"
+                                                        aria-label="반려"
+                                                    >
+                                                        <X className="w-4 h-4" />
+                                                    </button>
+                                                )}
+                                                {onEdit && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onEdit(art)}
+                                                        className="p-2 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-600 hover:text-white transition-all shadow-sm"
+                                                        title="수정"
+                                                        aria-label="수정"
+                                                    >
+                                                        <Edit3 className="w-4 h-4" />
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDelete(art)}
+                                                    className="p-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-600 hover:text-white transition-all shadow-sm"
+                                                    title="삭제"
+                                                    aria-label="삭제"
+                                                    disabled={loadingId === art._id}
+                                                >
+                                                    {loadingId === art._id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                                                </button>
+                                                <Link
+                                                    href={`/artwork/${art._id}`}
+                                                    target="_blank"
+                                                    className="p-2 bg-gray-50 text-gray-600 rounded-lg hover:bg-black hover:text-white transition-all shadow-sm"
+                                                    title="작품 상세 페이지 방문"
+                                                    aria-label="작품 상세 보기"
+                                                >
+                                                    <ExternalLink className="w-4 h-4" />
+                                                </Link>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
                         </tbody>
                     </table>
                 </div>
-                {filteredArtworks.length === 0 && (
-                    <div className="py-32 text-center text-gray-500 font-medium">
+
+                {!isFetching && artworks.length === 0 && (
+                    <div className="py-24 text-center text-gray-500 font-medium">
                         조건에 맞는 작품이 없습니다.
+                    </div>
+                )}
+
+                {/* 서버 페이지네이션 */}
+                {totalPages > 1 && (
+                    <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between text-xs font-bold text-gray-600">
+                        <span>
+                            {page} / {totalPages} 페이지 (총 {totalCount.toLocaleString()}점)
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                disabled={page <= 1 || isFetching}
+                                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-gray-200 hover:border-black disabled:opacity-40"
+                            >
+                                <ChevronLeft className="w-4 h-4" /> 이전
+                            </button>
+                            <button
+                                type="button"
+                                disabled={page >= totalPages || isFetching}
+                                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-gray-200 hover:border-black disabled:opacity-40"
+                            >
+                                다음 <ChevronRight className="w-4 h-4" />
+                            </button>
+                        </div>
                     </div>
                 )}
             </div>

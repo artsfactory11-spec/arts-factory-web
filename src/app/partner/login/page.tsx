@@ -168,7 +168,10 @@ function PartnerLoginForm() {
                                 <a href="tel:062-224-0801" className="inline-flex items-center gap-1 hover:text-accent">
                                     <Phone className="w-3.5 h-3.5 text-accent" /> 062-224-0801
                                 </a>
-                                <Link href="/inquiry?type=other" className="underline hover:text-accent">
+                                <Link
+                                    href={`/inquiry?subject=${encodeURIComponent('[파트너 비밀번호 초기화 요청] 가입 이메일: ')}`}
+                                    className="underline hover:text-accent"
+                                >
                                     비밀번호 초기화 요청하기
                                 </Link>
                             </div>

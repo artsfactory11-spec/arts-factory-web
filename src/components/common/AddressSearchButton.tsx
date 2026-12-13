@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Search, Loader2 } from 'lucide-react';
+import { useToast } from '@/components/common/UIProvider';
 
 interface DaumPostcodeData {
     zonecode: string;
@@ -48,6 +49,7 @@ export default function AddressSearchButton({
     onSelect: (result: { zipCode: string; address: string }) => void;
     className?: string;
 }) {
+    const toast = useToast();
     const [loading, setLoading] = useState(false);
 
     const handleOpen = async () => {
@@ -67,7 +69,7 @@ export default function AddressSearchButton({
             }).open();
         } catch (err) {
             console.error(err);
-            alert('우편번호 검색 창을 열지 못했습니다. 주소를 직접 입력해 주세요.');
+            toast.error('우편번호 검색 창을 열지 못했습니다. 주소를 직접 입력해 주세요.');
         } finally {
             setLoading(false);
         }

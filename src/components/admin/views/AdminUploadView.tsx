@@ -4,8 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { uploadImageAsWebP } from '@/lib/upload';
 import imageCompression from 'browser-image-compression';
 import { createArtwork, updateArtwork } from '@/app/actions/artwork';
-import { generateArtworkDescription } from '@/app/actions/ai';
-import { ChevronDown, CheckCircle2, Loader2, Sparkles, Upload, User, ArrowLeft, ImageIcon } from 'lucide-react';
+import { ChevronDown, CheckCircle2, Loader2, Upload, User, ArrowLeft, ImageIcon } from 'lucide-react';
 import Image from 'next/image';
 import { IArtist } from './AdminArtistListView';
 import { useToast } from '@/components/common/UIProvider';
@@ -80,7 +79,6 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
                 : (initialData?.artist_id?._id || ''),
     });
 
-    const [aiLoading, setAiLoading] = useState(false);
     const progressRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -88,74 +86,6 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
             progressRef.current.style.width = `${progress}%`;
         }
     }, [progress]);
-
-    const handleGenerateDescription = async () => {
-        if (!formData.title || !formData.category || !formData.material) {
-            toast.error("AI 설명을 생성하기 위해 제목, 카테고리, 재료/기법을 입력해주세요.");
-            return;
-        }
-
-        setAiLoading(true);
-        try {
-            let imageBase64: string | undefined = undefined;
-
-            // 이미지 압축 설정 (AI 분석용, 최대 1MB, 1024px)
-            const aiImageOptions = {
-                maxSizeMB: 1,
-                maxWidthOrHeight: 1024,
-                useWebWorker: true,
-            };
-
-            // 1. 현재 선택된 파일이 있으면 변환
-            if (file) {
-                const compressedFile = await imageCompression(file, aiImageOptions);
-                const reader = new FileReader();
-                imageBase64 = await new Promise<string>((resolve, reject) => {
-                    reader.onload = () => resolve(reader.result as string);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(compressedFile);
-                });
-            }
-            // 2. 파일은 없지만 기존 프리뷰(URL)가 있는 경우 (수정 모드)
-            else if (!file && preview && preview.startsWith('http')) {
-                try {
-                    const response = await fetch(preview);
-                    const blob = await response.blob();
-                    const fileFromBlob = new File([blob], "image.jpg", { type: blob.type });
-                    const compressedFile = await imageCompression(fileFromBlob, aiImageOptions);
-
-                    const reader = new FileReader();
-                    imageBase64 = await new Promise<string>((resolve, reject) => {
-                        reader.onload = () => resolve(reader.result as string);
-                        reader.onerror = reject;
-                        reader.readAsDataURL(compressedFile);
-                    });
-                } catch (e) {
-                    console.warn("기존 이미지 로드 실패, 텍스트 기반으로 생성합니다:", e);
-                }
-            }
-
-            const res = await generateArtworkDescription({
-                title: formData.title,
-                category: formData.category,
-                material: formData.material,
-                keywords: formData.season + ", " + formData.space,
-                imageBase64: imageBase64
-            });
-
-            if (res.success && res.description) {
-                setFormData(prev => ({ ...prev, description: res.description }));
-                toast.success('AI 작품 설명이 생성되었습니다.');
-            } else {
-                toast.error("설명 생성 실패: " + res.error);
-            }
-        } catch (error) {
-            console.error(error);
-            toast.error("AI 설명 생성 중 오류가 발생했습니다.");
-        } finally {
-            setAiLoading(false);
-        }
-    };
 
     // 메모리 누수 방지
     useEffect(() => {
@@ -260,11 +190,13 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
                 }, 1500);
             } else {
                 setStatus('error');
+                toast.error(result.error || '작품 저장에 실패했습니다.');
             }
             setUploading(false);
         } catch (error) {
             console.error("Upload error:", error);
             setStatus('error');
+            toast.error(error instanceof Error ? error.message : '업로드 중 오류가 발생했습니다.');
             setUploading(false);
         }
     };
@@ -488,19 +420,10 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
                     </div>
                 </div>
 
-                {/* 7. 작품 설명 (AI Integration) */}
+                {/* 7. 작품 설명 */}
                 <div className="space-y-4">
                     <div className="flex items-center justify-between px-1">
                         <label htmlFor="description" className="text-xs font-bold text-gray-600 uppercase tracking-widest">작품 설명 (Story)</label>
-                        <button
-                            type="button"
-                            onClick={handleGenerateDescription}
-                            disabled={aiLoading}
-                            className="text-xs sm:text-sm font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 px-4 py-2 rounded-full transition-all flex items-center gap-2 disabled:opacity-50"
-                        >
-                            {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                            AI 스토리 생성하기
-                        </button>
                     </div>
                     <textarea
                         id="description"

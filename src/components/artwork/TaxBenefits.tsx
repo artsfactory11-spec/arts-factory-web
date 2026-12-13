@@ -132,7 +132,11 @@ export default function TaxBenefits() {
 
             <div className="mt-6 text-center text-xs text-gray-500 leading-relaxed space-y-1">
                 <p>* 위 수치는 최고 세율 구간 기준 예시이며, 실제 절세 폭은 사업자의 과세표준 및 세율 구간에 따라 달라집니다.</p>
-                <p>* 법인세법 시행령 제19조에 따라 미술품 **렌탈료는 전액 경비 처리**, **구매는 점당 1,000만 원 이하** 시 즉시 손비 인정됩니다. 세부 사항은 담당 세무사에게 확인해 주세요.</p>
+                <p>
+                    * 법인세법 시행령 제19조에 따라 미술품{' '}
+                    <strong className="font-bold text-gray-700">렌탈료는 전액 경비 처리</strong>,{' '}
+                    <strong className="font-bold text-gray-700">구매는 점당 1,000만 원 이하</strong> 시 즉시 손비 인정됩니다. 세부 사항은 담당 세무사에게 확인해 주세요.
+                </p>
             </div>
         </div>
     );

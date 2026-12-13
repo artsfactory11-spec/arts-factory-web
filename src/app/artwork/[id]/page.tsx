@@ -1,5 +1,6 @@
 import dbConnect from "@/lib/mongodb";
 import Artwork from "@/models/Artwork";
+import User from "@/models/User";
 import { Metadata, ResolvingMetadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -8,6 +9,7 @@ import InquiryButtons from "@/components/gallery/InquiryButtons";
 import ArtworkImageViewer from "@/components/gallery/ArtworkImageViewer";
 import ShareButtons from "@/components/artwork/ShareButtons";
 import ArtworkQRCode from "@/components/artwork/ArtworkQRCode";
+import ArtworkDetailActions from "@/components/artwork/ArtworkDetailActions";
 import TaxBenefits from "@/components/artwork/TaxBenefits";
 import BackToGalleryButton from "@/components/gallery/BackToGalleryButton";
 import GalleryItem from "@/components/gallery/GalleryItem";
@@ -112,14 +114,22 @@ export default async function ArtworkPage({ params }: Props) {
 
     if (!artwork) notFound();
 
+    const session = await getServerSession(authOptions);
     if (artwork.status !== 'approved') {
-        const session = await getServerSession(authOptions);
         const isAdmin = session?.user?.role === 'admin';
         const isOwner = artwork.artist_id?._id?.toString() === session?.user?.id;
         if (!isAdmin && !isOwner) {
             notFound();
         }
     }
+
+    let initialIsWished = false;
+    if (session?.user?.id) {
+        const wished = await User.exists({ _id: session.user.id, wishlist: artwork._id });
+        initialIsWished = Boolean(wished);
+    }
+
+    const isApproved = artwork.status === 'approved';
 
     const artistId = artwork.artist_id?._id?.toString() || null;
     const artistName = artwork.artist_id?.name || '작가 미상';
@@ -166,10 +176,37 @@ export default async function ArtworkPage({ params }: Props) {
 
     return (
         <main className="min-h-screen bg-white pt-16 sm:pt-20 pb-20 px-4 sm:px-6 lg:px-12">
+            {!isApproved && (
+                <div className="max-w-7xl mx-auto mb-6">
+                    <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-bold text-center">
+                        비공개 미리보기 화면입니다 — 현재 상태: {artwork.status === 'pending' ? '관리자 심사 대기 중' : '보완 요청(반려)'} (승인 완료 전까지 일반 방문자에게 노출되지 않습니다)
+                    </div>
+                </div>
+            )}
+
             <div className="max-w-7xl mx-auto mb-8 sm:mb-12">
                 <div className="flex flex-wrap justify-between items-center gap-3 bg-gray-50/80 rounded-2xl sm:rounded-full px-4 sm:px-7 py-2.5 sm:py-3 border border-gray-100">
                     <BackToGalleryButton />
-                    <div className="flex items-center gap-2 sm:gap-3">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                        {isApproved && (
+                            <ArtworkDetailActions
+                                artwork={{
+                                    _id: id,
+                                    title: artwork.title,
+                                    artist_name: artistName,
+                                    firebase_image_url: artwork.firebase_image_url,
+                                    category: artwork.category,
+                                    price: artwork.price || 0,
+                                    rental_price: artwork.rental_price || 0,
+                                    size:
+                                        artwork.width && artwork.height
+                                            ? `${artwork.width} × ${artwork.height}cm${artwork.ho ? ` (${artwork.ho}호)` : ''}`
+                                            : artwork.size,
+                                    material: artwork.material,
+                                }}
+                                initialIsWished={initialIsWished}
+                            />
+                        )}
                         <ArtworkQRCode
                             artworkId={id}
                             title={artwork.title}
@@ -309,7 +346,11 @@ export default async function ArtworkPage({ params }: Props) {
                             </div>
                         )}
 
-                        {isAvailable ? (
+                        {!isApproved ? (
+                            <div className="p-4 rounded-2xl bg-gray-100 text-gray-600 text-center text-xs sm:text-sm font-bold">
+                                승인 완료 후 구매·렌탈 신청 버튼이 활성화됩니다.
+                            </div>
+                        ) : isAvailable ? (
                             <InquiryButtons
                                 artwork={{
                                     id: id,

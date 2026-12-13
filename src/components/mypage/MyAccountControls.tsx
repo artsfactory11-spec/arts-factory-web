@@ -8,6 +8,7 @@ import AddressSearchButton from '@/components/common/AddressSearchButton';
 import { User, Lock, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 
 interface MyAccountControlsProps {
+    initialTab?: 'profile' | 'password' | 'withdraw';
     initialProfile: {
         name: string;
         phone?: string;
@@ -18,9 +19,9 @@ interface MyAccountControlsProps {
     };
 }
 
-export default function MyAccountControls({ initialProfile }: MyAccountControlsProps) {
+export default function MyAccountControls({ initialTab = 'profile', initialProfile }: MyAccountControlsProps) {
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'withdraw'>('profile');
+    const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'withdraw'>(initialTab);
 
     // Profile state
     const [profileForm, setProfileForm] = useState({
@@ -74,6 +75,7 @@ export default function MyAccountControls({ initialProfile }: MyAccountControlsP
         if (res.success) {
             setPwMessage({ type: 'ok', text: '비밀번호가 성공적으로 변경되었습니다.' });
             setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+            router.refresh();
         } else {
             setPwMessage({ type: 'err', text: res.error || '비밀번호 변경에 실패했습니다.' });
         }

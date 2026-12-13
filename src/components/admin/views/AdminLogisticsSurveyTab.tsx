@@ -191,8 +191,12 @@ export default function AdminLogisticsSurveyTab({
     );
 
     const loadQuoteIntoForm = (quoteId: string) => {
+        if (newPhotos.length > 0 && !savedResult) {
+            Promise.allSettled(newPhotos.map((p) => deleteStorageFileByUrl(p.url)));
+        }
         setSelectedQuoteId(quoteId);
         setSavedResult(null);
+        setNewPhotos([]);
         const q = quotes.find((item) => item._id === quoteId);
         if (!q) {
             setOrganization('');

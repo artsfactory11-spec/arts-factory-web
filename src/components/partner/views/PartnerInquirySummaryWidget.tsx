@@ -27,6 +27,7 @@ const STATUS_META: Record<SafePartnerInquiry['status'], { label: string; cls: st
 export default function PartnerInquirySummaryWidget({ partnerId }: { partnerId: string }) {
     const [items, setItems] = useState<SafePartnerInquiry[]>([]);
     const [loading, setLoading] = useState(true);
+    const [expanded, setExpanded] = useState(false);
 
     useEffect(() => {
         let active = true;
@@ -66,31 +67,44 @@ export default function PartnerInquirySummaryWidget({ partnerId }: { partnerId: 
                     아직 접수된 작품·협업 문의가 없습니다.
                 </div>
             ) : (
-                <div className="divide-y divide-gray-100">
-                    {items.slice(0, 8).map((inq) => {
-                        const st = STATUS_META[inq.status] || STATUS_META.pending;
-                        return (
-                            <div key={inq.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                    <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-800 text-[11px] font-bold shrink-0">
-                                        {TYPE_LABEL[inq.type] || inq.type}
-                                    </span>
-                                    <span className="text-sm font-bold text-gray-900 truncate">
-                                        {inq.artworkTitle}
-                                    </span>
+                <>
+                    <div className="divide-y divide-gray-100">
+                        {(expanded ? items : items.slice(0, 8)).map((inq) => {
+                            const st = STATUS_META[inq.status] || STATUS_META.pending;
+                            return (
+                                <div key={inq.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        <span className="px-2.5 py-1 rounded-full bg-gray-100 text-gray-800 text-[11px] font-bold shrink-0">
+                                            {TYPE_LABEL[inq.type] || inq.type}
+                                        </span>
+                                        <span className="text-sm font-bold text-gray-900 truncate">
+                                            {inq.artworkTitle}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-3 text-xs">
+                                        <span className={`px-2.5 py-0.5 rounded-full font-bold ${st.cls}`}>
+                                            {st.label}
+                                        </span>
+                                        <span className="text-gray-500">
+                                            {new Date(inq.createdAt).toLocaleDateString('ko-KR')}
+                                        </span>
+                                    </div>
                                 </div>
-                                <div className="flex items-center gap-3 text-xs">
-                                    <span className={`px-2.5 py-0.5 rounded-full font-bold ${st.cls}`}>
-                                        {st.label}
-                                    </span>
-                                    <span className="text-gray-500">
-                                        {new Date(inq.createdAt).toLocaleDateString('ko-KR')}
-                                    </span>
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
+                            );
+                        })}
+                    </div>
+                    {items.length > 8 && (
+                        <div className="pt-2 text-center">
+                            <button
+                                type="button"
+                                onClick={() => setExpanded((v) => !v)}
+                                className="text-xs font-bold text-gray-600 hover:text-black underline"
+                            >
+                                {expanded ? '접기' : `전체 ${items.length}건 모두 보기`}
+                            </button>
+                        </div>
+                    )}
+                </>
             )}
         </div>
     );

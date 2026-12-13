@@ -86,8 +86,31 @@ function sanitizeDomNode(node: Node, doc: Document): Node | null {
     return cleanEl;
 }
 
-function sanitizeEditorialHtml(rawHtml: string): string {
-    if (!rawHtml) return '';
+function escapeHtmlText(str: string): string {
+    return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function normalizePlainTextToHtml(raw: string): string {
+    const hasBlockTag = /<\s*(p|div|h[1-6]|ul|ol|li|blockquote|pre|hr|br|figure|img)\b/i.test(raw);
+    if (hasBlockTag) return raw;
+    const paragraphs = raw
+        .replace(/\r\n/g, '\n')
+        .split(/\n{2,}/)
+        .map((block) => block.trim())
+        .filter(Boolean);
+    if (paragraphs.length === 0) return '';
+    return paragraphs
+        .map((block) => `<p>${escapeHtmlText(block).replace(/\n/g, '<br />')}</p>`)
+        .join('');
+}
+
+function sanitizeEditorialHtml(rawInput: string): string {
+    if (!rawInput) return '';
+    const rawHtml = normalizePlainTextToHtml(rawInput);
 
     // 클라이언트: 정식 DOMParser 기반 화이트리스트 트리 새니타이징
     if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {

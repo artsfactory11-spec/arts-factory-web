@@ -26,6 +26,7 @@ import {
 
 interface AdminLogisticsCalendarTabProps {
     quotes: SerializedLogisticsQuote[];
+    consultPhone?: string;
     onSelectQuote: (id: string) => void;
     onQuoteUpdated: (updated: SerializedLogisticsQuote) => void;
 }
@@ -40,6 +41,7 @@ interface CalendarEventItem {
 
 export default function AdminLogisticsCalendarTab({
     quotes,
+    consultPhone,
     onSelectQuote,
     onQuoteUpdated,
 }: AdminLogisticsCalendarTabProps) {
@@ -244,7 +246,8 @@ export default function AdminLogisticsCalendarTab({
             </div>
 
             {viewMode === 'calendar' ? (
-                <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+                <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-x-auto">
+                    <div className="min-w-[700px]">
                     <div className="grid grid-cols-7 border-b border-gray-100 bg-gray-50 text-center text-xs font-black text-gray-600">
                         {['일', '월', '화', '수', '목', '금', '토'].map((d, i) => (
                             <div
@@ -317,6 +320,7 @@ export default function AdminLogisticsCalendarTab({
                                 </div>
                             );
                         })}
+                    </div>
                     </div>
                 </div>
             ) : (
@@ -473,6 +477,7 @@ export default function AdminLogisticsCalendarTab({
                                         artworks: activeModalQuote.artworks,
                                         sitePhotos: activeModalQuote.site_photos,
                                     }}
+                                    companyPhone={consultPhone || undefined}
                                 />
                             ) : (
                                 <div className="space-y-5">

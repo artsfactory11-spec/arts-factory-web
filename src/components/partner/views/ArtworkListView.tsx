@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import { getArtworks, deleteArtwork } from '@/app/actions/artwork';
 import { deleteStorageFileByUrl } from '@/lib/upload';
 import { PartnerArtworkEditData } from '@/components/upload/UploadForm';
@@ -20,6 +21,7 @@ import {
 export interface IPartnerArtwork extends PartnerArtworkEditData {
     category: string;
     status: 'pending' | 'approved' | 'rejected' | 'hidden';
+    rental_status?: 'available' | 'processing' | 'rented' | 'unavailable' | 'sold';
     rejection_reason?: string;
     price: number;
     rental_price?: number;
@@ -28,19 +30,37 @@ export interface IPartnerArtwork extends PartnerArtworkEditData {
 
 interface ArtworkListViewProps {
     artistId: string;
+    initialStatusFilter?: 'all' | 'approved' | 'pending' | 'rejected';
     onNewClick: () => void;
     onEdit?: (art: IPartnerArtwork) => void;
 }
 
-const ArtworkListView = ({ artistId, onNewClick, onEdit }: ArtworkListViewProps) => {
+const RENTAL_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+    rented: { label: '렌탈 중', cls: 'bg-blue-50 text-blue-700' },
+    sold: { label: '판매 완료', cls: 'bg-gray-900 text-white' },
+    processing: { label: '예약 · 상담 중', cls: 'bg-amber-50 text-amber-800' },
+    unavailable: { label: '대여 불가', cls: 'bg-gray-100 text-gray-600' },
+};
+
+const ArtworkListView = ({
+    artistId,
+    initialStatusFilter = 'all',
+    onNewClick,
+    onEdit,
+}: ArtworkListViewProps) => {
+    const router = useRouter();
     const toast = useToast();
     const confirm = useConfirm();
     const [artworks, setArtworks] = useState<IPartnerArtwork[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
-    const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'rejected'>('all');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'rejected'>(initialStatusFilter);
+    const [prevInitialStatus, setPrevInitialStatus] = useState(initialStatusFilter);
+    if (prevInitialStatus !== initialStatusFilter) {
+        setPrevInitialStatus(initialStatusFilter);
+        setStatusFilter(initialStatusFilter);
+    }
     const [deletingId, setDeletingId] = useState<string | null>(null);
-    const [message, setMessage] = useState<string | null>(null);
 
     useEffect(() => {
         let active = true;
@@ -78,7 +98,6 @@ const ArtworkListView = ({ artistId, onNewClick, onEdit }: ArtworkListViewProps)
         });
         if (!ok) return;
         setDeletingId(art._id);
-        setMessage(null);
         const res = await deleteArtwork(art._id);
         if (res.success) {
             const pathToRemove = res.storagePath || art.firebase_storage_path || art.firebase_image_url;
@@ -86,12 +105,10 @@ const ArtworkListView = ({ artistId, onNewClick, onEdit }: ArtworkListViewProps)
                 await deleteStorageFileByUrl(pathToRemove);
             }
             setArtworks((prev) => prev.filter((item) => item._id !== art._id));
-            setMessage('작품이 삭제되었습니다.');
             toast.success('작품이 삭제되었습니다.');
+            router.refresh();
         } else {
-            const err = res.error || '작품 삭제에 실패했습니다.';
-            setMessage(err);
-            toast.error(err);
+            toast.error(res.error || '작품 삭제에 실패했습니다.');
         }
         setDeletingId(null);
     };
@@ -107,12 +124,6 @@ const ArtworkListView = ({ artistId, onNewClick, onEdit }: ArtworkListViewProps)
 
     return (
         <div className="space-y-6">
-            {message && (
-                <div className="p-4 rounded-2xl bg-gray-900 text-white text-sm font-medium">
-                    {message}
-                </div>
-            )}
-
             {/* Search and Filter bar */}
             <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
                 <div className="relative w-full md:w-96">
@@ -192,15 +203,22 @@ const ArtworkListView = ({ artistId, onNewClick, onEdit }: ArtworkListViewProps)
                                             </div>
                                         </td>
                                         <td className="px-6 py-4">
-                                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
-                                                art.status === 'approved'
-                                                    ? 'bg-green-50 text-green-600'
-                                                    : art.status === 'pending'
-                                                    ? 'bg-orange-50 text-orange-600'
-                                                    : 'bg-red-50 text-red-600'
-                                            }`}>
-                                                {art.status === 'approved' ? '노출 중' : art.status === 'pending' ? '심사 대기' : '보완 요청(반려)'}
-                                            </span>
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
+                                                    art.status === 'approved'
+                                                        ? 'bg-green-50 text-green-600'
+                                                        : art.status === 'pending'
+                                                        ? 'bg-orange-50 text-orange-600'
+                                                        : 'bg-red-50 text-red-600'
+                                                }`}>
+                                                    {art.status === 'approved' ? '노출 중' : art.status === 'pending' ? '심사 대기' : '보완 요청(반려)'}
+                                                </span>
+                                                {art.rental_status && RENTAL_STATUS_BADGE[art.rental_status] && (
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${RENTAL_STATUS_BADGE[art.rental_status].cls}`}>
+                                                        {RENTAL_STATUS_BADGE[art.rental_status].label}
+                                                    </span>
+                                                )}
+                                            </div>
                                             {art.status === 'rejected' && (
                                                 <div className="mt-2 p-2.5 rounded-xl bg-red-50/80 border border-red-100 max-w-[260px] space-y-1.5">
                                                     <p className="text-[11px] text-red-800 leading-relaxed">
@@ -221,8 +239,12 @@ const ArtworkListView = ({ artistId, onNewClick, onEdit }: ArtworkListViewProps)
                                         </td>
                                         <td className="px-6 py-4">
                                             <div className="text-sm">
-                                                <p className="font-bold text-gray-900">{art.price?.toLocaleString()}원</p>
-                                                <p className="text-xs text-gray-600 mt-1">대여: {art.rental_price?.toLocaleString()}원</p>
+                                                <p className="font-bold text-gray-900">
+                                                    {(art.price || 0) > 0 ? `${art.price.toLocaleString()}원` : '별도 문의'}
+                                                </p>
+                                                <p className="text-xs text-gray-600 mt-1">
+                                                    대여: {(art.rental_price || 0) > 0 ? `${art.rental_price?.toLocaleString()}원` : '별도 문의'}
+                                                </p>
                                             </div>
                                         </td>
                                         <td className="px-6 py-4">

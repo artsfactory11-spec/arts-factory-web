@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import {
     Search,
     Mail,
@@ -57,6 +58,7 @@ interface AdminArtistListViewProps {
 }
 
 const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListViewProps) => {
+    const router = useRouter();
     const toast = useToast();
     const confirm = useConfirm();
     const [users, setUsers] = useState(initialUsers);
@@ -64,28 +66,51 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
         setUsers(initialUsers);
     }, [initialUsers]);
     const [searchTerm, setSearchTerm] = useState('');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
     const [loadingId, setLoadingId] = useState<string | null>(null);
 
-    const filteredUsers = users.filter(user =>
-        user.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        user.email?.toLowerCase().includes(searchTerm.toLowerCase())
+    const statusCounts = useMemo(
+        () => ({
+            all: users.length,
+            pending: users.filter((u) => u.status === 'pending').length,
+            approved: users.filter((u) => u.status === 'approved').length,
+            rejected: users.filter((u) => u.status === 'rejected').length,
+        }),
+        [users]
     );
+
+    const filteredUsers = users.filter((user) => {
+        if (statusFilter !== 'all' && user.status !== statusFilter) return false;
+        const q = searchTerm.trim().toLowerCase();
+        if (!q) return true;
+        return (
+            user.name?.toLowerCase().includes(q) ||
+            user.email?.toLowerCase().includes(q) ||
+            user.artist_specialty?.toLowerCase().includes(q)
+        );
+    });
 
     const handleUpdateStatus = async (id: string, status: 'approved' | 'rejected') => {
         setLoadingId(id);
         try {
             const res = await updatePartnerStatus(id, status);
             if (res.success) {
-                setUsers(prev => prev.map(u => {
-                    if (u._id === id) {
-                        return {
-                            ...u,
-                            status,
-                            role: status === 'approved' ? 'partner' : u.role
-                        };
-                    }
-                    return u;
-                }));
+                setUsers((prev) =>
+                    prev.map((u) => {
+                        if (u._id === id) {
+                            return {
+                                ...u,
+                                status,
+                                role: status === 'approved' ? 'partner' : u.role,
+                            };
+                        }
+                        return u;
+                    })
+                );
+                toast.success(status === 'approved' ? '파트너 작가가 승인되었습니다.' : '파트너 신청이 반려되었습니다.');
+                router.refresh();
+            } else {
+                toast.error(res.error || '상태 변경에 실패했습니다.');
             }
         } finally {
             setLoadingId(null);
@@ -126,6 +151,9 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                     if (isSpotlight) return { ...u, isSpotlight: false };
                     return u;
                 }));
+                toast.success(isSpotlight ? '스포트라이트 작가로 지정되었습니다.' : '스포트라이트 지정이 해제되었습니다.');
+            } else {
+                toast.error(res.error || '스포트라이트 변경에 실패했습니다.');
             }
         } finally {
             setLoadingId(null);
@@ -135,19 +163,44 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
             {/* Control Bar */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="relative flex-1 max-w-md group">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600 group-focus-within:text-black transition-colors" />
-                    <input
-                        type="text"
-                        placeholder="작가명 또는 이메일 검색"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-black/5 focus:border-black transition-all shadow-sm"
-                    />
+            <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    {(
+                        [
+                            { id: 'all', label: `전체 (${statusCounts.all})` },
+                            { id: 'pending', label: `승인 대기 (${statusCounts.pending})` },
+                            { id: 'approved', label: `승인됨 (${statusCounts.approved})` },
+                            { id: 'rejected', label: `반려됨 (${statusCounts.rejected})` },
+                        ] as const
+                    ).map((tab) => (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setStatusFilter(tab.id)}
+                            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                                statusFilter === tab.id
+                                    ? 'bg-black text-white'
+                                    : 'bg-white border border-gray-200 text-gray-700 hover:border-black'
+                            }`}
+                        >
+                            {tab.label}
+                        </button>
+                    ))}
                 </div>
-                <div className="text-sm font-bold text-gray-600 uppercase tracking-widest">
-                    총 <span className="text-black">{filteredUsers.length}</span> 명의 작가
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="relative flex-1 max-w-md group">
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600 group-focus-within:text-black transition-colors" />
+                        <input
+                            type="text"
+                            placeholder="작가명, 이메일, 전문분야 검색"
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            className="w-full pl-12 pr-4 py-3 bg-white border border-gray-100 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-black/5 focus:border-black transition-all shadow-sm"
+                        />
+                    </div>
+                    <div className="text-sm font-bold text-gray-600 uppercase tracking-widest">
+                        총 <span className="text-black">{filteredUsers.length}</span> 명의 작가
+                    </div>
                 </div>
             </div>
 

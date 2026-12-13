@@ -42,7 +42,13 @@ interface SettlementBankInfo {
     businessNumber?: string;
 }
 
-const SalesStatusView = ({ partnerId }: { partnerId: string }) => {
+const SalesStatusView = ({
+    partnerId,
+    onGoProfile,
+}: {
+    partnerId: string;
+    onGoProfile?: () => void;
+}) => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [partnerName, setPartnerName] = useState('');
@@ -98,11 +104,19 @@ const SalesStatusView = ({ partnerId }: { partnerId: string }) => {
         const rentalGross = filteredTransactions
             .filter((tx) => tx.type === 'rental')
             .reduce((sum, tx) => sum + tx.amount, 0);
+        const periodPending = filteredTransactions
+            .filter((tx) => tx.status !== '정산 완료')
+            .reduce((sum, tx) => sum + tx.amount, 0);
         const isIndividual = settlementBank?.taxType !== 'business_vat';
         const estimatedWithholding = isIndividual ? Math.round(gross * 0.033) : 0;
         const estimatedAfterTax = gross - estimatedWithholding;
-        return { gross, purchaseGross, rentalGross, isIndividual, estimatedWithholding, estimatedAfterTax };
+        return { gross, purchaseGross, rentalGross, periodPending, isIndividual, estimatedWithholding, estimatedAfterTax };
     }, [filteredTransactions, settlementBank]);
+
+    const formatMonthLabel = (ym: string) => {
+        const [y, m] = ym.split('-');
+        return y && m ? `${y}년 ${Number(m)}월 내역` : `${ym} 내역`;
+    };
 
     if (loading) {
         return (
@@ -114,7 +128,7 @@ const SalesStatusView = ({ partnerId }: { partnerId: string }) => {
     }
 
     return (
-        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+        <div id="printable-settlement" className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
             {error && (
                 <div className="p-4 rounded-2xl bg-red-50 text-red-700 border border-red-100 text-sm font-medium print:hidden">
                     {error}
@@ -144,7 +158,7 @@ const SalesStatusView = ({ partnerId }: { partnerId: string }) => {
                         <option value="all">전체 기간 ({transactions.length}건)</option>
                         {availableMonths.map((m) => (
                             <option key={m} value={m}>
-                                {m}월 내역
+                                {formatMonthLabel(m)}
                             </option>
                         ))}
                     </select>
@@ -183,11 +197,13 @@ const SalesStatusView = ({ partnerId }: { partnerId: string }) => {
                         <div className="w-10 h-10 bg-blue-50 text-blue-600 rounded-xl flex items-center justify-center">
                             <Package className="w-5 h-5" />
                         </div>
-                        <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full">Rentals</span>
+                        <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full">진행 중</span>
                     </div>
                     <p className="text-sm font-medium text-gray-600">현재 진행 중인 렌탈</p>
                     <h3 className="text-2xl font-bold text-gray-900 mt-1">{summary.activeRentals}건</h3>
-                    <p className="text-xs text-gray-500 mt-1.5">정산 대기 총액 {summary.pendingSettlement.toLocaleString()}원</p>
+                    <p className="text-xs text-gray-500 mt-1.5">
+                        {selectedMonth === 'all' ? '누적' : '선택 기간'} 정산 대기 {periodStats.periodPending.toLocaleString()}원
+                    </p>
                 </div>
 
                 <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
@@ -228,9 +244,20 @@ const SalesStatusView = ({ partnerId }: { partnerId: string }) => {
                                 {settlementBank.bankName} {settlementBank.accountNumber} (예금주: {settlementBank.accountHolder || partnerName})
                             </p>
                         ) : (
-                            <p className="text-sm font-medium text-amber-700 mt-0.5">
-                                아직 정산 계좌가 등록되지 않았습니다. &lsquo;작가 프로필&rsquo; 메뉴에서 정산 계좌를 입력해 주세요.
-                            </p>
+                            <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                                <p className="text-sm font-medium text-amber-700">
+                                    아직 정산 계좌가 등록되지 않았습니다.
+                                </p>
+                                {onGoProfile && (
+                                    <button
+                                        type="button"
+                                        onClick={onGoProfile}
+                                        className="text-xs font-bold underline text-black hover:text-accent print:hidden"
+                                    >
+                                        계좌 등록하러 가기 →
+                                    </button>
+                                )}
+                            </div>
                         )}
                     </div>
                 </div>
@@ -280,7 +307,12 @@ const SalesStatusView = ({ partnerId }: { partnerId: string }) => {
                                         <td className="px-6 sm:px-8 py-5">
                                             <div>
                                                 <p className="font-bold text-gray-900">{tx.artworkTitle}</p>
-                                                <p className="text-xs text-gray-600 mt-1">{tx.buyer}</p>
+                                                <p className="text-xs text-gray-600 mt-1">
+                                                    {tx.buyer}
+                                                    {tx.orderNumber && (
+                                                        <span className="ml-2 font-mono text-gray-400">({tx.orderNumber})</span>
+                                                    )}
+                                                </p>
                                             </div>
                                         </td>
                                         <td className="px-6 sm:px-8 py-5">

@@ -18,23 +18,25 @@ import {
     CheckCircle2,
     FileText,
     Video,
-    AlertCircle
+    AlertCircle,
+    ChevronLeft
 } from 'lucide-react';
 import { createArtist, updateArtist } from '@/app/actions/admin';
 import { IArtist } from './AdminArtistListView';
 
 interface AdminArtistRegisterViewProps {
     onSuccess?: () => void;
+    onBack?: () => void;
     initialData?: IArtist;
     isEdit?: boolean;
 }
 
-const AdminArtistRegisterView = ({ onSuccess, initialData, isEdit = false }: AdminArtistRegisterViewProps) => {
+const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = false }: AdminArtistRegisterViewProps) => {
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [avatarPreview, setAvatarPreview] = useState<string>("https://api.dicebear.com/7.x/avataaars/svg?seed=new-artist");
-    const [signaturePreview, setSignaturePreview] = useState<string | null>(null);
+    const [avatarPreview, setAvatarPreview] = useState<string>(initialData?.avatar_url || '');
+    const [signaturePreview, setSignaturePreview] = useState<string | null>(initialData?.signature_url || null);
 
     const avatarInputRef = useRef<HTMLInputElement>(null);
     const signatureInputRef = useRef<HTMLInputElement>(null);
@@ -153,6 +155,15 @@ const AdminArtistRegisterView = ({ onSuccess, initialData, isEdit = false }: Adm
 
     return (
         <form onSubmit={handleSubmit} className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+            {onBack && (
+                <button
+                    type="button"
+                    onClick={onBack}
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-600 hover:text-black transition-colors"
+                >
+                    <ChevronLeft className="w-4 h-4" /> 작가 목록으로 돌아가기
+                </button>
+            )}
             {error && (
                 <div className="bg-red-50 border border-red-100 p-4 rounded-2xl flex items-center gap-3 text-red-600 text-sm font-medium">
                     <AlertCircle className="w-5 h-5" />

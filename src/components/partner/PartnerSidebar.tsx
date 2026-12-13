@@ -16,6 +16,8 @@ import {
     Home,
     X,
     Layers,
+    ExternalLink,
+    UserCircle,
 } from 'lucide-react';
 
 export type ViewType = 'home' | 'artworks' | 'artwork-edit' | 'upload' | 'bulk-upload' | 'sales' | 'profile' | 'analytics';
@@ -32,6 +34,8 @@ const SidebarItem = ({ icon: Icon, label, active, onClick, collapsed }: SidebarI
     <button
         type="button"
         onClick={onClick}
+        title={collapsed ? label : undefined}
+        aria-label={label}
         className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${
             active
                 ? 'bg-black text-white shadow-lg shadow-gray-200'
@@ -44,6 +48,7 @@ const SidebarItem = ({ icon: Icon, label, active, onClick, collapsed }: SidebarI
 );
 
 interface PartnerSidebarProps {
+    partnerId: string;
     currentView: ViewType;
     setView: (view: ViewType) => void;
     isCollapsed?: boolean;
@@ -53,6 +58,7 @@ interface PartnerSidebarProps {
 }
 
 const PartnerSidebar = ({
+    partnerId,
     currentView,
     setView,
     isCollapsed: controlledCollapsed,
@@ -62,6 +68,7 @@ const PartnerSidebar = ({
 }: PartnerSidebarProps) => {
     const [internalCollapsed, setInternalCollapsed] = React.useState(false);
     const isCollapsed = controlledCollapsed ?? internalCollapsed;
+    const effectiveCollapsed = isCollapsed && !mobileOpen;
     const setIsCollapsed = setControlledCollapsed ?? setInternalCollapsed;
 
     const menuItems: { id: ViewType; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -99,11 +106,11 @@ const PartnerSidebar = ({
             >
                 {/* Logo Section */}
                 <div className="p-6 flex items-center justify-between flex-shrink-0">
-                    {!isCollapsed && (
+                    {!effectiveCollapsed && (
                         <div className="flex flex-col">
                             <span className="text-xl font-black tracking-tighter text-black">ARTS FACTORY</span>
-                            <span className="text-xs text-gray-600 font-bold uppercase tracking-widest leading-none mt-1">
-                                Partner Admin
+                            <span className="text-xs text-gray-600 font-bold tracking-wider leading-none mt-1">
+                                파트너 포털
                             </span>
                         </div>
                     )}
@@ -134,18 +141,36 @@ const PartnerSidebar = ({
                             label={item.label}
                             active={currentView === item.id || (item.id === 'artworks' && currentView === 'artwork-edit')}
                             onClick={() => handleSelectView(item.id)}
-                            collapsed={isCollapsed}
+                            collapsed={effectiveCollapsed}
                         />
                     ))}
 
-                    <div className="pt-4">
-                        <div className="h-px bg-gray-100 mx-2 mb-4" />
+                    <div className="pt-4 space-y-1">
+                        <div className="h-px bg-gray-100 mx-2 mb-3" />
+                        <Link
+                            href={`/artists/${partnerId}`}
+                            target="_blank"
+                            title={effectiveCollapsed ? '내 공개 페이지' : undefined}
+                            className="w-full flex items-center gap-3 px-4 py-2.5 text-gray-600 hover:bg-gray-100 hover:text-black rounded-xl transition-all"
+                        >
+                            <ExternalLink className="w-4 h-4 flex-shrink-0" />
+                            {!effectiveCollapsed && <span className="font-medium text-sm">내 공개 페이지</span>}
+                        </Link>
+                        <Link
+                            href="/mypage"
+                            title={effectiveCollapsed ? '내 계정(마이페이지)' : undefined}
+                            className="w-full flex items-center gap-3 px-4 py-2.5 text-gray-600 hover:bg-gray-100 hover:text-black rounded-xl transition-all"
+                        >
+                            <UserCircle className="w-4 h-4 flex-shrink-0" />
+                            {!effectiveCollapsed && <span className="font-medium text-sm">마이페이지</span>}
+                        </Link>
                         <Link
                             href="/"
-                            className="w-full flex items-center gap-3 px-4 py-3 text-gray-600 hover:bg-gray-100 hover:text-black rounded-xl transition-all"
+                            title={effectiveCollapsed ? '사이트 홈으로' : undefined}
+                            className="w-full flex items-center gap-3 px-4 py-2.5 text-gray-600 hover:bg-gray-100 hover:text-black rounded-xl transition-all"
                         >
-                            <Home className="w-5 h-5 flex-shrink-0" />
-                            {!isCollapsed && <span className="font-medium text-sm">사이트 홈으로</span>}
+                            <Home className="w-4 h-4 flex-shrink-0" />
+                            {!effectiveCollapsed && <span className="font-medium text-sm">사이트 홈으로</span>}
                         </Link>
                     </div>
                 </nav>
@@ -155,12 +180,13 @@ const PartnerSidebar = ({
                     <button
                         type="button"
                         onClick={handleLogout}
+                        title={effectiveCollapsed ? '로그아웃' : undefined}
                         className={`w-full flex items-center gap-3 px-4 py-3 text-gray-700 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all duration-200 group ${
-                            isCollapsed ? 'lg:justify-center' : ''
+                            effectiveCollapsed ? 'lg:justify-center' : ''
                         }`}
                     >
                         <LogOut className="w-5 h-5 group-hover:-translate-x-1 transition-transform" />
-                        {!isCollapsed && <span className="font-medium text-sm">로그아웃</span>}
+                        {!effectiveCollapsed && <span className="font-medium text-sm">로그아웃</span>}
                     </button>
                 </div>
             </aside>

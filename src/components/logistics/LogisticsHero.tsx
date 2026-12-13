@@ -97,6 +97,16 @@ export default function LogisticsHero() {
                         </Link>
                     </motion.div>
 
+                    <div className="mb-10">
+                        <Link
+                            href="/logistics/track"
+                            className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#121212] hover:text-[#9e7c38] underline underline-offset-4 transition-colors"
+                        >
+                            이미 접수하신 건이 있으신가요? 비회원 견적 진행 조회 바로가기
+                            <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                    </div>
+
                     {/* Realistic Trust Highlights Strip */}
                     <motion.div
                         initial={{ opacity: 0 }}
@@ -109,7 +119,7 @@ export default function LogisticsHero() {
                                 전용 탑차
                             </span>
                             <span className="text-xs text-gray-700 font-bold mt-1 block">
-                                자체 1톤 + 무진동 협력 연계
+                                1톤 전용 탑차 + 무진동 협력 연계
                             </span>
                         </div>
                         <div>

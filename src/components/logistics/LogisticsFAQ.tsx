@@ -110,7 +110,7 @@ export default function LogisticsFAQ({
                             전국 순회전, 국제 비엔날레, 대규모 소장품 수장고 이전 상담을 전문 큐레이터가 직접 응대합니다.
                         </p>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
                         <a
                             href={`tel:${telHref}`}
                             className="px-5 py-3 rounded-full bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold transition-colors flex items-center gap-2"

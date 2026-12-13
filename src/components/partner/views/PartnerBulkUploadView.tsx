@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { uploadImageAsWebP } from '@/lib/upload';
 import { createArtwork } from '@/app/actions/artwork';
+import { ARTWORK_CATEGORIES, formatPriceInput, parsePriceInput } from '@/lib/artwork-form';
 import { useToast } from '@/components/common/UIProvider';
 import { Upload, Trash2, CheckCircle2, AlertCircle, Loader2, Layers } from 'lucide-react';
 
@@ -23,8 +25,6 @@ interface BulkRow {
     errorMsg?: string;
 }
 
-const CATEGORIES = ['회화', '동양화', '판화', '조각', '사진', '미디어/설치', '공예'];
-
 export default function PartnerBulkUploadView({
     artistId,
     onAllDone,
@@ -32,10 +32,25 @@ export default function PartnerBulkUploadView({
     artistId: string;
     onAllDone?: () => void;
 }) {
+    const router = useRouter();
     const toast = useToast();
     const inputRef = useRef<HTMLInputElement>(null);
     const [rows, setRows] = useState<BulkRow[]>([]);
+    const [isDragging, setIsDragging] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
+
+    // 언마운트 시 ObjectURL 메모리 해제
+    const rowsRef = useRef<BulkRow[]>([]);
+    useEffect(() => {
+        rowsRef.current = rows;
+    }, [rows]);
+    useEffect(() => {
+        return () => {
+            rowsRef.current.forEach((r) => {
+                if (r.preview) URL.revokeObjectURL(r.preview);
+            });
+        };
+    }, []);
 
     const handleFilesSelected = (files: FileList | null) => {
         if (!files || files.length === 0) return;
@@ -52,7 +67,7 @@ export default function PartnerBulkUploadView({
                 file,
                 preview: URL.createObjectURL(file),
                 title: baseName || `작품 ${rows.length + idx + 1}`,
-                category: '회화',
+                category: ARTWORK_CATEGORIES[0],
                 ho: '',
                 width: '',
                 height: '',
@@ -67,7 +82,9 @@ export default function PartnerBulkUploadView({
     };
 
     const updateRow = (id: string, field: keyof BulkRow, value: string) => {
-        setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: value } : r)));
+        const nextVal =
+            field === 'price' || field === 'rental_price' ? formatPriceInput(value) : value;
+        setRows((prev) => prev.map((r) => (r.id === id ? { ...r, [field]: nextVal } : r)));
     };
 
     const removeRow = (id: string) => {
@@ -112,14 +129,14 @@ export default function PartnerBulkUploadView({
                     title: row.title.trim(),
                     description: '',
                     artist_id: artistId,
-                    category: row.category || '회화',
+                    category: row.category || ARTWORK_CATEGORIES[0],
                     ho: row.ho ? Number(row.ho) : undefined,
                     width: row.width ? Number(row.width) : undefined,
                     height: row.height ? Number(row.height) : undefined,
                     material: row.material.trim() || undefined,
                     year: row.year.trim() || undefined,
-                    price: row.price ? Number(row.price.replace(/[^0-9]/g, '')) : 0,
-                    rental_price: row.rental_price ? Number(row.rental_price.replace(/[^0-9]/g, '')) : 0,
+                    price: parsePriceInput(row.price),
+                    rental_price: parsePriceInput(row.rental_price),
                     firebase_image_url: downloadURL,
                     firebase_storage_path: storagePath,
                     status: 'pending',
@@ -154,6 +171,7 @@ export default function PartnerBulkUploadView({
 
         setIsSubmitting(false);
         if (successCount > 0) {
+            router.refresh();
             toast.success(`${successCount}점의 작품이 심사 대기로 일괄 등록되었습니다.`);
             if (successCount === pendingRows.length && onAllDone) {
                 setTimeout(onAllDone, 1000);
@@ -193,21 +211,30 @@ export default function PartnerBulkUploadView({
                 {/* 파일 드롭존 */}
                 <div
                     onClick={() => !isSubmitting && inputRef.current?.click()}
-                    onDragOver={(e) => e.preventDefault()}
+                    onDragOver={(e) => {
+                        e.preventDefault();
+                        if (!isSubmitting) setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
                     onDrop={(e) => {
                         e.preventDefault();
+                        setIsDragging(false);
                         if (!isSubmitting) handleFilesSelected(e.dataTransfer.files);
                     }}
-                    className="border-2 border-dashed border-gray-200 hover:border-black rounded-2xl p-8 sm:p-10 text-center cursor-pointer transition-colors bg-gray-50/50"
+                    className={`border-2 border-dashed rounded-2xl p-8 sm:p-10 text-center cursor-pointer transition-colors ${
+                        isDragging
+                            ? 'border-black bg-gray-100'
+                            : 'border-gray-200 hover:border-black bg-gray-50/50'
+                    }`}
                 >
                     <Upload className="w-8 h-8 text-gray-400 mx-auto mb-3" />
                     <p className="text-sm font-bold text-gray-800">클릭하거나 작품 이미지 여러 장을 이곳에 끌어다 놓으세요</p>
-                    <p className="text-xs text-gray-500 mt-1">JPG, PNG, WebP 지원 · 파일명이 자동으로 작품 제목 초안으로 입력됩니다</p>
+                    <p className="text-xs text-gray-500 mt-1">JPG, PNG, WebP, TIFF 지원 · 파일명이 자동으로 작품 제목 초안으로 입력됩니다</p>
                     <input
                         ref={inputRef}
                         type="file"
                         multiple
-                        accept="image/*"
+                        accept="image/*,.tif,.tiff"
                         className="hidden"
                         onChange={(e) => {
                             handleFilesSelected(e.target.files);
@@ -260,7 +287,7 @@ export default function PartnerBulkUploadView({
                                             onChange={(e) => updateRow(row.id, 'category', e.target.value)}
                                             className="px-2.5 py-1.5 border border-gray-200 rounded-lg bg-white"
                                         >
-                                            {CATEGORIES.map((c) => (
+                                            {ARTWORK_CATEGORIES.map((c) => (
                                                 <option key={c} value={c}>{c}</option>
                                             ))}
                                         </select>
@@ -320,22 +347,22 @@ export default function PartnerBulkUploadView({
                                     <td className="px-3 py-3">
                                         <div className="space-y-1">
                                             <input
-                                                type="number"
-                                                min={0}
+                                                type="text"
+                                                inputMode="numeric"
                                                 disabled={row.status === 'done' || isSubmitting}
                                                 value={row.price}
                                                 onChange={(e) => updateRow(row.id, 'price', e.target.value)}
                                                 placeholder="판매가 (원)"
-                                                className="w-32 px-2 py-1 border border-gray-200 rounded-lg block"
+                                                className="w-36 px-2 py-1 border border-gray-200 rounded-lg block font-mono"
                                             />
                                             <input
-                                                type="number"
-                                                min={0}
+                                                type="text"
+                                                inputMode="numeric"
                                                 disabled={row.status === 'done' || isSubmitting}
                                                 value={row.rental_price}
                                                 onChange={(e) => updateRow(row.id, 'rental_price', e.target.value)}
                                                 placeholder="월 렌탈료 (원)"
-                                                className="w-32 px-2 py-1 border border-gray-200 rounded-lg block"
+                                                className="w-36 px-2 py-1 border border-gray-200 rounded-lg block font-mono"
                                             />
                                         </div>
                                     </td>
@@ -349,9 +376,23 @@ export default function PartnerBulkUploadView({
                                                 <CheckCircle2 className="w-3.5 h-3.5" /> 접수됨
                                             </span>
                                         ) : row.status === 'error' ? (
-                                            <div className="text-red-600 font-bold flex items-center justify-end gap-1">
-                                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                                <span className="max-w-[110px] truncate" title={row.errorMsg}>{row.errorMsg}</span>
+                                            <div className="flex items-center justify-end gap-1.5">
+                                                <span
+                                                    className="text-red-600 font-bold inline-flex items-center gap-1 max-w-[160px] truncate"
+                                                    title={row.errorMsg}
+                                                >
+                                                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                                    {row.errorMsg}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    disabled={isSubmitting}
+                                                    onClick={() => removeRow(row.id)}
+                                                    aria-label="실패 행 삭제"
+                                                    className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
                                             </div>
                                         ) : (
                                             <button

@@ -116,14 +116,21 @@ async function FeaturedSection() {
     const conn = await dbConnect();
     if (!conn) return null;
 
-    featured = await Artwork.find({ isCurated: true, status: 'approved' })
+    const curatedAll = await Artwork.find({ isCurated: true, status: 'approved' })
       .sort({ createdAt: -1 })
-      .limit(2)
+      .limit(3)
       .populate('artist_id', 'name')
       .lean<IArtwork[]>();
 
+    // 히어로에 1번 추천작품이 노출되므로 3점 이상이면 2~3번을 우선 노출해 중복 방지
+    featured = curatedAll.length >= 3 ? curatedAll.slice(1, 3) : curatedAll.slice(0, 2);
+
     if (featured.length < 2) {
-      const additional = await Artwork.find({ isCurated: { $ne: true }, status: 'approved' })
+      const excludeIds = featured.map((f) => f._id);
+      const additional = await Artwork.find({
+        _id: { $nin: excludeIds },
+        status: 'approved',
+      })
         .sort({ createdAt: -1 })
         .limit(2 - featured.length)
         .populate('artist_id', 'name')

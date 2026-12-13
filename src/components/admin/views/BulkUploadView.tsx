@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
     FileUp,
     Images,
@@ -9,14 +10,11 @@ import {
     Loader2,
     Info,
     Download,
-    Sparkles
 } from 'lucide-react';
-import imageCompression from 'browser-image-compression';
-import { generateArtworkDescription } from '@/app/actions/ai';
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { createArtwork } from '@/app/actions/artwork';
 import ExcelJS from 'exceljs';
-import { useConfirm, useToast } from '@/components/common/UIProvider';
+import { useToast } from '@/components/common/UIProvider';
 
 interface IUser {
     _id: string;
@@ -77,14 +75,10 @@ interface BulkItem {
 }
 
 export default function BulkUploadView({ users }: BulkUploadViewProps) {
+    const router = useRouter();
     const toast = useToast();
-    const confirm = useConfirm();
     const [items, setItems] = useState<BulkItem[]>([]);
     const [uploading, setUploading] = useState(false);
-
-    // AI Generation Logic
-    const [aiGenerating, setAiGenerating] = useState(false);
-    const [aiProgress, setAiProgress] = useState({ current: 0, total: 0 });
 
     // 엑셀 템플릿 다운로드 (ExcelJS 기반 드롭다운 포함)
     const downloadTemplate = async () => {
@@ -124,7 +118,7 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
             height: 45.5,
             ho: 10,
             year: '2024',
-            material: '캔버스에 유합',
+            material: '캔버스에 유화',
             imageFilename: 'image1.jpg',
             description: '작품에 대한 상세한 이야기를 적어주세요.'
         });
@@ -322,102 +316,36 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
         }));
     };
 
-    // AI 일괄 설명 생성
-    const handleBulkAiGenerate = async () => {
-        // 이미지가 있고, 설명이 비어있으며, 아직 처리되지 않은 항목 필터링
-        const targets = items.filter(item =>
-            item.fileContent &&
-            (!item.description || item.description.trim() === '') &&
-            item.status !== 'success'
-        );
-
-        if (targets.length === 0) {
-            toast.info("설명 생성이 필요한 항목이 없습니다. (이미지가 필수입니다)");
-            return;
-        }
-
-        const ok = await confirm({
-            title: 'AI 일괄 설명 생성',
-            message: `총 ${targets.length}개의 작품에 대해 설명을 생성하시겠습니까?\n(시간이 다소 소요될 수 있습니다)`,
-            confirmText: '생성 시작',
-        });
-        if (!ok) return;
-
-        setAiGenerating(true);
-        setAiProgress({ current: 0, total: targets.length });
-
-        const aiImageOptions = {
-            maxSizeMB: 1,
-            maxWidthOrHeight: 1024,
-            useWebWorker: true,
-        };
-
-        for (let i = 0; i < targets.length; i++) {
-            const item = targets[i];
-            setAiProgress({ current: i + 1, total: targets.length });
-
-            try {
-                // 이미지 압축 및 Base64 변환
-                const compressedFile = await imageCompression(item.fileContent!, aiImageOptions);
-                const reader = new FileReader();
-                const imageBase64 = await new Promise<string>((resolve, reject) => {
-                    reader.onload = () => resolve(reader.result as string);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(compressedFile);
-                });
-
-                // AI 호출
-                const res = await generateArtworkDescription({
-                    title: item.title,
-                    category: item.category,
-                    material: item.material || '',
-                    keywords: '',
-                    imageBase64: imageBase64
-                });
-
-                if (res.success && res.description) {
-                    setItems(prev => prev.map(current =>
-                        current.id === item.id
-                            ? { ...current, description: res.description }
-                            : current
-                    ));
-                }
-            } catch {
-                console.error(`Item ${item.id} AI generation failed:`);
-            }
-
-            // Rate Limit 방지용 딜레이 (1초)
-            await new Promise(resolve => setTimeout(resolve, 1000));
-        }
-
-        setAiGenerating(false);
-        toast.success("일괄 설명 생성이 완료되었습니다.");
-    };
-
     // 일괄 등록 실행
     const handleBulkSubmit = async () => {
         const validItems = items.filter(item => item.fileContent && item.artistEmail);
         if (validItems.length === 0) return;
 
         setUploading(true);
+        let succeeded = 0;
+        let failed = 0;
 
         for (const item of items) {
             if (!item.fileContent || item.status === 'success') continue;
 
-            const artist = users.find(u => u.email === item.artistEmail);
+            const normalizedEmail = item.artistEmail.trim().toLowerCase();
+            const artist = users.find((u) => (u.email || '').trim().toLowerCase() === normalizedEmail);
             if (!artist) {
+                failed++;
                 setItems(prev => prev.map(i => i.id === item.id ? { ...i, status: 'error', errorMsg: '작가를 찾을 수 없음' } : i));
                 continue;
             }
 
             setItems(prev => prev.map(i => i.id === item.id ? { ...i, status: 'uploading' } : i));
 
+            let uploadedStoragePath = '';
             try {
                 // 자체 이미지 서버(MinIO) 업로드 (Bulk에도 WebP 변환 및 압축 적용)
                 const { downloadURL, storagePath } = await uploadImageAsWebP(
                     item.fileContent,
                     'artworks/bulk'
                 );
+                uploadedStoragePath = storagePath;
 
                 // DB Save
                 const res = await createArtwork({
@@ -441,16 +369,35 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
                 });
 
                 if (res.success) {
+                    succeeded++;
                     setItems(prev => prev.map(i => i.id === item.id ? { ...i, status: 'success' } : i));
                 } else {
-                    setItems(prev => prev.map(i => i.id === item.id ? { ...i, status: 'error', errorMsg: 'DB 저장 실패' } : i));
+                    failed++;
+                    if (uploadedStoragePath) {
+                        deleteStorageFileByUrl(uploadedStoragePath).catch(() => {});
+                    }
+                    setItems(prev => prev.map(i => i.id === item.id ? { ...i, status: 'error', errorMsg: res.error || 'DB 저장 실패' } : i));
                 }
             } catch {
+                failed++;
+                if (uploadedStoragePath) {
+                    deleteStorageFileByUrl(uploadedStoragePath).catch(() => {});
+                }
                 setItems(prev => prev.map(i => i.id === item.id ? { ...i, status: 'error', errorMsg: '업로드 오류' } : i));
             }
         }
 
         setUploading(false);
+        if (succeeded > 0) {
+            router.refresh();
+            toast.success(
+                failed > 0
+                    ? `일괄 등록 완료: 성공 ${succeeded}건 / 실패 ${failed}건`
+                    : `총 ${succeeded}점의 작품이 성공적으로 일괄 등록되었습니다.`
+            );
+        } else if (failed > 0) {
+            toast.error(`일괄 등록 실패: ${failed}건의 오류를 확인해 주세요.`);
+        }
     };
 
     return (
@@ -513,17 +460,9 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
 
                         <div className="flex items-center gap-3">
                             <button
-                                onClick={handleBulkAiGenerate}
-                                disabled={aiGenerating || uploading}
-                                className="px-5 py-3 bg-blue-50 text-blue-600 rounded-xl text-xs font-black uppercase tracking-widest hover:bg-blue-100 disabled:opacity-50 transition-all flex items-center gap-2"
-                            >
-                                {aiGenerating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                                {aiGenerating ? `생성 중... (${aiProgress.current}/${aiProgress.total})` : "AI 일괄 설명 생성"}
-                            </button>
-
-                            <button
+                                type="button"
                                 onClick={handleBulkSubmit}
-                                disabled={uploading || items.every(i => i.status === 'success') || aiGenerating}
+                                disabled={uploading || items.every(i => i.status === 'success')}
                                 className="px-8 py-3 bg-black text-white rounded-xl text-sm font-black uppercase tracking-widest hover:bg-gray-800 disabled:bg-gray-100 disabled:text-gray-600 transition-all shadow-xl shadow-black/10"
                             >
                                 {uploading ? <Loader2 className="w-5 h-5 animate-spin" /> : "일괄 등록 시작하기"}
@@ -560,10 +499,10 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
                                         </td>
                                         <td className="px-6 py-5">
                                             <div className="flex items-center gap-2">
-                                                <span className={`text-xs font-medium ${users.some(u => u.email === item.artistEmail) ? 'text-gray-700' : 'text-red-500'}`}>
-                                                    {item.artistEmail || 'Missing Email'}
+                                                <span className={`text-xs font-medium ${users.some(u => (u.email || '').trim().toLowerCase() === item.artistEmail.trim().toLowerCase()) ? 'text-gray-700' : 'text-red-500'}`}>
+                                                    {item.artistEmail || '이메일 미입력'}
                                                 </span>
-                                                {!users.some(u => u.email === item.artistEmail) && <AlertCircle className="w-3.5 h-3.5 text-red-500" />}
+                                                {!users.some(u => (u.email || '').trim().toLowerCase() === item.artistEmail.trim().toLowerCase()) && <AlertCircle className="w-3.5 h-3.5 text-red-500" />}
                                             </div>
                                         </td>
                                         <td className="px-6 py-5">
@@ -612,12 +551,12 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
                 <div>
                     <h4 className="font-bold text-black mb-1">대량 업로드 가이드</h4>
                     <p className="text-sm text-gray-700 leading-relaxed">
-                        1. 템플릿 파일을 다운로드하세요. **장르, 스타일, 주제, 공간** 항목은 엑셀 내 **드롭다운**에서 선택 가능합니다. <br />
-                        2. **가로, 세로, 호수** 등 규격 정보는 숫자로만 입력해 주세요. (예: 53, 45.5, 10) <br />
+                        1. 템플릿 파일을 다운로드하세요. <strong>장르, 스타일, 주제, 공간</strong> 항목은 엑셀 내 <strong>드롭다운</strong>에서 선택 가능합니다. <br />
+                        2. <strong>가로, 세로, 호수</strong> 등 규격 정보는 숫자로만 입력해 주세요. (예: 53, 45.5, 10) <br />
                         3. &apos;이미지파일명&apos; 열에는 업로드할 파일명을 입력해 주세요. (확장자 `.jpg`, `.png` 등은 생략해도 무방합니다.) <br />
                         4. 엑셀 업로드 후, 우측의 이미지 업로드 영역에서 해당 파일들을 한꺼번에 선택해 주세요. <br />
-                        5. 작가 이메일은 시스템에 등록된 파트너의 이메일과 대조하여 자동 매칭됩니다. <br />
-                        6. **월렌탈료**를 비워두거나 0으로 입력할 경우, **판매가 대비 자동 계산 로직**이 적용됩니다. (60만원 미만은 렌탈 불가)
+                        5. 작가 이메일은 시스템에 등록된 파트너의 이메일과 대소문자 구분 없이 자동 매칭됩니다. <br />
+                        6. <strong>월렌탈료</strong>를 비워두거나 0으로 입력할 경우, <strong>판매가 대비 자동 계산 로직</strong>이 적용됩니다. (60만원 미만은 렌탈 불가)
                     </p>
                 </div>
             </div>

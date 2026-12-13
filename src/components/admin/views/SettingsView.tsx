@@ -62,7 +62,14 @@ const SettingsView = () => {
         try {
             const res = await getSettings();
             if (res.success && res.settings) {
-                setSettings(prev => ({ ...prev, ...res.settings }));
+                setSettings((prev) => ({
+                    ...prev,
+                    ...res.settings,
+                    snsLinks: {
+                        ...prev.snsLinks,
+                        ...(res.settings.snsLinks || {}),
+                    },
+                }));
             } else {
                 setError(res.error || "설정을 불러오지 못했습니다.");
             }
@@ -115,18 +122,18 @@ const SettingsView = () => {
 
     return (
         <div className="max-w-4xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-8">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-8">
                 <div>
-                    <h2 className="text-3xl font-black text-black tracking-tighter uppercase flex items-center gap-3">
-                        <SettingsIcon className="w-8 h-8" /> 플랫폼 설정
+                    <h2 className="text-2xl sm:text-3xl font-black text-black tracking-tighter uppercase flex items-center gap-3">
+                        <SettingsIcon className="w-7 h-7 sm:w-8 sm:h-8" /> 플랫폼 설정
                     </h2>
-                    <p className="text-gray-600 mt-2 font-medium">서비스 운영에 필요한 기본 정보와 푸터 데이터를 관리합니다.</p>
+                    <p className="text-gray-600 mt-2 text-sm font-medium">서비스 운영에 필요한 기본 정보와 푸터 데이터를 관리합니다.</p>
                 </div>
                 <button
                     type="button"
                     onClick={handleSave}
                     disabled={saving}
-                    className="relative z-[100] flex items-center gap-2 px-8 py-4 bg-black text-white rounded-[20px] text-sm font-black hover:bg-gray-800 transition-all shadow-xl shadow-black/10 disabled:bg-gray-200"
+                    className="flex items-center gap-2 px-7 py-3.5 bg-black text-white rounded-[20px] text-sm font-black hover:bg-gray-800 transition-all shadow-xl shadow-black/10 disabled:bg-gray-200"
                 >
                     {saving ? <Loader2 className="w-4 h-4 animate-spin" /> :
                         success ? <CheckCircle2 className="w-4 h-4 text-green-400" /> :
@@ -142,7 +149,7 @@ const SettingsView = () => {
             )}
 
             {/* Tabs */}
-            <div className="flex gap-2 p-1 bg-gray-50 rounded-[24px] w-fit">
+            <div className="flex flex-wrap gap-2 p-1.5 bg-gray-50 rounded-[24px] max-w-full">
                 <button
                     onClick={() => setActiveTab('company')}
                     className={`flex items-center gap-2 px-6 py-3 rounded-[18px] text-xs font-black transition-all ${activeTab === 'company' ? 'bg-white text-black shadow-sm' : 'text-gray-600 hover:text-gray-600'

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { ChevronLeft, Upload, X, Save, Calendar, AlertCircle } from 'lucide-react';
 import { upsertNotice } from '@/app/actions/notice';
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import Image from 'next/image';
 import { IBaseNotice } from '@/models/Notice';
 import { useToast } from '@/components/common/UIProvider';
@@ -56,6 +56,10 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
     };
 
     const removeImage = (index: number) => {
+        const target = formData.images[index];
+        if (target?.path || target?.url) {
+            deleteStorageFileByUrl(target.path || target.url).catch(() => {});
+        }
         setFormData(prev => ({
             ...prev,
             images: prev.images.filter((_: unknown, i: number) => i !== index)
@@ -149,28 +153,30 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                     <div className="bg-white rounded-[40px] p-10 border border-gray-100 shadow-sm space-y-8">
                         <div>
                             <div className="flex justify-between items-center mb-6">
-                                <h3 className="text-sm font-black uppercase tracking-widest text-black">Notice Images ({formData.images.length}/10)</h3>
-                                <label className="cursor-pointer px-4 py-2 bg-gray-50 text-xs sm:text-sm font-black uppercase tracking-widest rounded-xl hover:bg-black hover:text-white transition-all">
+                                <h3 className="text-sm font-black text-black">첨부 이미지 ({formData.images.length}/10)</h3>
+                                <label className="cursor-pointer px-4 py-2 bg-gray-50 text-xs sm:text-sm font-black rounded-xl hover:bg-black hover:text-white transition-all">
                                     <Upload className="w-3 h-3 inline-block mr-2" />
-                                    Add Images
+                                    이미지 추가
                                     <input type="file" multiple accept="image/*" onChange={handleImageUpload} className="hidden" />
                                 </label>
                             </div>
 
                             {formData.images.length > 0 ? (
-                                <div className="grid grid-cols-5 gap-4">
+                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
                                     {formData.images.map((img: IBaseNotice['images'][0], idx: number) => (
                                         <div key={idx} className="aspect-square rounded-2xl bg-gray-50 relative group overflow-hidden border border-gray-100">
                                             <Image src={img.url} alt={`Preview ${idx}`} fill className="object-cover" />
                                             <button
+                                                type="button"
                                                 onClick={() => removeImage(idx)}
                                                 title="이미지 제거"
-                                                className="absolute top-2 right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                                                aria-label="이미지 제거"
+                                                className="absolute top-2 right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center shadow"
                                             >
                                                 <X className="w-3 h-3" />
                                             </button>
                                             {idx === 0 && (
-                                                <div className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-xs font-black uppercase py-1 text-center">Thumbnail</div>
+                                                <div className="absolute bottom-0 left-0 right-0 bg-black/60 text-white text-xs font-black py-1 text-center">대표</div>
                                             )}
                                         </div>
                                     ))}
@@ -178,7 +184,7 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                             ) : (
                                 <div className="aspect-[4/1] bg-gray-50 rounded-[30px] border-2 border-dashed border-gray-100 flex flex-col items-center justify-center text-gray-500">
                                     <Upload className="w-8 h-8 mb-2 opacity-20" />
-                                    <span className="text-xs font-bold uppercase tracking-widest opacity-50">Upload Pamphlets or Photos</span>
+                                    <span className="text-xs font-bold opacity-60">전시 포스터 또는 안내 이미지를 등록하세요</span>
                                 </div>
                             )}
                         </div>

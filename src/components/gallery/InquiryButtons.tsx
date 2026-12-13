@@ -20,13 +20,15 @@ interface InquiryButtonsProps {
 
 const InquiryButtons = ({ artwork }: InquiryButtonsProps) => {
     const toast = useToast();
-    const { addItem, isInCart } = useCart();
+    const { addItem, getCartItem } = useCart();
     const [modalConfig, setModalConfig] = useState<{ isOpen: boolean; type: 'purchase' | 'rental' }>({
         isOpen: false,
         type: 'purchase',
     });
 
-    const inCart = isInCart(artwork.id);
+    const cartItem = getCartItem(artwork.id);
+    const canPurchase = (artwork.price || 0) > 0;
+    const canRental = (artwork.rentalPrice || 0) > 0;
 
     const openModal = (type: 'purchase' | 'rental') => {
         setModalConfig({ isOpen: true, type });
@@ -43,47 +45,90 @@ const InquiryButtons = ({ artwork }: InquiryButtonsProps) => {
             type,
             rentalMonths: 3,
         });
-        toast.success(`장바구니(${type === 'rental' ? '렌탈' : '구매'})에 담았습니다. 여러 작품을 한 번에 신청할 수 있습니다.`);
+        toast.success(`장바구니(${type === 'rental' ? '렌탈' : '구매'})에 담았습니다. 상단 장바구니에서 일괄 신청할 수 있습니다.`);
     };
 
     return (
         <>
             <div className="space-y-3">
-                {/* 바로 주문 / 렌탈 결제 연결 (비회원도 신청 가능) */}
+                {/* 바로 주문 / 렌탈 결제 연결 (0원 별도문의 작품은 상담 모달로 유도) */}
                 <div className="grid grid-cols-2 gap-3">
-                    <Link
-                        href={`/checkout?artworkId=${encodeURIComponent(artwork.id)}&type=purchase`}
-                        className="py-4 bg-black text-white hover:bg-accent hover:text-charcoal transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
-                    >
-                        바로 구매 신청
-                    </Link>
-                    <Link
-                        href={`/checkout?artworkId=${encodeURIComponent(artwork.id)}&type=rental`}
-                        className="py-4 bg-[#C5A059] text-black hover:bg-[#b08e4c] transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
-                    >
-                        바로 렌탈 신청
-                    </Link>
+                    {canPurchase ? (
+                        <Link
+                            href={`/checkout?artworkId=${encodeURIComponent(artwork.id)}&type=purchase`}
+                            className="py-4 bg-black text-white hover:bg-accent hover:text-charcoal transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
+                        >
+                            바로 구매 신청
+                        </Link>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => openModal('purchase')}
+                            className="py-4 bg-black text-white hover:bg-accent hover:text-charcoal transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
+                        >
+                            구매 가격 문의
+                        </button>
+                    )}
+
+                    {canRental ? (
+                        <Link
+                            href={`/checkout?artworkId=${encodeURIComponent(artwork.id)}&type=rental`}
+                            className="py-4 bg-[#C5A059] text-black hover:bg-[#b08e4c] transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
+                        >
+                            바로 렌탈 신청
+                        </Link>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => openModal('rental')}
+                            className="py-4 bg-[#C5A059] text-black hover:bg-[#b08e4c] transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
+                        >
+                            렌탈 가격 문의
+                        </button>
+                    )}
                 </div>
 
-                {/* 장바구니 담기 (다중 작품 일괄 주문) */}
-                <div className="grid grid-cols-2 gap-3">
-                    <button
-                        type="button"
-                        onClick={() => handleAddToCart('purchase')}
-                        className="py-3 bg-gray-100 text-charcoal hover:bg-gray-200 transition-colors text-xs font-bold inline-flex items-center justify-center gap-1.5"
-                    >
-                        {inCart ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <ShoppingBag className="w-3.5 h-3.5" />}
-                        장바구니 담기 (구매)
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => handleAddToCart('rental')}
-                        className="py-3 bg-gray-100 text-charcoal hover:bg-gray-200 transition-colors text-xs font-bold inline-flex items-center justify-center gap-1.5"
-                    >
-                        {inCart ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <ShoppingBag className="w-3.5 h-3.5" />}
-                        장바구니 담기 (렌탈)
-                    </button>
-                </div>
+                {/* 장바구니 담기 (가격 책정된 항목만 노출, 구매/렌탈 상태 구분 표시) */}
+                {(canPurchase || canRental) && (
+                    <div className={`grid gap-3 ${canPurchase && canRental ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                        {canPurchase && (
+                            <button
+                                type="button"
+                                onClick={() => handleAddToCart('purchase')}
+                                className="py-3 bg-gray-100 text-charcoal hover:bg-gray-200 transition-colors text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                            >
+                                {cartItem?.type === 'purchase' ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                    <ShoppingBag className="w-3.5 h-3.5" />
+                                )}
+                                {cartItem?.type === 'purchase' ? '장바구니 담김 (구매)' : '장바구니 담기 (구매)'}
+                            </button>
+                        )}
+                        {canRental && (
+                            <button
+                                type="button"
+                                onClick={() => handleAddToCart('rental')}
+                                className="py-3 bg-gray-100 text-charcoal hover:bg-gray-200 transition-colors text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                            >
+                                {cartItem?.type === 'rental' ? (
+                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                    <ShoppingBag className="w-3.5 h-3.5" />
+                                )}
+                                {cartItem?.type === 'rental' ? '장바구니 담김 (렌탈)' : '장바구니 담기 (렌탈)'}
+                            </button>
+                        )}
+                    </div>
+                )}
+
+                {cartItem && (
+                    <div className="text-center">
+                        <Link href="/cart" className="text-xs font-bold text-accent hover:underline">
+                            장바구니 바로가기 →
+                        </Link>
+                    </div>
+                )}
 
                 {/* 큐레이터 상담 문의 */}
                 <div className="grid grid-cols-2 gap-3">

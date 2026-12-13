@@ -163,12 +163,13 @@
     display: none !important;
   }
 
-  main:not(:has(#printable-quote)):not(:has(#printable-workorder)) {
+  main:not(:has(#printable-quote)):not(:has(#printable-workorder)):not(:has(#printable-settlement)) {
     display: none !important;
   }
 
   main:has(#printable-quote),
-  main:has(#printable-workorder) {
+  main:has(#printable-workorder),
+  main:has(#printable-settlement) {
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;

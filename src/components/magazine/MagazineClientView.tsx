@@ -103,7 +103,15 @@ function MagazineList({
                             {mag.title}
                         </h3>
                         <p className="text-gray-600 font-light line-clamp-2 text-lg leading-relaxed">
-                            {(mag.content || '').replace(/<[^>]*>/g, '').substring(0, 160)}...
+                            {(mag.content || '')
+                                .replace(/<[^>]*>/g, ' ')
+                                .replace(/&nbsp;/g, ' ')
+                                .replace(/&quot;/g, '"')
+                                .replace(/&#39;/g, "'")
+                                .replace(/&amp;/g, '&')
+                                .replace(/\s+/g, ' ')
+                                .trim()
+                                .substring(0, 160)}...
                         </p>
                         <div className="flex items-center gap-2 text-black font-black text-xs tracking-wider pt-2 group-hover:translate-x-2 transition-transform">
                             기사 읽기 <ChevronRight className="w-4 h-4" />

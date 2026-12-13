@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { MessageSquare, Calendar, Phone, Mail, Search, Send, CheckCircle2, StickyNote } from 'lucide-react';
+import { MessageSquare, Calendar, Phone, Mail, Search, Send, CheckCircle2, StickyNote, RefreshCw } from 'lucide-react';
 import { getInquiries, updateInquiryStatus, replyToInquiry } from '@/app/actions/inquiry';
-import { useToast } from '@/components/common/UIProvider';
+import { useToast, useConfirm } from '@/components/common/UIProvider';
 
 interface InquiryItem {
     _id: string;
@@ -25,7 +26,9 @@ interface InquiryItem {
 }
 
 const AdminInquiryListView = () => {
+    const router = useRouter();
     const toast = useToast();
+    const confirm = useConfirm();
     const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -36,6 +39,16 @@ const AdminInquiryListView = () => {
     const [replyDraft, setReplyDraft] = useState('');
     const [noteDraft, setNoteDraft] = useState('');
     const [savingId, setSavingId] = useState<string | null>(null);
+    const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
+
+    const loadInquiries = useCallback(async () => {
+        setLoading(true);
+        const res = await getInquiries();
+        if (res.success) {
+            setInquiries(res.inquiries);
+        }
+        setLoading(false);
+    }, []);
 
     useEffect(() => {
         let active = true;
@@ -53,19 +66,37 @@ const AdminInquiryListView = () => {
     }, []);
 
     const handleStatusUpdate = async (id: string, status: 'pending' | 'contacted' | 'completed') => {
+        setStatusBusyId(id);
         const res = await updateInquiryStatus(id, status);
         if (res.success) {
             setInquiries((prev) => prev.map((inq) => (inq._id === id ? { ...inq, status } : inq)));
             toast.success('문의 상태가 변경되었습니다.');
+            router.refresh();
         } else {
             toast.error(res.error || '상태 변경에 실패했습니다.');
         }
+        setStatusBusyId(null);
     };
 
-    const openReplyEditor = (inq: InquiryItem) => {
+    const openReplyEditor = async (inq: InquiryItem) => {
         if (openReplyId === inq._id) {
             setOpenReplyId(null);
             return;
+        }
+        if (openReplyId) {
+            const prevOpen = inquiries.find((i) => i._id === openReplyId);
+            const hasUnsaved =
+                prevOpen &&
+                (replyDraft !== (prevOpen.admin_reply || '') || noteDraft !== (prevOpen.internal_note || ''));
+            if (hasUnsaved) {
+                const ok = await confirm({
+                    title: '작성 중인 답변 전환',
+                    message: '저장하지 않은 답변·메모 내용이 있습니다. 무시하고 다른 문의로 이동하시겠습니까?',
+                    confirmText: '이동',
+                    danger: true,
+                });
+                if (!ok) return;
+            }
         }
         setOpenReplyId(inq._id);
         setReplyDraft(inq.admin_reply || '');
@@ -95,6 +126,7 @@ const AdminInquiryListView = () => {
                 )
             );
             setOpenReplyId(null);
+            router.refresh();
             toast.success('답변 및 메모가 저장되었습니다. (회원인 경우 마이페이지에 즉시 노출됩니다)');
         } else {
             toast.error(res.error || '저장에 실패했습니다.');
@@ -173,8 +205,17 @@ const AdminInquiryListView = () => {
                         답변을 저장하면 로그인 회원의 마이페이지에도 즉시 노출되며 알림이 발송됩니다.
                     </p>
                 </div>
-                <div className="px-4 py-2 bg-black text-white text-xs font-black rounded-full uppercase tracking-widest self-start sm:self-auto">
-                    표시 {filteredInquiries.length} / 전체 {inquiries.length}
+                <div className="flex items-center gap-2 self-start sm:self-auto">
+                    <button
+                        type="button"
+                        onClick={loadInquiries}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-black hover:text-white text-gray-800 text-xs font-bold rounded-full transition-colors"
+                    >
+                        <RefreshCw className="w-3.5 h-3.5" /> 새로고침
+                    </button>
+                    <div className="px-4 py-2 bg-black text-white text-xs font-black rounded-full uppercase tracking-widest">
+                        표시 {filteredInquiries.length} / 전체 {inquiries.length}
+                    </div>
                 </div>
             </div>
 
@@ -396,8 +437,9 @@ const AdminInquiryListView = () => {
                                     </button>
                                     <button
                                         type="button"
+                                        disabled={statusBusyId === inquiry._id}
                                         onClick={() => handleStatusUpdate(inquiry._id, 'pending')}
-                                        className={`flex-1 lg:flex-none py-2.5 px-4 rounded-xl text-xs font-black transition-all ${
+                                        className={`flex-1 lg:flex-none py-2.5 px-4 rounded-xl text-xs font-black transition-all disabled:opacity-40 ${
                                             inquiry.status === 'pending' ? 'bg-orange-50 text-orange-700' : 'hover:bg-gray-100 text-gray-600'
                                         }`}
                                     >
@@ -405,8 +447,9 @@ const AdminInquiryListView = () => {
                                     </button>
                                     <button
                                         type="button"
+                                        disabled={statusBusyId === inquiry._id}
                                         onClick={() => handleStatusUpdate(inquiry._id, 'contacted')}
-                                        className={`flex-1 lg:flex-none py-2.5 px-4 rounded-xl text-xs font-black transition-all ${
+                                        className={`flex-1 lg:flex-none py-2.5 px-4 rounded-xl text-xs font-black transition-all disabled:opacity-40 ${
                                             inquiry.status === 'contacted' ? 'bg-blue-50 text-blue-700' : 'hover:bg-gray-100 text-gray-600'
                                         }`}
                                     >
@@ -414,8 +457,9 @@ const AdminInquiryListView = () => {
                                     </button>
                                     <button
                                         type="button"
+                                        disabled={statusBusyId === inquiry._id}
                                         onClick={() => handleStatusUpdate(inquiry._id, 'completed')}
-                                        className={`flex-1 lg:flex-none py-2.5 px-4 rounded-xl text-xs font-black transition-all ${
+                                        className={`flex-1 lg:flex-none py-2.5 px-4 rounded-xl text-xs font-black transition-all disabled:opacity-40 ${
                                             inquiry.status === 'completed'
                                                 ? 'bg-green-50 text-green-700 border border-green-100'
                                                 : 'hover:bg-gray-100 text-gray-600'

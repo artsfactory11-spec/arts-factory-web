@@ -87,8 +87,10 @@ interface CartContextValue {
     removeItem: (artworkId: string) => void;
     updateItemType: (artworkId: string, type: 'purchase' | 'rental') => void;
     updateRentalMonths: (artworkId: string, months: 3 | 6 | 12) => void;
+    syncPrices: (priceMap: Record<string, { price: number; rentalPrice: number }>) => void;
     clearCart: () => void;
     isInCart: (artworkId: string) => boolean;
+    getCartItem: (artworkId: string) => CartItem | undefined;
 }
 
 const CartContext = createContext<CartContextValue | undefined>(undefined);
@@ -131,6 +133,24 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         writeCart(current.map((x) => (x.artworkId === artworkId ? { ...x, rentalMonths: months } : x)));
     }, []);
 
+    const syncPrices = useCallback(
+        (priceMap: Record<string, { price: number; rentalPrice: number }>) => {
+            const current = getSnapshot();
+            let changed = false;
+            const next = current.map((x) => {
+                const fresh = priceMap[x.artworkId];
+                if (!fresh) return x;
+                if (x.price !== fresh.price || x.rentalPrice !== fresh.rentalPrice) {
+                    changed = true;
+                    return { ...x, price: fresh.price, rentalPrice: fresh.rentalPrice };
+                }
+                return x;
+            });
+            if (changed) writeCart(next);
+        },
+        []
+    );
+
     const clearCart = useCallback(() => {
         writeCart([]);
     }, []);
@@ -140,9 +160,24 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         [items]
     );
 
+    const getCartItem = useCallback(
+        (artworkId: string) => items.find((x) => x.artworkId === artworkId),
+        [items]
+    );
+
     return (
         <CartContext.Provider
-            value={{ items, addItem, removeItem, updateItemType, updateRentalMonths, clearCart, isInCart }}
+            value={{
+                items,
+                addItem,
+                removeItem,
+                updateItemType,
+                updateRentalMonths,
+                syncPrices,
+                clearCart,
+                isInCart,
+                getCartItem,
+            }}
         >
             {children}
         </CartContext.Provider>

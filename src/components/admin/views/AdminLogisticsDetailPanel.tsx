@@ -239,6 +239,7 @@ const ORDERED_STATUSES: LogisticsQuoteStatus[] = [
 interface AdminLogisticsDetailPanelProps {
     quote: SerializedLogisticsQuote;
     partnerVehicles?: PartnerVehicleItem[];
+    consultPhone?: string;
     onBack: () => void;
     onOpenSurvey?: (id: string) => void;
     onQuoteUpdated: (updated: SerializedLogisticsQuote) => void;
@@ -248,6 +249,7 @@ interface AdminLogisticsDetailPanelProps {
 export default function AdminLogisticsDetailPanel({
     quote,
     partnerVehicles = [],
+    consultPhone,
     onBack,
     onOpenSurvey,
     onQuoteUpdated,
@@ -603,7 +605,7 @@ export default function AdminLogisticsDetailPanel({
 
     const handleGenerateReplyTemplate = async () => {
         const companyName = settings?.companyName || '(주)아츠팩토리';
-        const companyPhone = settings?.phone || '062-224-0801';
+        const companyPhone = consultPhone || settings?.phone || '062-224-0801';
         const scheduleText = confirmedDate || quote.desired_schedule_date || '협의 후 확정';
         const returnLine = returnDate ? `\n- 예정 철수일: ${returnDate}` : '';
         const surveyNotice = quote.requires_site_survey
@@ -1850,13 +1852,15 @@ ${companyName} 아트물류 전담팀입니다.
                             <Copy className="w-3.5 h-3.5" />
                             답변 복사
                         </button>
-                        <a
-                            href={mailtoHref}
-                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold transition-colors"
-                        >
-                            <Mail className="w-3.5 h-3.5" />
-                            이메일 앱 열기
-                        </a>
+                        {quote.email && (
+                            <a
+                                href={mailtoHref}
+                                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold transition-colors"
+                            >
+                                <Mail className="w-3.5 h-3.5" />
+                                이메일 앱 열기
+                            </a>
+                        )}
                         <a
                             href={`tel:${quote.phone}`}
                             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold transition-colors"
@@ -2199,11 +2203,14 @@ ${companyName} 아트물류 전담팀입니다.
                                         destDetail: destDetailAddress,
                                     }}
                                     contractSignature={
-                                        quote.contract?.signature_data_url
+                                        (quote.contract?.signature_data_url || quote.contract?.signature_storage_url)
                                             ? {
                                                   signerName: quote.contract.signer_name,
                                                   signedAt: quote.contract.signed_at,
-                                                  signatureDataUrl: quote.contract.signature_data_url,
+                                                  signatureDataUrl:
+                                                      quote.contract.signature_data_url ||
+                                                      quote.contract.signature_storage_url ||
+                                                      '',
                                               }
                                             : undefined
                                     }

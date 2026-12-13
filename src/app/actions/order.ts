@@ -17,7 +17,7 @@ import {
     asCleanString,
     getErrorMessage,
 } from "@/lib/auth-guards";
-import { notifyAdmins } from "@/lib/notifications";
+import { notifyAdmins, createNotificationInternal } from "@/lib/notifications";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 interface CreateOrderParams {
@@ -216,7 +216,7 @@ export async function createOrder(params: CreateOrderParams) {
             type: 'order',
             title: sessionUserId ? '신규 주문이 접수되었습니다.' : '신규 비회원 주문이 접수되었습니다.',
             message: `${depositorName}님이 총 ${total_amount.toLocaleString()}원 주문을 신청했습니다.`,
-            link: '/admin',
+            link: '/admin?tab=orders',
         });
 
         revalidatePath('/admin');
@@ -294,6 +294,9 @@ export async function confirmDeposit(orderId: string) {
         const now = new Date();
         const nextPaymentDue = addDaysSafe(now, 30);
 
+        let confirmedOrderUserId: string | null = null;
+        let confirmedOrderNumber = '';
+
         const applyConfirmation = async (session?: mongoose.ClientSession) => {
             const opt = session ? { session } : {};
             const order = await Order.findOneAndUpdate(
@@ -304,6 +307,8 @@ export async function confirmDeposit(orderId: string) {
             if (!order) {
                 throw new Error("NOT_PENDING");
             }
+            confirmedOrderUserId = order.user_id ? order.user_id.toString() : null;
+            confirmedOrderNumber = order.order_number || '';
 
             for (const item of order.items) {
                 if (item.type === 'rental') {
@@ -375,6 +380,16 @@ export async function confirmDeposit(orderId: string) {
             await dbSession.endSession();
         }
 
+        if (confirmedOrderUserId) {
+            await createNotificationInternal({
+                recipient_id: confirmedOrderUserId,
+                type: 'order',
+                title: '입금이 확인되었습니다.',
+                message: `주문(${confirmedOrderNumber || orderId.slice(-6)})의 입금이 확인되어 배송·설치 준비가 시작됩니다.`,
+                link: '/mypage',
+            });
+        }
+
         revalidatePath('/admin');
         revalidatePath('/mypage');
         revalidatePath('/gallery');
@@ -401,6 +416,17 @@ export async function updateOrderStatus(
             return { success: false, error: "유효하지 않은 주문 상태입니다." };
         }
 
+        const existing = await Order.findById(orderId)
+            .select('status user_id order_number')
+            .lean<{ status: string; user_id?: { toString(): string } | null; order_number?: string } | null>();
+        if (!existing) return { success: false, error: "주문을 찾을 수 없습니다." };
+        if (existing.status === 'cancelled' && status !== 'cancelled') {
+            return {
+                success: false,
+                error: "이미 취소되어 작품 예약이 해제된 주문은 다시 활성화할 수 없습니다. 신규 주문으로 진행해 주세요.",
+            };
+        }
+
         const updateSet: Record<string, unknown> = { status };
         if (status === 'shipping') updateSet.shipped_at = new Date();
         if (status === 'completed') updateSet.delivered_at = new Date();
@@ -411,6 +437,16 @@ export async function updateOrderStatus(
             { new: true, runValidators: true }
         );
         if (!order) return { success: false, error: "주문을 찾을 수 없습니다." };
+
+        if (existing.user_id && (status === 'shipping' || status === 'completed')) {
+            await createNotificationInternal({
+                recipient_id: existing.user_id.toString(),
+                type: 'order',
+                title: status === 'shipping' ? '작품 배송이 시작되었습니다.' : '작품 배송·설치가 완료되었습니다.',
+                message: `주문(${existing.order_number || orderId.slice(-6)})의 진행 상태가 업데이트되었습니다.`,
+                link: '/mypage',
+            });
+        }
 
         // 주문 취소 시 선점되었던 작품 상태 복구
         if (status === 'cancelled') {

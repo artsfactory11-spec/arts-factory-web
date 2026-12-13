@@ -8,6 +8,7 @@ import { Menu, X, User, Heart, LogOut, ShieldCheck, Palette, Search, ShoppingBag
 import NotificationBell from './NotificationBell';
 import { useSession, signOut } from 'next-auth/react';
 import { useCart } from '@/context/CartContext';
+import { useGuestWishlistIds } from '@/lib/guest-wishlist';
 
 function UserActions() {
     const { data: session } = useSession();
@@ -84,6 +85,8 @@ export default function Navbar() {
     const { data: session } = useSession();
     const { items: cartItems } = useCart();
     const cartCount = cartItems.length;
+    const guestWishlistCount = useGuestWishlistIds().length;
+    const wishlistBadgeCount = !session ? guestWishlistCount : 0;
     const [scrolled, setScrolled] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -156,7 +159,7 @@ export default function Navbar() {
                     })}
                     <div className="flex items-center gap-4">
                         <Link
-                            href="/gallery"
+                            href="/gallery?focus=search"
                             className="text-gray-600 hover:text-charcoal transition-colors"
                             title="작품 검색"
                             aria-label="작품 검색"
@@ -179,11 +182,16 @@ export default function Navbar() {
                         </Link>
                         <Link
                             href="/gallery/wishlist"
-                            className="text-gray-600 hover:text-charcoal transition-colors"
+                            className="relative text-gray-600 hover:text-charcoal transition-colors"
                             title="찜한 작품 보기"
                             aria-label="찜한 작품 보기"
                         >
                             <Heart className="w-5 h-5" />
+                            {wishlistBadgeCount > 0 && (
+                                <span className="absolute -top-1.5 -right-2 min-w-[17px] h-[17px] px-1 rounded-full bg-charcoal text-white text-[10px] font-black flex items-center justify-center">
+                                    {wishlistBadgeCount > 9 ? '9+' : wishlistBadgeCount}
+                                </span>
+                            )}
                         </Link>
                         <NotificationBell />
                         <Link
@@ -198,7 +206,7 @@ export default function Navbar() {
                 {/* Mobile Quick Actions + Toggle */}
                 <div className="flex items-center gap-2.5 md:hidden">
                     <Link
-                        href="/gallery"
+                        href="/gallery?focus=search"
                         className="text-gray-700 hover:text-charcoal p-1.5"
                         aria-label="작품 검색"
                     >
@@ -219,10 +227,15 @@ export default function Navbar() {
                     </Link>
                     <Link
                         href="/gallery/wishlist"
-                        className="text-gray-700 hover:text-charcoal p-1.5"
+                        className="relative text-gray-700 hover:text-charcoal p-1.5"
                         aria-label="찜한 작품 보기"
                     >
                         <Heart className="w-5 h-5" />
+                        {wishlistBadgeCount > 0 && (
+                            <span className="absolute top-0 right-0 min-w-[16px] h-[16px] px-1 rounded-full bg-charcoal text-white text-[10px] font-black flex items-center justify-center">
+                                {wishlistBadgeCount > 9 ? '9+' : wishlistBadgeCount}
+                            </span>
+                        )}
                     </Link>
                     <button
                         type="button"

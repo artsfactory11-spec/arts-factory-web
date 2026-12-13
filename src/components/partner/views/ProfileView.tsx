@@ -2,7 +2,10 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
-import { uploadImageAsWebP } from '@/lib/upload';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
+import { useToast } from '@/components/common/UIProvider';
 import {
     Mail,
     Phone,
@@ -17,11 +20,23 @@ import {
     Globe,
     Video,
     Landmark,
+    ExternalLink,
 } from 'lucide-react';
 import { updateArtistProfile, getArtistProfileById } from '@/app/actions/user';
 
+function normalizeUrlInput(raw: string): string {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return `https://${trimmed}`;
+}
+
 const ProfileView = ({ artistId }: { artistId: string }) => {
-    const [loading, setLoading] = useState(true);
+    const router = useRouter();
+    const toast = useToast();
+    const [initialLoading, setInitialLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [uploadingType, setUploadingType] = useState<'avatar' | 'signature' | null>(null);
     const [success, setSuccess] = useState(false);
     const [error, setError] = useState('');
     const [avatarPreview, setAvatarPreview] = useState<string>("");
@@ -86,7 +101,7 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                 setAvatarPreview(a.avatar_url || '');
                 setSignaturePreview(a.signature_url || null);
             }
-            if (active) setLoading(false);
+            if (active) setInitialLoading(false);
         };
         fetchProfile();
         return () => {
@@ -117,7 +132,8 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        setLoading(true);
+        const prevUrl = type === 'avatar' ? avatarPreview : signaturePreview;
+        setUploadingType(type);
         setError('');
         try {
             const { downloadURL } = await uploadImageAsWebP(file, 'profiles', {
@@ -125,24 +141,42 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                 maxWidthOrHeight: 800
             });
 
+            const res = await updateArtistProfile(artistId, {
+                [type === 'avatar' ? 'avatar_url' : 'signature_url']: downloadURL
+            });
+            if (!res.success) {
+                await deleteStorageFileByUrl(downloadURL);
+                throw new Error(res.error || '이미지 저장에 실패했습니다.');
+            }
+
             if (type === 'avatar') setAvatarPreview(downloadURL);
             else setSignaturePreview(downloadURL);
 
-            await updateArtistProfile(artistId, {
-                [type === 'avatar' ? 'avatar_url' : 'signature_url']: downloadURL
-            });
+            if (prevUrl && prevUrl !== downloadURL) {
+                deleteStorageFileByUrl(prevUrl).catch(() => {});
+            }
+            toast.success(type === 'avatar' ? '프로필 사진이 변경되었습니다.' : '작가 서명이 등록되었습니다.');
+            router.refresh();
         } catch (err: unknown) {
             console.error("Image upload failed:", err);
-            setError(err instanceof Error ? err.message : '이미지 업로드에 실패했습니다.');
+            const msg = err instanceof Error ? err.message : '이미지 업로드에 실패했습니다.';
+            setError(msg);
+            toast.error(msg);
         } finally {
-            setLoading(false);
+            setUploadingType(null);
+            e.target.value = '';
         }
     };
 
     const handleSave = async () => {
-        setLoading(true);
+        setSaving(true);
         setError('');
         try {
+            const normalizedInsta = normalizeUrlInput(profile.instagram);
+            const normalizedYoutube = normalizeUrlInput(profile.youtube);
+            const normalizedBlog = normalizeUrlInput(profile.blog);
+            const normalizedTiktok = normalizeUrlInput(profile.tiktok);
+
             const res = await updateArtistProfile(artistId, {
                 name: profile.name,
                 email: profile.email,
@@ -152,26 +186,45 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                 activity_region: profile.activity.region,
                 activity_material: profile.activity.material,
                 activity_exhibitions: profile.activity.exhibitions,
-                instagram_url: profile.instagram,
-                youtube_url: profile.youtube,
-                blog_url: profile.blog,
-                tiktok_url: profile.tiktok,
+                instagram_url: normalizedInsta,
+                youtube_url: normalizedYoutube,
+                blog_url: normalizedBlog,
+                tiktok_url: normalizedTiktok,
                 settlement_bank: profile.settlementBank,
             });
 
             if (res.success) {
+                setProfile((prev) => ({
+                    ...prev,
+                    instagram: normalizedInsta,
+                    youtube: normalizedYoutube,
+                    blog: normalizedBlog,
+                    tiktok: normalizedTiktok,
+                }));
                 setSuccess(true);
+                toast.success('작가 프로필 및 정산 정보가 저장되었습니다.');
+                router.refresh();
                 setTimeout(() => setSuccess(false), 3000);
             } else {
                 setError(res.error || '프로필 저장에 실패했습니다.');
+                toast.error(res.error || '프로필 저장에 실패했습니다.');
             }
         } catch (err: unknown) {
             console.error("Failed to save profile:", err);
             setError('프로필 저장 중 오류가 발생했습니다.');
         } finally {
-            setLoading(false);
+            setSaving(false);
         }
     };
+
+    if (initialLoading) {
+        return (
+            <div className="w-full h-64 flex flex-col items-center justify-center gap-3">
+                <Loader2 className="w-8 h-8 animate-spin text-black" />
+                <p className="text-sm text-gray-600 font-medium">작가 프로필을 불러오는 중입니다...</p>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -201,7 +254,11 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                     </div>
                                 )}
                                 <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <Camera className="w-6 h-6 text-white" />
+                                    {uploadingType === 'avatar' ? (
+                                        <Loader2 className="w-6 h-6 text-white animate-spin" />
+                                    ) : (
+                                        <Camera className="w-6 h-6 text-white" />
+                                    )}
                                 </div>
                             </div>
                             <button
@@ -224,6 +281,14 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
 
                         <h3 className="text-xl font-bold text-gray-900 mt-6">{profile.name} 작가</h3>
                         <p className="text-gray-700 text-sm mt-1">{profile.specialty}</p>
+
+                        <Link
+                            href={`/artists/${artistId}`}
+                            target="_blank"
+                            className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-gray-100 hover:bg-black hover:text-white text-xs font-bold text-gray-800 transition-colors"
+                        >
+                            내 공개 포트폴리오 보기 <ExternalLink className="w-3.5 h-3.5" />
+                        </Link>
 
                         {/* Signature Upload Area */}
                         <div className="mt-8 w-full">
@@ -295,81 +360,6 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                 />
                             </div>
                         </div>
-                        {/* 정산 계좌 및 세무 정보 */}
-                        <div className="mt-10 pt-8 border-t border-gray-100">
-                            <div className="flex items-center gap-2 mb-2">
-                                <Landmark className="w-5 h-5 text-gray-800" />
-                                <h4 className="text-base font-bold text-gray-900">정산 계좌 및 세무 정보</h4>
-                            </div>
-                            <p className="text-xs text-gray-600 mb-6">
-                                작품 판매·렌탈 수익 정산 시 입금받을 계좌 정보입니다. (본인과 관리자만 확인할 수 있습니다)
-                            </p>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                <div className="space-y-2">
-                                    <label htmlFor="bank-name" className="text-xs font-bold text-gray-700 ml-1">은행명</label>
-                                    <input
-                                        type="text"
-                                        id="bank-name"
-                                        name="bank.bankName"
-                                        value={profile.settlementBank.bankName}
-                                        onChange={handleInputChange}
-                                        placeholder="예: 국민은행, 신한은행, 기업은행"
-                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <label htmlFor="bank-holder" className="text-xs font-bold text-gray-700 ml-1">예금주</label>
-                                    <input
-                                        type="text"
-                                        id="bank-holder"
-                                        name="bank.accountHolder"
-                                        value={profile.settlementBank.accountHolder}
-                                        onChange={handleInputChange}
-                                        placeholder="작가 본인 또는 사업자 예금주명"
-                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <label htmlFor="bank-account" className="text-xs font-bold text-gray-700 ml-1">계좌번호</label>
-                                    <input
-                                        type="text"
-                                        id="bank-account"
-                                        name="bank.accountNumber"
-                                        value={profile.settlementBank.accountNumber}
-                                        onChange={handleInputChange}
-                                        placeholder="하이픈(-) 포함 또는 숫자만 입력"
-                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all font-mono"
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <label htmlFor="bank-tax-type" className="text-xs font-bold text-gray-700 ml-1">세무 정산 구분</label>
-                                    <select
-                                        id="bank-tax-type"
-                                        name="bank.taxType"
-                                        value={profile.settlementBank.taxType}
-                                        onChange={handleInputChange}
-                                        className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all"
-                                    >
-                                        <option value="individual_33">개인 작가 (사업소득 3.3% 원천징수)</option>
-                                        <option value="business_vat">개인/법인 사업자 (세금계산서 발행)</option>
-                                    </select>
-                                </div>
-                                {profile.settlementBank.taxType === 'business_vat' && (
-                                    <div className="md:col-span-2 space-y-2">
-                                        <label htmlFor="bank-biz-no" className="text-xs font-bold text-gray-700 ml-1">사업자등록번호 (선택)</label>
-                                        <input
-                                            type="text"
-                                            id="bank-biz-no"
-                                            name="bank.businessNumber"
-                                            value={profile.settlementBank.businessNumber}
-                                            onChange={handleInputChange}
-                                            placeholder="000-00-00000"
-                                            className="w-full px-4 py-3.5 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-sm text-gray-900 outline-none transition-all font-mono"
-                                        />
-                                    </div>
-                                )}
-                            </div>
-                        </div>
                     </div>
                 </div>
 
@@ -381,13 +371,13 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                             <button
                                 type="button"
                                 onClick={handleSave}
-                                disabled={loading}
+                                disabled={saving}
                                 className="flex items-center gap-2 px-6 py-3 bg-black text-white rounded-xl text-sm font-bold hover:bg-gray-800 active:scale-95 transition-all shadow-xl shadow-gray-200 disabled:bg-gray-300"
                             >
-                                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> :
+                                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> :
                                     success ? <CheckCircle2 className="w-4 h-4 text-green-400" /> :
                                         <Save className="w-4 h-4" />}
-                                {success ? '저장됨' : '변경사항 저장'}
+                                {success ? '저장됨' : saving ? '저장 중...' : '변경사항 저장'}
                             </button>
                         </div>
 
@@ -597,6 +587,20 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                         />
                                     </div>
                                 )}
+                            </div>
+
+                            <div className="mt-8 pt-6 border-t border-gray-100 flex justify-end">
+                                <button
+                                    type="button"
+                                    onClick={handleSave}
+                                    disabled={saving}
+                                    className="flex items-center gap-2 px-7 py-3.5 bg-black text-white rounded-xl text-sm font-bold hover:bg-gray-800 active:scale-95 transition-all shadow-lg shadow-gray-200 disabled:bg-gray-300"
+                                >
+                                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> :
+                                        success ? <CheckCircle2 className="w-4 h-4 text-green-400" /> :
+                                            <Save className="w-4 h-4" />}
+                                    {success ? '저장 완료' : saving ? '저장 중...' : '프로필 · 정산 정보 저장하기'}
+                                </button>
                             </div>
                         </div>
                     </div>

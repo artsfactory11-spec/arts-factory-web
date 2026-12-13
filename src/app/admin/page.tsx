@@ -4,6 +4,8 @@ import dbConnect from "@/lib/mongodb";
 import Artwork from "@/models/Artwork";
 import User from "@/models/User";
 import Order from "@/models/Order";
+import Inquiry from "@/models/Inquiry";
+import Subscription from "@/models/Subscription";
 import LogisticsQuote from "@/models/LogisticsQuote";
 import AdminDashboard from "@/components/admin/AdminDashboard";
 import { getServerSession } from "next-auth";
@@ -13,8 +15,11 @@ import { SAFE_USER_PROJECTION } from "@/lib/auth-guards";
 
 export default async function AdminPage() {
     const session = await getServerSession(authOptions);
-    if (!session?.user || session.user.role !== 'admin') {
+    if (!session?.user) {
         redirect('/admin/login');
+    }
+    if (session.user.role !== 'admin') {
+        redirect('/admin/login?error=AccessDenied');
     }
 
     const conn = await dbConnect();
@@ -47,38 +52,61 @@ export default async function AdminPage() {
     const now = new Date();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const [artworkRes, userRes, totalArtworks, pendingArtworks, totalArtists, pendingArtists, pendingLogistics, revenueAgg] =
-        await Promise.all([
-            Artwork.find({}).sort({ createdAt: -1 }).limit(300).populate('artist_id', 'name').lean(),
-            User.find({ role: { $in: ['partner', 'user'] } })
-                .select(SAFE_USER_PROJECTION)
-                .sort({ createdAt: -1 })
-                .limit(300)
-                .lean(),
-            Artwork.countDocuments({}),
-            Artwork.countDocuments({ status: 'pending' }),
-            User.countDocuments({ role: 'partner', status: 'approved' }),
-            User.countDocuments({ status: 'pending' }),
-            LogisticsQuote.countDocuments({ status: 'pending' }),
-            Order.aggregate([
-                {
-                    $match: {
-                        status: { $in: ['paid', 'shipping', 'completed'] },
-                        createdAt: { $gte: startOfMonth },
-                    },
+    const [
+        artworkRes,
+        partnerRes,
+        totalArtworks,
+        pendingArtworks,
+        totalArtists,
+        pendingArtists,
+        pendingLogistics,
+        pendingInquiries,
+        pendingOrders,
+        overdueSubscriptions,
+        revenueAgg,
+    ] = await Promise.all([
+        Artwork.find({ isDeleted: { $ne: true } })
+            .sort({ createdAt: -1 })
+            .limit(50)
+            .populate('artist_id', 'name')
+            .lean(),
+        User.find({
+            isDeleted: { $ne: true },
+            $or: [{ role: 'partner' }, { status: { $in: ['pending', 'rejected'] } }],
+        })
+            .select(SAFE_USER_PROJECTION)
+            .sort({ createdAt: -1 })
+            .lean(),
+        Artwork.countDocuments({ isDeleted: { $ne: true } }),
+        Artwork.countDocuments({ status: 'pending', isDeleted: { $ne: true } }),
+        User.countDocuments({ role: 'partner', status: 'approved', isDeleted: { $ne: true } }),
+        User.countDocuments({ status: 'pending', isDeleted: { $ne: true } }),
+        LogisticsQuote.countDocuments({ status: 'pending' }),
+        Inquiry.countDocuments({ status: 'pending' }),
+        Order.countDocuments({ status: 'pending_deposit' }),
+        Subscription.countDocuments({ status: { $in: ['pending_approve', 'overdue'] } }),
+        Order.aggregate([
+            {
+                $match: {
+                    status: { $in: ['paid', 'shipping', 'completed'] },
+                    createdAt: { $gte: startOfMonth },
                 },
-                { $group: { _id: null, total: { $sum: '$total_amount' } } },
-            ]),
-        ]);
+            },
+            { $group: { _id: null, total: { $sum: '$total_amount' } } },
+        ]),
+    ]);
 
     const formattedArtworks = JSON.parse(JSON.stringify(artworkRes));
-    const initialUsers = JSON.parse(JSON.stringify(userRes));
+    const initialUsers = JSON.parse(JSON.stringify(partnerRes));
     const stats = {
         totalArtworks,
         pendingArtworks,
         totalArtists,
         pendingArtists,
         pendingLogistics,
+        pendingInquiries,
+        pendingOrders,
+        overdueSubscriptions,
         monthlyRevenue: revenueAgg[0]?.total ?? 0,
     };
 

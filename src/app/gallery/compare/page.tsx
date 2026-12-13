@@ -7,11 +7,15 @@ import { ChevronLeft, X, Heart, Check, MessageSquare } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { toggleWishlist, getWishlist } from '@/app/actions/wishlist';
+import { toggleGuestWishlistId, useGuestWishlistIds } from '@/lib/guest-wishlist';
+import { useConfirm } from '@/components/common/UIProvider';
 import { useSession } from 'next-auth/react';
 
 export default function ComparePage() {
     const { compareList, removeFromCompare, clearCompare } = useCompare();
     const { data: session } = useSession();
+    const confirm = useConfirm();
+    const guestWishlistIds = useGuestWishlistIds();
     const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
     const [notice, setNotice] = useState<string | null>(null);
 
@@ -34,8 +38,9 @@ export default function ComparePage() {
 
     const handleSaveToWishlist = async (artworkId: string) => {
         if (!session) {
-            setNotice('위시리스트에 저장하려면 먼저 로그인해 주세요.');
-            setTimeout(() => setNotice(null), 3000);
+            const added = toggleGuestWishlistId(artworkId);
+            setNotice(added ? '위시리스트에 저장했습니다.' : '위시리스트에서 제거했습니다.');
+            setTimeout(() => setNotice(null), 2500);
             return;
         }
         const res = await toggleWishlist(artworkId);
@@ -47,6 +52,16 @@ export default function ComparePage() {
             setNotice(res.error || '처리 중 오류가 발생했습니다.');
             setTimeout(() => setNotice(null), 3000);
         }
+    };
+
+    const handleClearCompare = async () => {
+        const ok = await confirm({
+            title: '비교 목록 전체 비우기',
+            message: `비교 중인 ${compareList.length}점의 작품을 모두 비우시겠습니까?`,
+            confirmText: '모두 비우기',
+            danger: true,
+        });
+        if (ok) clearCompare();
     };
 
     const bulkInquiryItems = compareList
@@ -105,7 +120,7 @@ export default function ComparePage() {
                         </Link>
                         <button
                             type="button"
-                            onClick={clearCompare}
+                            onClick={handleClearCompare}
                             className="text-xs font-bold text-red-500 hover:text-red-600 px-3 py-2 rounded-full border border-red-100 hover:bg-red-50 transition-colors"
                         >
                             목록 전체 비우기
@@ -122,7 +137,7 @@ export default function ComparePage() {
                 {/* Responsive Compare Grid */}
                 <div className={`grid gap-8 items-start ${gridColsClass}`}>
                     {compareList.map((art) => {
-                        const isSaved = Boolean(savedIds[art._id]);
+                        const isSaved = session ? Boolean(savedIds[art._id]) : guestWishlistIds.includes(art._id);
                         return (
                             <motion.div
                                 key={art._id}

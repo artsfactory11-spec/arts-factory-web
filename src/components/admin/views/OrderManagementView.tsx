@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import {
     getAdminOrders,
     confirmDeposit as confirmDepositAction,
@@ -8,7 +9,7 @@ import {
     updateOrderTracking,
 } from '@/app/actions/order';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
-import { Truck, Check, Search, Download } from 'lucide-react';
+import { Truck, Check, Search, Download, Eye, X, Loader2 } from 'lucide-react';
 
 interface OrderItem {
     _id: string;
@@ -25,7 +26,7 @@ interface OrderItem {
     user_id?: { name?: string; email?: string } | null;
     items: {
         artwork_id?: { title?: string } | null;
-        artwork_snapshot?: { title?: string };
+        artwork_snapshot?: { title?: string; artist_name?: string };
         type: 'purchase' | 'rental';
         rental_months?: number;
         price: number;
@@ -48,14 +49,17 @@ const STATUS_LABELS: Record<OrderItem['status'], string> = {
 };
 
 export default function OrderManagementView() {
+    const router = useRouter();
     const toast = useToast();
     const confirm = useConfirm();
     const [orders, setOrders] = useState<OrderItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [busyId, setBusyId] = useState<string | null>(null);
     const [editingTrackingId, setEditingTrackingId] = useState<string | null>(null);
     const [trackingForm, setTrackingForm] = useState({ carrier: '', number: '' });
     const [statusFilter, setStatusFilter] = useState<'all' | OrderItem['status']>('all');
     const [searchQuery, setSearchQuery] = useState('');
+    const [detailOrder, setDetailOrder] = useState<OrderItem | null>(null);
 
     const loadOrders = useCallback(async () => {
         setIsLoading(true);
@@ -86,13 +90,16 @@ export default function OrderManagementView() {
             confirmText: '입금 확인',
         });
         if (!ok) return;
+        setBusyId(orderId);
         const res = await confirmDepositAction(orderId);
         if (res.success) {
             toast.success('입금 확인 처리되었습니다.');
-            loadOrders();
+            router.refresh();
+            await loadOrders();
         } else {
             toast.error(`처리 실패: ${res.error || '오류'}`);
         }
+        setBusyId(null);
     };
 
     const handleStatusChange = async (orderId: string, nextStatus: OrderItem['status']) => {
@@ -105,16 +112,20 @@ export default function OrderManagementView() {
             });
             if (!ok) return;
         }
+        setBusyId(orderId);
         const res = await updateOrderStatus(orderId, nextStatus);
         if (res.success) {
             toast.success(`주문 상태가 "${STATUS_LABELS[nextStatus]}"(으)로 변경되었습니다.`);
-            loadOrders();
+            router.refresh();
+            await loadOrders();
         } else {
             toast.error(`상태 변경 실패: ${res.error || '오류'}`);
         }
+        setBusyId(null);
     };
 
     const handleSaveTracking = async (orderId: string) => {
+        setBusyId(orderId);
         const res = await updateOrderTracking(orderId, {
             tracking_carrier: trackingForm.carrier,
             tracking_number: trackingForm.number,
@@ -122,10 +133,11 @@ export default function OrderManagementView() {
         if (res.success) {
             toast.success('운송장 정보가 저장되었습니다.');
             setEditingTrackingId(null);
-            loadOrders();
+            await loadOrders();
         } else {
             toast.error(res.error || '운송장 저장에 실패했습니다.');
         }
+        setBusyId(null);
     };
 
     const statusCounts = useMemo(() => {
@@ -171,8 +183,12 @@ export default function OrderManagementView() {
             toast.error('내보낼 주문 내역이 없습니다.');
             return;
         }
+        // CSV 수식 인젝션 방어 (=, +, -, @, 탭/개행 선행 문자 이스케이프)
         const escapeCell = (val: unknown) => {
-            const str = String(val ?? '').replace(/\r?\n/g, ' ');
+            let str = String(val ?? '').replace(/\r?\n/g, ' ');
+            if (/^[=+\-@\t\r]/.test(str)) {
+                str = `'${str}`;
+            }
             return `"${str.replace(/"/g, '""')}"`;
         };
         const headers = [
@@ -181,6 +197,7 @@ export default function OrderManagementView() {
             '상태',
             '회원구분',
             '주문자/수령인',
+            '이메일',
             '입금자명',
             '연락처',
             '작품목록',
@@ -188,9 +205,11 @@ export default function OrderManagementView() {
             '배송지',
             '운송사',
             '운송장번호',
+            '취소사유',
         ];
         const rows = filteredOrders.map((o) => {
             const buyerName = o.user_id?.name || o.shipping_address?.recipient || '비회원';
+            const buyerEmail = o.user_id?.email || o.guest_email || '';
             const titles = o.items
                 .map(
                     (it) =>
@@ -212,6 +231,7 @@ export default function OrderManagementView() {
                 STATUS_LABELS[o.status] || o.status,
                 o.user_id ? '회원' : '비회원',
                 buyerName,
+                buyerEmail,
                 o.depositor_name,
                 o.shipping_address?.phone || '',
                 titles,
@@ -219,6 +239,7 @@ export default function OrderManagementView() {
                 fullAddress,
                 o.tracking_carrier || '',
                 o.tracking_number || '',
+                o.cancellation_reason || '',
             ]
                 .map(escapeCell)
                 .join(',');
@@ -294,7 +315,7 @@ export default function OrderManagementView() {
             </div>
 
             <div className="bg-white rounded-2xl border border-gray-100 overflow-x-auto">
-                <table className="w-full text-left min-w-[880px]">
+                <table className="w-full text-left min-w-[920px]">
                     <thead className="bg-gray-50 border-b border-gray-100 text-xs uppercase text-gray-600 font-bold">
                         <tr>
                             <th className="px-5 py-4">주문번호/일시</th>
@@ -321,6 +342,13 @@ export default function OrderManagementView() {
                                         <div className="text-xs text-gray-600 mt-0.5">
                                             {new Date(order.createdAt).toLocaleDateString('ko-KR')}
                                         </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setDetailOrder(order)}
+                                            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-gray-600 hover:text-black underline"
+                                        >
+                                            <Eye className="w-3 h-3" /> 상세 보기
+                                        </button>
                                     </td>
                                     <td className="px-5 py-4">
                                         <div className="font-bold text-sm flex items-center gap-1.5">
@@ -350,7 +378,9 @@ export default function OrderManagementView() {
                                             {order.items.length > 1 && ` 외 ${order.items.length - 1}건`}
                                         </div>
                                         <div className="text-xs text-gray-600">
-                                            {order.items[0]?.type === 'rental' ? '렌탈' : '구매'}
+                                            {order.items[0]?.type === 'rental'
+                                                ? `렌탈 (${order.items[0]?.rental_months || 3}개월)`
+                                                : '구매'}
                                         </div>
                                     </td>
                                     <td className="px-5 py-4 font-bold whitespace-nowrap">
@@ -378,8 +408,9 @@ export default function OrderManagementView() {
                                                 <div className="flex gap-1">
                                                     <button
                                                         type="button"
+                                                        disabled={busyId === order._id}
                                                         onClick={() => handleSaveTracking(order._id)}
-                                                        className="px-2 py-1 bg-black text-white rounded text-xs font-bold inline-flex items-center gap-1"
+                                                        className="px-2 py-1 bg-black text-white rounded text-xs font-bold inline-flex items-center gap-1 disabled:opacity-40"
                                                     >
                                                         <Check className="w-3 h-3" /> 저장
                                                     </button>
@@ -437,22 +468,35 @@ export default function OrderManagementView() {
                                     <td className="px-5 py-4">
                                         <div className="flex items-center gap-2">
                                             {order.status === 'pending_deposit' && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleConfirmDeposit(order._id)}
-                                                    className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap"
-                                                >
-                                                    입금 확인
-                                                </button>
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        disabled={busyId === order._id}
+                                                        onClick={() => handleConfirmDeposit(order._id)}
+                                                        className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap disabled:opacity-40 inline-flex items-center gap-1"
+                                                    >
+                                                        {busyId === order._id && <Loader2 className="w-3 h-3 animate-spin" />}
+                                                        입금 확인
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={busyId === order._id}
+                                                        onClick={() => handleStatusChange(order._id, 'cancelled')}
+                                                        className="px-2.5 py-1.5 bg-gray-100 text-gray-700 text-xs font-bold rounded-lg hover:bg-red-50 hover:text-red-600 transition-colors whitespace-nowrap disabled:opacity-40"
+                                                    >
+                                                        취소
+                                                    </button>
+                                                </>
                                             )}
-                                            {order.status !== 'pending_deposit' && (
+                                            {order.status !== 'pending_deposit' && order.status !== 'cancelled' && (
                                                 <select
                                                     aria-label="주문 상태 변경"
+                                                    disabled={busyId === order._id}
                                                     value={order.status}
                                                     onChange={(e) =>
                                                         handleStatusChange(order._id, e.target.value as OrderItem['status'])
                                                     }
-                                                    className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white font-semibold"
+                                                    className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white font-semibold disabled:opacity-40"
                                                 >
                                                     <option value="paid">결제 완료</option>
                                                     <option value="shipping">배송 중</option>
@@ -460,14 +504,8 @@ export default function OrderManagementView() {
                                                     <option value="cancelled">취소됨</option>
                                                 </select>
                                             )}
-                                            {order.status === 'pending_deposit' && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleStatusChange(order._id, 'cancelled')}
-                                                    className="px-2.5 py-1.5 bg-gray-100 text-gray-700 text-xs font-bold rounded-lg hover:bg-red-50 hover:text-red-600 transition-colors whitespace-nowrap"
-                                                >
-                                                    취소
-                                                </button>
+                                            {order.status === 'cancelled' && (
+                                                <span className="text-xs text-gray-400 font-medium">취소 완료</span>
                                             )}
                                         </div>
                                     </td>
@@ -477,6 +515,98 @@ export default function OrderManagementView() {
                     </tbody>
                 </table>
             </div>
+
+            {/* 주문 상세 모달 (다건 품목 · 전체 주소 · 비회원 이메일 · 취소 사유 확인) */}
+            {detailOrder && (
+                <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[88vh] overflow-y-auto">
+                        <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-4">
+                            <div>
+                                <span className="font-mono text-xs font-bold text-gray-500">
+                                    {detailOrder.order_number || detailOrder._id}
+                                </span>
+                                <h3 className="text-xl font-bold text-gray-900 mt-0.5">
+                                    주문 상세 ({detailOrder.items.length}점 · {STATUS_LABELS[detailOrder.status]})
+                                </h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setDetailOrder(null)}
+                                aria-label="닫기"
+                                className="p-1.5 text-gray-400 hover:text-black rounded-lg"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <div className="space-y-2 text-xs sm:text-sm">
+                            <p>
+                                <strong>주문자:</strong>{' '}
+                                {detailOrder.user_id?.name || detailOrder.shipping_address?.recipient || '비회원'}{' '}
+                                {!detailOrder.user_id && '(비회원)'}
+                            </p>
+                            <p>
+                                <strong>이메일:</strong>{' '}
+                                {detailOrder.user_id?.email || detailOrder.guest_email || '미입력'}
+                            </p>
+                            <p>
+                                <strong>입금자명:</strong> {detailOrder.depositor_name}
+                            </p>
+                            <p>
+                                <strong>연락처:</strong> {detailOrder.shipping_address?.phone || '-'}
+                            </p>
+                            <p>
+                                <strong>전체 배송지:</strong>{' '}
+                                {detailOrder.shipping_address?.zipCode ? `(${detailOrder.shipping_address.zipCode}) ` : ''}
+                                {detailOrder.shipping_address?.address || '-'}{' '}
+                                {detailOrder.shipping_address?.detailAddress || ''}
+                            </p>
+                            {detailOrder.cancellation_reason && (
+                                <p className="text-red-700 bg-red-50 p-3 rounded-xl">
+                                    <strong>취소 사유:</strong> {detailOrder.cancellation_reason}
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="space-y-2 border-t border-gray-100 pt-4">
+                            <h4 className="text-xs font-bold text-gray-500 uppercase">주문 작품 전체 목록</h4>
+                            <div className="divide-y divide-gray-100 bg-gray-50 rounded-2xl px-4">
+                                {detailOrder.items.map((it, idx) => (
+                                    <div key={idx} className="py-3 flex items-center justify-between gap-3 text-sm">
+                                        <div>
+                                            <p className="font-bold text-gray-900">
+                                                {it.artwork_id?.title || it.artwork_snapshot?.title || '삭제된 작품'}
+                                            </p>
+                                            <p className="text-xs text-gray-600">
+                                                {it.type === 'rental'
+                                                    ? `월 렌탈 (${it.rental_months || 3}개월 약정)`
+                                                    : '원화 구매'}
+                                            </p>
+                                        </div>
+                                        <span className="font-bold text-gray-900 whitespace-nowrap">
+                                            {Number(it.price || 0).toLocaleString()}원
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="flex justify-between items-center pt-2 text-base font-black text-black">
+                                <span>총 결제 금액</span>
+                                <span>{detailOrder.total_amount.toLocaleString()}원</span>
+                            </div>
+                        </div>
+
+                        <div className="flex justify-end">
+                            <button
+                                type="button"
+                                onClick={() => setDetailOrder(null)}
+                                className="px-6 py-2.5 bg-black text-white rounded-xl text-xs font-bold hover:bg-gray-800"
+                            >
+                                닫기
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

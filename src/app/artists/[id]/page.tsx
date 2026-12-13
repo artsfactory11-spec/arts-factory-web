@@ -4,7 +4,8 @@ import { fetchPublicArtistById, fetchSiteSettings } from "@/lib/queries";
 import { getArtworks } from "@/app/actions/gallery";
 import Link from "next/link";
 import NextImage from "next/image";
-import { ChevronLeft, Instagram, MapPin, Palette, History } from "lucide-react";
+import { notFound } from "next/navigation";
+import { ChevronLeft, Instagram, MapPin, Palette, History, Youtube, Globe } from "lucide-react";
 import { Metadata, ResolvingMetadata } from "next";
 import ArtistInquiryButton from "@/components/artist/ArtistInquiryButton";
 import ArtistArtworksGrid from "@/components/artist/ArtistArtworksGrid";
@@ -44,14 +45,7 @@ export default async function ArtistPortfolioPage({ params }: Props) {
     ]);
 
     if (!artist) {
-        return (
-            <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
-                <h1 className="text-3xl font-black tracking-tighter mb-4 text-black text-center">작가를 찾을 수 없습니다</h1>
-                <Link href="/artists" className="text-gray-600 hover:text-black transition-colors font-bold text-sm border-b border-transparent hover:border-black pb-1">
-                    작가 목록으로 돌아가기
-                </Link>
-            </div>
-        );
+        notFound();
     }
 
     const artworks = artworkRes.success ? artworkRes.artworks : [];
@@ -156,9 +150,39 @@ export default async function ArtistPortfolioPage({ params }: Props) {
                             )}
                         </div>
 
-                        <div className="flex flex-wrap gap-4 pt-4">
+                        <div className="flex flex-wrap gap-3 pt-4">
                             <ArtistInquiryButton artistId={artist._id} artistName={artist.name} />
-                            {officialInstagram && (
+                            {artist.instagram_url && (
+                                <a
+                                    href={artist.instagram_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-6 py-4 bg-white border border-gray-200 text-black rounded-full text-xs sm:text-sm font-bold text-center hover:border-black transition-all flex items-center justify-center gap-2"
+                                >
+                                    <Instagram size={15} /> 작가 인스타그램
+                                </a>
+                            )}
+                            {artist.youtube_url && (
+                                <a
+                                    href={artist.youtube_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-6 py-4 bg-white border border-gray-200 text-black rounded-full text-xs sm:text-sm font-bold text-center hover:border-black transition-all flex items-center justify-center gap-2"
+                                >
+                                    <Youtube size={15} /> 유튜브
+                                </a>
+                            )}
+                            {artist.blog_url && (
+                                <a
+                                    href={artist.blog_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-6 py-4 bg-white border border-gray-200 text-black rounded-full text-xs sm:text-sm font-bold text-center hover:border-black transition-all flex items-center justify-center gap-2"
+                                >
+                                    <Globe size={15} /> 포트폴리오 · 블로그
+                                </a>
+                            )}
+                            {!artist.instagram_url && officialInstagram && (
                                 <a
                                     href={officialInstagram}
                                     target="_blank"

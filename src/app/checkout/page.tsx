@@ -148,15 +148,18 @@ function CheckoutContent() {
     const totalPrice = checkoutItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
     const hasRentalItem = checkoutItems.some((it) => it.type === 'rental');
 
+    const hasZeroPrice = checkoutItems.some((it) => !it.price || it.price <= 0);
     const isUnavailable = isCartMode
-        ? checkoutItems.length === 0
+        ? checkoutItems.length === 0 || hasZeroPrice
         : !isArtworkLoading &&
           (!artworkId ||
               !singleType ||
               !artwork ||
+              hasZeroPrice ||
               (artwork.rental_status && artwork.rental_status !== 'available'));
 
     if (isUnavailable && step !== 'success') {
+        const zeroPriceBlocked = !isCartMode && Boolean(artwork && hasZeroPrice);
         return (
             <div className="max-w-md mx-auto py-24 px-6 text-center">
                 <div className="bg-white rounded-[36px] p-10 border border-gray-100 shadow-lg space-y-6">
@@ -164,21 +167,49 @@ function CheckoutContent() {
                         <AlertCircle className="w-8 h-8" />
                     </div>
                     <h1 className="text-2xl font-serif text-charcoal">
-                        {isCartMode ? '장바구니가 비어 있습니다' : '주문할 수 없는 작품입니다'}
+                        {zeroPriceBlocked
+                            ? '가격 별도 문의 작품입니다'
+                            : isCartMode
+                            ? checkoutItems.length === 0
+                                ? '장바구니가 비어 있습니다'
+                                : '장바구니에 주문 불가 작품이 있습니다'
+                            : '주문할 수 없는 작품입니다'}
                     </h1>
                     <p className="text-sm text-gray-600 leading-relaxed">
-                        {isCartMode
-                            ? '장바구니에 담긴 작품이 없습니다. 갤러리에서 원하시는 작품을 먼저 담아 주세요.'
+                        {zeroPriceBlocked
+                            ? '선택하신 작품은 큐레이터 상담을 통해 별도 가격을 안내드리는 작품입니다. 1:1 문의로 남겨주시면 신속히 안내해 드리겠습니다.'
+                            : isCartMode
+                            ? checkoutItems.length === 0
+                                ? '장바구니에 담긴 작품이 없습니다. 갤러리에서 원하시는 작품을 먼저 담아 주세요.'
+                                : '가격 별도 문의 작품이 포함되어 있습니다. 장바구니에서 정리하신 뒤 주문을 진행해 주세요.'
                             : !artworkId || !singleType
                             ? '선택된 작품 정보가 없습니다. 갤러리에서 원하시는 작품을 먼저 선택해 주세요.'
                             : '이미 렌탈·판매되었거나 현재 예약 진행 중인 작품입니다.'}
                     </p>
-                    <Link
-                        href="/gallery"
-                        className="inline-block px-8 py-3.5 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
-                    >
-                        갤러리로 이동하기
-                    </Link>
+                    <div className="flex flex-wrap justify-center gap-3">
+                        {zeroPriceBlocked && artwork ? (
+                            <Link
+                                href={`/inquiry?type=${singleType || 'purchase'}&items=${encodeURIComponent(artwork.title)}`}
+                                className="inline-block px-8 py-3.5 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
+                            >
+                                1:1 가격 상담 문의하기
+                            </Link>
+                        ) : isCartMode && checkoutItems.length > 0 ? (
+                            <Link
+                                href="/cart"
+                                className="inline-block px-8 py-3.5 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
+                            >
+                                장바구니로 돌아가기
+                            </Link>
+                        ) : (
+                            <Link
+                                href="/gallery"
+                                className="inline-block px-8 py-3.5 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
+                            >
+                                갤러리로 이동하기
+                            </Link>
+                        )}
+                    </div>
                 </div>
             </div>
         );
