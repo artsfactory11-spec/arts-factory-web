@@ -8,10 +8,10 @@ import MagazineClientView, { SerializedMagazine } from '@/components/magazine/Ma
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-    title: '매거진 & 공지사항 (컬렉티브)',
+    title: '매거진 · 소식',
     description: '예술공장(Arts Factory)이 전하는 현대 미술 아티스트 인터뷰, 전시 소식 및 공식 공지사항을 확인하세요.',
     openGraph: {
-        title: 'ARTS FACTORY | Magazine & Notices',
+        title: 'ARTS FACTORY | 매거진 · 소식',
         description: '예술공장이 전하는 예술가들의 이야기와 동시대 미술의 새로운 흐름',
         type: 'website',
     },
@@ -23,7 +23,6 @@ interface Props {
 
 export default async function MagazinePage({ searchParams }: Props) {
     const resolved = await searchParams;
-    const initialTab: 'magazine' | 'notice' = resolved.tab === 'notice' ? 'notice' : 'magazine';
     const noticeId = typeof resolved.id === 'string' && isValidObjectId(resolved.id) ? resolved.id : null;
 
     let initialMagazines: SerializedMagazine[] = [];
@@ -51,29 +50,39 @@ export default async function MagazinePage({ searchParams }: Props) {
         initialSelectedNotice = selectedRow ? JSON.parse(JSON.stringify(selectedRow)) : null;
     }
 
+    // 매거진 글이 없고 공지사항이 존재하면 자동으로 공지사항 탭을 기본 노출 (빈 화면 방지)
+    let initialTab: 'magazine' | 'notice' = 'magazine';
+    if (resolved.tab === 'notice' || noticeId) {
+        initialTab = 'notice';
+    } else if (resolved.tab === 'magazine') {
+        initialTab = 'magazine';
+    } else if (initialMagazines.length === 0 && initialNotices.length > 0) {
+        initialTab = 'notice';
+    }
+
     return (
         <main className="min-h-screen bg-white">
             {/* Premium Header */}
-            <header className="pt-32 pb-12 px-6 lg:px-12 bg-surface">
+            <header className="pt-24 sm:pt-32 pb-12 px-6 lg:px-12 bg-surface">
                 <div className="max-w-7xl mx-auto">
                     <div className="flex flex-col md:flex-row md:items-end justify-between gap-8">
                         <div>
-                            <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-6 block animate-in fade-in slide-in-from-bottom-2 duration-700">
+                            <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-4 block">
                                 아트팩토리 소식
                             </span>
-                            <h1 className="text-7xl md:text-8xl font-serif font-light tracking-tighter text-black mb-10 animate-in fade-in slide-in-from-bottom-3 duration-1000">
-                                컬렉티브
+                            <h1 className="text-5xl sm:text-7xl font-serif font-light tracking-tighter text-black mb-6">
+                                매거진 &amp; 공지
                             </h1>
-                            <p className="max-w-xl text-xl text-gray-600 font-serif italic leading-relaxed animate-in fade-in slide-in-from-bottom-4 duration-1000 delay-200">
-                                예술공장이 전하는 예술가들의 이야기와 <br />
-                                동시대 미술의 새로운 흐름을 제안합니다.
+                            <p className="max-w-xl text-base sm:text-xl text-gray-600 font-serif leading-relaxed">
+                                예술공장이 전하는 전시·아티스트 소식과 <br className="hidden sm:block" />
+                                주요 안내사항을 확인하실 수 있습니다.
                             </p>
                         </div>
                     </div>
                 </div>
             </header>
 
-            <section className="px-6 lg:px-12 py-20">
+            <section className="px-6 lg:px-12 py-14 sm:py-20">
                 <div className="max-w-7xl mx-auto">
                     <MagazineClientView
                         initialMagazines={initialMagazines}

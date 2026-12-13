@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from 'react';
+import Link from 'next/link';
+import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, CheckCircle2, Building2, User, Phone, Mail, MessageSquare } from 'lucide-react';
 import { createInquiry } from '@/app/actions/inquiry';
@@ -13,6 +15,7 @@ interface ArtistInquiryModalProps {
 }
 
 const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalProps) => {
+    const { data: session } = useSession();
     const [formData, setFormData] = useState({
         name: '',
         email: '',
@@ -21,13 +24,30 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
         message: '',
         type: 'general'
     });
+    const [agreedPrivacy, setAgreedPrivacy] = useState(false);
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const [errorMessage, setErrorMessage] = useState('');
+
+    const sessionUserKey = `${session?.user?.name || ''}|${session?.user?.email || ''}`;
+    const [syncedUserKey, setSyncedUserKey] = useState('');
+    if (session?.user && syncedUserKey !== sessionUserKey) {
+        setSyncedUserKey(sessionUserKey);
+        setFormData((prev) => ({
+            ...prev,
+            name: prev.name || session.user?.name || '',
+            email: prev.email || session.user?.email || '',
+        }));
+    }
 
     const dialogRef = useFocusTrap<HTMLDivElement>(isOpen, onClose);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!agreedPrivacy) {
+            setStatus('error');
+            setErrorMessage('개인정보 수집 및 이용에 동의해 주세요.');
+            return;
+        }
         setStatus('submitting');
         setErrorMessage('');
 
@@ -41,15 +61,17 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
 
         if (result.success) {
             setStatus('success');
-            setTimeout(() => {
-                onClose();
-                setStatus('idle');
-                setFormData({ name: '', email: '', phone: '', organization: '', message: '', type: 'general' });
-            }, 2500);
         } else {
             setStatus('error');
             setErrorMessage(result.error || '문의 접수 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
         }
+    };
+
+    const handleFinishClose = () => {
+        onClose();
+        setStatus('idle');
+        setAgreedPrivacy(false);
+        setFormData((prev) => ({ ...prev, message: '' }));
     };
 
     return (
@@ -85,11 +107,18 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
                                 >
                                     <CheckCircle2 className="w-12 h-12" />
                                 </motion.div>
-                                <h3 className="text-3xl font-bold tracking-tighter">문의가 완료되었습니다</h3>
-                                <p className="text-gray-700 font-light">
+                                <h3 className="text-2xl sm:text-3xl font-bold tracking-tight">문의가 정상 접수되었습니다</h3>
+                                <p className="text-gray-600 text-sm sm:text-base leading-relaxed">
                                     담당 큐레이터가 확인 후 <br />
-                                    빠른 시일 내에 연락드리겠습니다. 감사합니다.
+                                    영업일 기준 24시간 이내에 연락드리겠습니다.
                                 </p>
+                                <button
+                                    type="button"
+                                    onClick={handleFinishClose}
+                                    className="px-8 py-3.5 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
+                                >
+                                    확인
+                                </button>
                             </div>
                         ) : (
                             <div className="relative">
@@ -201,10 +230,26 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistName }: ArtistInquiryModalP
                                         </div>
                                     </div>
 
+                                    <label className="flex items-start gap-2.5 text-xs text-gray-600 cursor-pointer pt-1">
+                                        <input
+                                            type="checkbox"
+                                            checked={agreedPrivacy}
+                                            onChange={(e) => setAgreedPrivacy(e.target.checked)}
+                                            className="mt-0.5 w-4 h-4 rounded border-gray-300"
+                                        />
+                                        <span>
+                                            상담 회신을 위해{' '}
+                                            <Link href="/privacy" target="_blank" className="underline font-bold text-charcoal">
+                                                개인정보처리방침
+                                            </Link>
+                                            에 따른 개인정보 수집·이용에 동의합니다. (필수)
+                                        </span>
+                                    </label>
+
                                     <button
-                                        disabled={status === 'submitting'}
+                                        disabled={status === 'submitting' || !agreedPrivacy}
                                         type="submit"
-                                        className="w-full py-4 sm:py-5 bg-black text-white rounded-2xl font-black text-xs uppercase tracking-[0.3em] hover:bg-gray-800 disabled:bg-gray-300 transition-all flex items-center justify-center gap-2"
+                                        className="w-full py-4 sm:py-5 bg-black text-white rounded-2xl font-black text-sm hover:bg-gray-800 disabled:bg-gray-300 transition-all flex items-center justify-center gap-2"
                                     >
                                         {status === 'submitting' ? (
                                             <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />

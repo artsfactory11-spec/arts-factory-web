@@ -113,11 +113,12 @@ export default function ArtworkQRCode({ artworkId, title, artistName, price }: A
     return (
         <div className="relative">
             <button
+                type="button"
                 onClick={() => setIsOpen(true)}
-                className="flex items-center gap-3 px-6 py-3 bg-black text-white hover:bg-zinc-800 rounded-full text-xs sm:text-sm font-black uppercase tracking-widest transition-all shadow-lg shadow-black/10"
+                className="flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-black text-white hover:bg-zinc-800 rounded-full text-xs sm:text-sm font-bold transition-all shadow-md shadow-black/10"
             >
                 <QrCode className="w-3.5 h-3.5" />
-                View & Print QR
+                <span>QR 출력</span>
             </button>
 
             <AnimatePresence>
@@ -142,19 +143,20 @@ export default function ArtworkQRCode({ artworkId, title, artistName, price }: A
                             initial={{ opacity: 0, scale: 0.9, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-sm bg-white rounded-[40px] p-10 z-[70] shadow-2xl"
+                            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-sm bg-white rounded-[32px] sm:rounded-[40px] p-7 sm:p-10 z-[70] shadow-2xl"
                         >
-                            <button 
+                            <button
+                                type="button"
                                 onClick={() => setIsOpen(false)}
-                                className="absolute top-6 right-6 p-2 hover:bg-gray-100 rounded-full transition-colors"
+                                className="absolute top-5 right-5 p-2 hover:bg-gray-100 rounded-full transition-colors"
                                 aria-label="닫기"
                             >
                                 <X className="w-5 h-5" />
                             </button>
 
-                            <div className="text-center mb-8">
-                                <h3 className="text-lg font-black uppercase tracking-tight mb-1">{title}</h3>
-                                <p className="text-xs text-gray-600 font-bold uppercase tracking-[0.2em]">Artwork QR Code</p>
+                            <div className="text-center mb-6">
+                                <h3 className="text-lg font-black tracking-tight mb-1">{title}</h3>
+                                <p className="text-xs text-gray-600 font-bold">작품 QR 네임택</p>
                             </div>
 
                             <div className="flex justify-center mb-10 p-6 bg-white border border-gray-100 rounded-3xl" ref={qrRef}>
@@ -172,16 +174,17 @@ export default function ArtworkQRCode({ artworkId, title, artistName, price }: A
                                 </p>
                                 
                                 <button
+                                    type="button"
                                     onClick={downloadQRCode}
                                     disabled={isDownloading}
-                                    className="w-full flex items-center justify-center gap-2 py-4 bg-gray-50 hover:bg-gray-100 rounded-2xl text-xs font-bold transition-all"
+                                    className="w-full flex items-center justify-center gap-2 py-4 bg-gray-100 hover:bg-black hover:text-white rounded-2xl text-xs sm:text-sm font-bold transition-all"
                                 >
                                     {isDownloading ? (
                                         <Check className="w-4 h-4 text-green-500" />
                                     ) : (
-                                        <Download className="w-4 h-4 text-black" />
+                                        <Download className="w-4 h-4" />
                                     )}
-                                    {isDownloading ? 'Downloading...' : 'Download for Gallery Print'}
+                                    {isDownloading ? '다운로드 중...' : '전시용 QR 이미지 다운로드'}
                                 </button>
                             </div>
                         </motion.div>

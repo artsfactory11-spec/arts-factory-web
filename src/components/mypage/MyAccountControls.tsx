@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import { updateMyProfile, changePassword, deleteMyAccount } from '@/app/actions/user';
+import AddressSearchButton from '@/components/common/AddressSearchButton';
 import { User, Lock, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 
 interface MyAccountControlsProps {
@@ -187,29 +188,32 @@ export default function MyAccountControls({ initialProfile }: MyAccountControlsP
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                <div>
-                                    <label htmlFor="my-zip" className="block text-xs font-bold text-gray-700 uppercase mb-2">우편번호</label>
+                            <div className="space-y-3">
+                                <label htmlFor="my-zip" className="block text-xs font-bold text-gray-700">우편번호 및 기본 배송지</label>
+                                <div className="flex gap-2">
                                     <input
                                         id="my-zip"
                                         type="text"
                                         value={profileForm.zipCode}
                                         onChange={(e) => setProfileForm({ ...profileForm, zipCode: e.target.value })}
-                                        placeholder="12345"
-                                        className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-black outline-none text-sm"
+                                        placeholder="우편번호"
+                                        className="w-32 px-4 py-3 rounded-xl border border-gray-200 focus:border-black outline-none text-sm bg-gray-50"
+                                    />
+                                    <AddressSearchButton
+                                        onSelect={({ zipCode, address }) =>
+                                            setProfileForm((prev) => ({ ...prev, zipCode, address }))
+                                        }
                                     />
                                 </div>
-                                <div className="sm:col-span-2">
-                                    <label htmlFor="my-addr" className="block text-xs font-bold text-gray-700 uppercase mb-2">기본 배송지</label>
-                                    <input
-                                        id="my-addr"
-                                        type="text"
-                                        value={profileForm.address}
-                                        onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
-                                        placeholder="도로명 또는 지번 주소"
-                                        className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-black outline-none text-sm"
-                                    />
-                                </div>
+                                <input
+                                    id="my-addr"
+                                    type="text"
+                                    aria-label="기본 배송지"
+                                    value={profileForm.address}
+                                    onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
+                                    placeholder="주소 검색 버튼을 누르거나 도로명 주소를 입력하세요"
+                                    className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:border-black outline-none text-sm"
+                                />
                             </div>
 
                             <div>

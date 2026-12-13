@@ -89,9 +89,11 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
     >([]);
     const [uploadingPhotos, setUploadingPhotos] = useState(false);
     const [photoProgressText, setPhotoProgressText] = useState('');
+    const [agreedPrivacy, setAgreedPrivacy] = useState(false);
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const [errorMessage, setErrorMessage] = useState('');
     const [savedQuoteNumber, setSavedQuoteNumber] = useState<string | null>(null);
+    const todayIso = new Date().toISOString().split('T')[0];
     const [settings, setSettings] = useState<{
         companyName?: string;
         businessNumber?: string;
@@ -425,6 +427,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                 <input
                                                     id="quote-date"
                                                     type="date"
+                                                    min={todayIso}
                                                     value={formData.scheduleDate}
                                                     onChange={(e) => setFormData({ ...formData, scheduleDate: e.target.value })}
                                                     className="w-full pl-10 pr-3 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
@@ -441,6 +444,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                     <input
                                                         id="quote-return-date"
                                                         type="date"
+                                                        min={formData.scheduleDate || todayIso}
                                                         value={formData.returnDate}
                                                         onChange={(e) => setFormData({ ...formData, returnDate: e.target.value })}
                                                         className="w-full pl-10 pr-3 py-2.5 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
@@ -542,6 +546,23 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                         />
                                     </div>
 
+                                    {/* 개인정보 수집·이용 동의 */}
+                                    <label className="flex items-start gap-2.5 text-xs text-gray-700 cursor-pointer p-3 rounded-xl bg-[#F4F1EE]/70 border border-gray-200">
+                                        <input
+                                            type="checkbox"
+                                            checked={agreedPrivacy}
+                                            onChange={(e) => setAgreedPrivacy(e.target.checked)}
+                                            className="mt-0.5 w-4 h-4 rounded border-gray-300"
+                                        />
+                                        <span>
+                                            견적 회신 및 배차 상담을 위해{' '}
+                                            <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline font-bold text-[#121212]">
+                                                개인정보처리방침
+                                            </a>
+                                            에 따른 개인정보 및 첨부 사진 수집·이용에 동의합니다. <strong className="text-[#9e7c38]">(필수)</strong>
+                                        </span>
+                                    </label>
+
                                     {status === 'error' && (
                                         <p role="alert" className="text-xs text-red-600 font-bold text-center">
                                             {errorMessage ||
@@ -551,8 +572,8 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
 
                                     <button
                                         type="submit"
-                                        disabled={status === 'submitting'}
-                                        className="w-full py-4 bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white font-bold text-sm rounded-full transition-all duration-300 flex items-center justify-center gap-2 shadow-lg"
+                                        disabled={status === 'submitting' || uploadingPhotos || !agreedPrivacy}
+                                        className="w-full py-4 bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white font-bold text-sm rounded-full transition-all duration-300 flex items-center justify-center gap-2 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                         {status === 'submitting' ? (
                                             <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />

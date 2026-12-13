@@ -22,6 +22,7 @@ interface IFilter {
     price_range?: string;
     size?: string;
     sort?: string;
+    availableOnly?: boolean;
 }
 
 export async function getArtworks({
@@ -43,6 +44,17 @@ export async function getArtworks({
         const safeLimit = Math.min(60, Math.max(1, Math.floor(Number(limit) || 20)));
 
         const query: Record<string, unknown> = { status: 'approved' };
+        const andConditions: Record<string, unknown>[] = [];
+
+        if (filter.availableOnly) {
+            andConditions.push({
+                $or: [
+                    { rental_status: 'available' },
+                    { rental_status: { $exists: false } },
+                    { rental_status: null },
+                ],
+            });
+        }
 
         const cleanSearch = asCleanString(search, 100);
         if (cleanSearch) {
@@ -57,10 +69,16 @@ export async function getArtworks({
                 .lean();
             const artistIds = matchingArtists.map((a) => a._id);
 
-            query.$or = [
-                { title: { $regex: safePattern, $options: 'i' } },
-                { artist_id: { $in: artistIds } }
-            ];
+            andConditions.push({
+                $or: [
+                    { title: { $regex: safePattern, $options: 'i' } },
+                    { artist_id: { $in: artistIds } }
+                ],
+            });
+        }
+
+        if (andConditions.length > 0) {
+            query.$and = andConditions;
         }
 
         const category = asCleanString(filter.category, 100);

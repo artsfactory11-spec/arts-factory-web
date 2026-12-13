@@ -75,6 +75,10 @@ export async function applyForPartner(userId: string, data: {
     artist_specialty: string;
     activity_region: string;
     artist_bio: string;
+    activity_material?: string;
+    instagram_url?: string;
+    blog_url?: string;
+    avatar_url?: string;
 }) {
     try {
         const auth = await requireSession();
@@ -98,16 +102,24 @@ export async function applyForPartner(userId: string, data: {
         if (!user) return { success: false, error: "사용자를 찾을 수 없습니다." };
         if (user.role === 'partner') return { success: false, error: "이미 파트너 권한을 가지고 있습니다." };
 
+        const updateFields: Record<string, unknown> = {
+            artist_specialty: specialty,
+            activity_region: region,
+            artist_bio: bio,
+            status: 'pending',
+        };
+        const material = asCleanString(data.activity_material, 200);
+        if (material) updateFields.activity_material = material;
+        const safeInsta = sanitizeSafeUrl(data.instagram_url);
+        if (safeInsta) updateFields.instagram_url = safeInsta;
+        const safeBlog = sanitizeSafeUrl(data.blog_url);
+        if (safeBlog) updateFields.blog_url = safeBlog;
+        const safeAvatar = sanitizeSafeUrl(data.avatar_url);
+        if (safeAvatar) updateFields.avatar_url = safeAvatar;
+
         await User.findByIdAndUpdate(
             targetId,
-            {
-                $set: {
-                    artist_specialty: specialty,
-                    activity_region: region,
-                    artist_bio: bio,
-                    status: 'pending',
-                },
-            },
+            { $set: updateFields },
             { runValidators: true }
         );
 
@@ -337,6 +349,41 @@ export async function getArtistProfileById(userId: string) {
         return { success: true, artist: JSON.parse(JSON.stringify(user)) };
     } catch (error: unknown) {
         console.error("Error fetching artist profile:", error);
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+// 7-0. 로그인 회원 기본 배송지·연락처 조회 (/checkout 자동 입력용)
+export async function getMyAccountInfo() {
+    try {
+        const auth = await requireSession();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        const user = await User.findById(auth.user.id)
+            .select('name email phone zipCode address detailAddress')
+            .lean<{
+                name?: string;
+                email?: string;
+                phone?: string;
+                zipCode?: string;
+                address?: string;
+                detailAddress?: string;
+            } | null>();
+
+        if (!user) return { success: false, error: "회원 정보를 찾을 수 없습니다." };
+
+        return {
+            success: true,
+            user: {
+                name: user.name || '',
+                email: user.email || '',
+                phone: user.phone || '',
+                zipCode: user.zipCode || '',
+                address: user.address || '',
+                detailAddress: user.detailAddress || '',
+            },
+        };
+    } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };
     }
 }

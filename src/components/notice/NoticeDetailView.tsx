@@ -13,22 +13,23 @@ export default function NoticeDetailView({ notice, onBack }: NoticeDetailViewPro
     return (
         <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-700">
             <button
+                type="button"
                 onClick={onBack}
                 className="inline-flex items-center gap-2 text-gray-600 hover:text-black transition-colors mb-12 group"
             >
                 <ChevronLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                <span className="text-xs sm:text-sm font-black uppercase tracking-widest">Back to List</span>
+                <span className="text-xs sm:text-sm font-bold">목록으로 돌아가기</span>
             </button>
 
-            <article className="space-y-16">
-                <header className="space-y-8">
+            <article className="space-y-12">
+                <header className="space-y-6">
                     <div className="flex items-center gap-4">
-                        <span className="px-3 py-1 bg-gray-900 text-white text-xs font-black uppercase tracking-widest rounded-full">
-                            Notice
+                        <span className="px-3 py-1 bg-gray-900 text-white text-xs font-bold rounded-full">
+                            공지사항
                         </span>
                         <div className="flex items-center gap-2 text-xs sm:text-sm text-gray-600 font-bold">
                             <Calendar className="w-3 h-3" />
-                            {notice.createdAt ? new Date(notice.createdAt).toLocaleDateString() : '-'}
+                            {notice.createdAt ? new Date(notice.createdAt).toLocaleDateString('ko-KR') : '-'}
                         </div>
                     </div>
 

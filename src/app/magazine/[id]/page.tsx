@@ -53,22 +53,18 @@ export default async function MagazineDetailPage({ params }: Props) {
         );
     }
 
-    // 가상의 읽기 시간 계산 (본문 텍스트 기준)
-    const wordCount = magazine.content?.replace(/<[^>]*>?/gm, '').split(/\s+/).length || 0;
-    const readTime = Math.max(1, Math.ceil(wordCount / 200));
+    // 한글 기준 읽기 시간 계산 (분당 약 500자)
+    const charCount = (magazine.content || '').replace(/<[^>]*>?/gm, '').replace(/\s+/g, '').length;
+    const readTime = Math.max(1, Math.ceil(charCount / 500));
 
     return (
         <main className="min-h-screen bg-white">
-            {/* Inline Sub-Navigation (avoids colliding with global Navbar) */}
+            {/* 상단 뒤로가기 바 */}
             <div className="max-w-7xl mx-auto px-6 lg:px-12 pt-8">
                 <div className="flex justify-between items-center py-4 border-b border-gray-100">
-                    <Link href="/magazine" className="flex items-center gap-2 text-gray-600 hover:text-black transition-all font-black text-xs sm:text-sm tracking-widest uppercase group">
-                        <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" /> Back to Magazine
+                    <Link href="/magazine?tab=magazine" className="flex items-center gap-2 text-gray-600 hover:text-black transition-all font-bold text-xs sm:text-sm group">
+                        <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" /> 매거진 목록으로
                     </Link>
-                    <div className="flex gap-8 text-xs font-black tracking-widest uppercase text-gray-500">
-                        <Link href="/gallery" className="hover:text-black transition-colors">Artworks</Link>
-                        <Link href="/artists" className="hover:text-black transition-colors">Artists</Link>
-                    </div>
                 </div>
             </div>
 
@@ -77,20 +73,20 @@ export default async function MagazineDetailPage({ params }: Props) {
                 <div className="max-w-4xl mx-auto">
                     <div className="flex flex-col items-center text-center space-y-8">
                         <div className="flex items-center gap-4">
-                            <span className="px-6 py-2 bg-black text-white text-xs font-black rounded-full uppercase tracking-widest shadow-2xl shadow-black/20">
+                            <span className="px-6 py-2 bg-black text-white text-xs font-black rounded-full shadow-2xl shadow-black/20">
                                 {magazine.category}
                             </span>
-                            <span className="text-xs font-black text-gray-500 uppercase tracking-widest">
-                                {readTime} min read
+                            <span className="text-xs font-bold text-gray-500">
+                                약 {readTime}분 소요
                             </span>
                         </div>
-                        <h1 className="text-5xl md:text-8xl font-black tracking-tighter text-black leading-[0.9] lg:-ml-2">
+                        <h1 className="text-4xl md:text-7xl font-black tracking-tighter text-black leading-[1.05]">
                             {magazine.title}
                         </h1>
-                        <div className="flex items-center justify-center gap-12 text-xs font-black uppercase tracking-[0.25em] text-gray-500 border-y border-gray-50 py-8 w-full animate-in fade-in slide-in-from-bottom-2 duration-1000 delay-400">
-                            <span className="flex items-center gap-3"><Calendar className="w-4 h-4" /> {new Date(magazine.createdAt).toLocaleDateString()}</span>
-                            <span className="flex items-center gap-3"><User className="w-4 h-4" /> {magazine.author || 'ARTS FACTORY'}</span>
-                            <span className="flex items-center gap-3"><Eye className="w-4 h-4" /> {magazine.view_count || 0} Views</span>
+                        <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-12 text-xs font-bold text-gray-500 border-y border-gray-100 py-6 w-full">
+                            <span className="flex items-center gap-2"><Calendar className="w-4 h-4" /> {new Date(magazine.createdAt).toLocaleDateString('ko-KR')}</span>
+                            <span className="flex items-center gap-2"><User className="w-4 h-4" /> {magazine.author || '아트팩토리'}</span>
+                            <span className="flex items-center gap-2"><Eye className="w-4 h-4" /> 조회 {(magazine.view_count || 0).toLocaleString()}</span>
                         </div>
                     </div>
                 </div>
@@ -118,14 +114,14 @@ export default async function MagazineDetailPage({ params }: Props) {
                 {/* Share/Actions */}
                 <div className="mt-32 pt-20 border-t border-gray-50 flex flex-col items-center gap-12 text-center">
                     <div className="space-y-4">
-                        <p className="text-xs font-black text-gray-500 uppercase tracking-[0.25em]">Enjoyed this story?</p>
+                        <p className="text-xs font-bold text-gray-500">이 기사가 도움이 되셨나요?</p>
                         <ShareButton title={magazine.title} />
                     </div>
                     <Link
-                        href="/magazine"
-                        className="text-gray-600 hover:text-black transition-colors font-black text-xs uppercase tracking-widest border-b border-transparent hover:border-black pb-1"
+                        href="/magazine?tab=magazine"
+                        className="text-gray-600 hover:text-black transition-colors font-bold text-sm border-b border-transparent hover:border-black pb-1"
                     >
-                        More Stories
+                        다른 기사 더 보기
                     </Link>
                 </div>
             </article>

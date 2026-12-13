@@ -28,6 +28,14 @@ interface GalleryItemProps {
     };
 }
 
+function getStatusBadge(status?: string) {
+    if (!status || status === 'available') return null;
+    if (status === 'rented') return { label: '렌탈중', cls: 'bg-red-600 text-white' };
+    if (status === 'sold') return { label: '판매완료', cls: 'bg-charcoal text-white' };
+    if (status === 'processing') return { label: '예약·상담중', cls: 'bg-amber-500 text-black' };
+    return { label: '대여불가', cls: 'bg-gray-600 text-white' };
+}
+
 export default function GalleryItem({ artwork }: GalleryItemProps) {
     const [isHovered, setIsHovered] = useState(false);
     const [wishedOverride, setWishedOverride] = useState<boolean | null>(null);
@@ -37,15 +45,16 @@ export default function GalleryItem({ artwork }: GalleryItemProps) {
 
     const isWished = wishedOverride ?? Boolean(artwork.isWished);
     const isCompared = isInCompare(artwork._id);
+    const statusBadge = getStatusBadge(artwork.rental_status);
 
     const showFeedback = (msg: string) => {
         setFeedback(msg);
-        setTimeout(() => setFeedback(null), 2200);
+        setTimeout(() => setFeedback(null), 2400);
     };
 
     const handleWishToggle = async () => {
         if (!session) {
-            showFeedback('로그인이 필요합니다');
+            showFeedback('로그인 후 찜하기가 가능합니다');
             return;
         }
 
@@ -93,17 +102,27 @@ export default function GalleryItem({ artwork }: GalleryItemProps) {
             className="relative overflow-hidden bg-white group"
             onHoverStart={() => setIsHovered(true)}
             onHoverEnd={() => setIsHovered(false)}
-            initial={{ opacity: 0, y: 24 }}
+            initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
         >
-            <div className="aspect-[3/4] relative overflow-hidden bg-gray-50 border border-transparent group-hover:border-gray-100 transition-all rounded-[30px]">
+            {/* 원화 비율을 훼손하지 않는 뉴트럴 갤러리 매트 + object-contain */}
+            <div className="aspect-[4/4] sm:aspect-[4/5] relative overflow-hidden bg-[#F7F6F3] border border-gray-100 group-hover:border-gray-300 transition-all rounded-[24px]">
+                {/* 상시 노출 상태 배지 (모바일·데스크톱 공통) */}
+                {statusBadge && (
+                    <span
+                        className={`absolute top-3.5 left-3.5 z-20 text-[11px] font-bold px-2.5 py-1 rounded-full shadow-sm ${statusBadge.cls}`}
+                    >
+                        {statusBadge.label}
+                    </span>
+                )}
+
                 {/* 이미지 및 상세 이동 링크 */}
-                <Link href={`/artwork/${artwork._id}`} className="block w-full h-full relative">
+                <Link href={`/artwork/${artwork._id}`} className="block w-full h-full relative p-4 sm:p-5">
                     <motion.div
-                        animate={{ scale: isHovered ? 1.08 : 1 }}
-                        transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+                        animate={{ scale: isHovered ? 1.04 : 1 }}
+                        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
                         className="w-full h-full relative"
                     >
                         <Image
@@ -111,61 +130,17 @@ export default function GalleryItem({ artwork }: GalleryItemProps) {
                             alt={artwork.title}
                             fill
                             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 25vw"
-                            className="object-cover"
+                            className="object-contain drop-shadow-[0_8px_18px_rgba(0,0,0,0.12)]"
                             placeholder="blur"
                             blurDataURL="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
                         />
                     </motion.div>
-
-                    {/* 데스크톱 호버 오버레이 */}
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: isHovered ? 1 : 0 }}
-                        transition={{ duration: 0.4 }}
-                        className="hidden md:flex absolute inset-0 bg-black/35 backdrop-blur-[3px] flex-col justify-end p-8 text-white transition-all pointer-events-none"
-                    >
-                        <div className="flex justify-between items-start mb-2">
-                            <span className="text-xs uppercase tracking-wider opacity-90">{artwork.category}</span>
-                            {artwork.rental_status && artwork.rental_status !== 'available' && (
-                                <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                                    artwork.rental_status === 'rented' || artwork.rental_status === 'sold'
-                                        ? 'bg-red-500 text-white'
-                                        : artwork.rental_status === 'processing'
-                                        ? 'bg-yellow-500 text-black'
-                                        : 'bg-gray-500 text-white'
-                                }`}>
-                                    {artwork.rental_status === 'rented'
-                                        ? 'Rented'
-                                        : artwork.rental_status === 'sold'
-                                        ? 'Sold Out'
-                                        : artwork.rental_status === 'processing'
-                                        ? 'Reserved'
-                                        : 'Unavailable'}
-                                </span>
-                            )}
-                        </div>
-                        <p className="text-xl font-normal leading-tight mb-1 font-serif">{artwork.title}</p>
-                        <p className="text-sm opacity-90 font-light tracking-wider uppercase mb-4">{artwork.artist_name}</p>
-
-                        <div className="flex flex-col border-t border-white/20 pt-4 gap-1.5">
-                            {artwork.rental_price ? (
-                                <div className="flex justify-between items-center">
-                                    <span className="text-xs font-normal uppercase">월 렌탈료</span>
-                                    <span className="text-sm font-medium">₩ {artwork.rental_price.toLocaleString()}</span>
-                                </div>
-                            ) : null}
-                            <div className="flex justify-between items-center opacity-90">
-                                <span className="text-xs font-normal uppercase">구매가</span>
-                                <span className="text-sm font-medium">₩ {artwork.price.toLocaleString()}</span>
-                            </div>
-                        </div>
-                    </motion.div>
                 </Link>
 
-                {/* 제어 버튼 영역 (<Link> 외부 형제 요소로 HTML5 중첩 위반 해소 + 모바일 상시 노출) */}
+                {/* 제어 버튼 영역 (모바일 상시 노출, 데스크톱 호버 노출) */}
                 <div
-                    className={`absolute top-4 right-4 sm:top-6 sm:right-6 z-20 flex flex-col gap-2.5 transition-all duration-300 opacity-100 md:opacity-0 md:group-hover:opacity-100 ${
-                        isHovered ? 'md:translate-y-0 md:opacity-100' : 'md:translate-y-2'
+                    className={`absolute top-3.5 right-3.5 z-20 flex flex-col gap-2 transition-all duration-300 opacity-100 md:opacity-0 md:group-hover:opacity-100 ${
+                        isHovered ? 'md:translate-y-0 md:opacity-100' : 'md:translate-y-1'
                     }`}
                 >
                     <button
@@ -173,10 +148,10 @@ export default function GalleryItem({ artwork }: GalleryItemProps) {
                         onClick={handleWishToggle}
                         title={isWished ? "찜 해제" : "찜하기"}
                         aria-label={isWished ? "찜 해제" : "찜하기"}
-                        className={`p-2.5 sm:p-3 rounded-full backdrop-blur-md transition-all duration-300 shadow-md ${
+                        className={`p-2.5 rounded-full backdrop-blur-md transition-all duration-300 shadow-md ${
                             isWished
                                 ? 'bg-accent text-white'
-                                : 'bg-black/45 text-white hover:bg-black/70'
+                                : 'bg-white/90 text-charcoal hover:bg-black hover:text-white'
                         }`}
                     >
                         <Heart className={`w-4 h-4 ${isWished ? 'fill-current' : ''}`} />
@@ -187,10 +162,10 @@ export default function GalleryItem({ artwork }: GalleryItemProps) {
                         onClick={handleCompareToggle}
                         title={isCompared ? "비교 목록에서 제거" : "비교 목록에 추가"}
                         aria-label={isCompared ? "비교 목록에서 제거" : "비교 목록에 추가"}
-                        className={`p-2.5 sm:p-3 rounded-full backdrop-blur-md transition-all duration-300 shadow-md ${
+                        className={`p-2.5 rounded-full backdrop-blur-md transition-all duration-300 shadow-md ${
                             isCompared
                                 ? 'bg-black text-white'
-                                : 'bg-black/45 text-white hover:bg-black/70'
+                                : 'bg-white/90 text-charcoal hover:bg-black hover:text-white'
                         }`}
                     >
                         <BarChart2 className={`w-4 h-4 ${isCompared ? 'rotate-90' : ''} transition-transform`} />
@@ -198,26 +173,36 @@ export default function GalleryItem({ artwork }: GalleryItemProps) {
                 </div>
 
                 {feedback && (
-                    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 bg-black/85 text-white text-xs font-bold px-4 py-2 rounded-full whitespace-nowrap shadow-lg">
+                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 bg-black/85 text-white text-xs font-bold px-3.5 py-1.5 rounded-full whitespace-nowrap shadow-lg">
                         {feedback}
                     </div>
                 )}
             </div>
 
-            {/* 하단 텍스트 정보 */}
-            <Link href={`/artwork/${artwork._id}`} className="block mt-5 space-y-1.5 px-2">
+            {/* 하단 텍스트 정보 (모바일·데스크톱 모두 구매가 + 월 렌탈료 상시 노출) */}
+            <Link href={`/artwork/${artwork._id}`} className="block mt-4 space-y-1 px-1">
                 <div className="flex justify-between items-start gap-2">
-                    <h3 className="text-lg font-bold text-black leading-snug group-hover:text-accent transition-colors">
+                    <h3 className="text-base sm:text-lg font-bold text-black leading-snug group-hover:text-accent transition-colors line-clamp-1">
                         {artwork.title}
                     </h3>
-                    <span className="text-xs font-bold tracking-wider text-gray-600 uppercase shrink-0 pt-0.5">
+                    <span className="text-[11px] font-bold text-gray-500 shrink-0 pt-0.5">
                         {artwork.category}
                     </span>
                 </div>
-                <p className="text-xs text-gray-600 uppercase tracking-wider font-bold">{artwork.artist_name}</p>
-                <p className="text-sm text-black font-bold pt-1">
-                    ₩ {artwork.price.toLocaleString()}
+                <p className="text-xs text-gray-600 font-bold">
+                    {artwork.artist_name}
+                    {artwork.ho ? ` · ${artwork.ho}호` : ''}
                 </p>
+                <div className="pt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-gray-100">
+                    <p className="text-sm font-black text-black">
+                        {artwork.price > 0 ? `₩ ${artwork.price.toLocaleString()}` : '가격 별도 문의'}
+                    </p>
+                    {artwork.rental_price && artwork.rental_price > 0 ? (
+                        <p className="text-xs font-bold text-accent">
+                            월 렌탈 ₩ {artwork.rental_price.toLocaleString()}
+                        </p>
+                    ) : null}
+                </div>
             </Link>
         </motion.div>
     );

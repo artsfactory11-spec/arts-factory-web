@@ -92,6 +92,7 @@ export const authOptions: NextAuthOptions = {
                         }
 
                         session.user.role = freshUser.role;
+                        session.user.status = freshUser.status;
                         session.user.name = freshUser.name;
                         session.user.email = freshUser.email;
                     } else {

@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     title: '전체 컬렉션 (갤러리)',
     description: '아트팩토리가 큐레이션한 현대 미술 원화 작품을 장르, 스타일, 호수, 가격대별로 탐색하고 구매 및 렌탈하실 수 있습니다.',
     openGraph: {
-        title: 'ARTS FACTORY | Gallery Collection',
+        title: 'ARTS FACTORY | 전체 컬렉션',
         description: '엄선된 현대 미술 원화 작품 전체 컬렉션',
         type: 'website',
     },
@@ -19,39 +19,63 @@ interface Props {
     searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }
 
+const pickStr = (val: string | string[] | undefined) => (typeof val === 'string' ? val : undefined);
+
 export default async function GalleryPage({ searchParams }: Props) {
-    await dbConnect(); // ensure DB connection
+    await dbConnect();
 
-    const resolvedSearchParams = await searchParams;
+    const sp = await searchParams;
 
-    // Parse search params
-    const category = typeof resolvedSearchParams.category === 'string' ? resolvedSearchParams.category : 'all';
-    const minPrice = typeof resolvedSearchParams.minPrice === 'string' ? parseInt(resolvedSearchParams.minPrice) : undefined;
-    const maxPrice = typeof resolvedSearchParams.maxPrice === 'string' ? parseInt(resolvedSearchParams.maxPrice) : undefined;
-    const search = typeof resolvedSearchParams.search === 'string' ? resolvedSearchParams.search : undefined;
-    const page = typeof resolvedSearchParams.page === 'string' ? parseInt(resolvedSearchParams.page) : 1;
+    const category = pickStr(sp.category);
+    const style = pickStr(sp.style);
+    const subject = pickStr(sp.subject);
+    const season = pickStr(sp.season);
+    const space = pickStr(sp.space);
+    const size = pickStr(sp.size);
+    const sort = pickStr(sp.sort) || 'latest';
+    const availableOnly = pickStr(sp.availableOnly) === '1' || pickStr(sp.availableOnly) === 'true';
+    const search = pickStr(sp.search) || '';
+    const page = Math.max(1, parseInt(pickStr(sp.page) || '1', 10) || 1);
+    const limitParam = parseInt(pickStr(sp.limit) || '20', 10);
+    const limit = limitParam === 40 ? 40 : 20;
+
+    let priceRange = pickStr(sp.price_range);
+    if (!priceRange) {
+        const minPrice = pickStr(sp.minPrice);
+        const maxPrice = pickStr(sp.maxPrice);
+        if (minPrice !== undefined || maxPrice !== undefined) {
+            priceRange = `${minPrice || 0}-${maxPrice || ''}`;
+        }
+    }
 
     const res = await getArtworks({
         page,
-        limit: 20,
+        limit,
         filter: {
-            category: category !== 'all' ? category : undefined,
-            price_range: (minPrice !== undefined || maxPrice !== undefined) ? `${minPrice || 0}-${maxPrice || ''}` : undefined
+            category: category && category !== 'all' && category !== 'All' ? category : undefined,
+            style: style && style !== 'All' ? style : undefined,
+            subject: subject && subject !== 'All' ? subject : undefined,
+            season: season && season !== 'All' ? season : undefined,
+            space: space && space !== 'All' ? space : undefined,
+            price_range: priceRange && priceRange !== 'All' ? priceRange : undefined,
+            size: size && size !== 'All' ? size : undefined,
+            sort,
+            availableOnly,
         },
-        search
+        search,
     });
 
     const artworks = res.success ? res.artworks : [];
     const pagination = res.pagination || { currentPage: 1, totalPages: 1, totalCount: 0, hasMore: false };
 
     return (
-        <main className="min-h-screen bg-white pt-20 pb-20">
+        <main className="min-h-screen bg-white pt-16 sm:pt-20 pb-20">
             <div className="max-w-7xl mx-auto px-6 lg:px-12">
-                <header className="mb-12">
-                    <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-4 block">아카이브</span>
-                    <h1 className="text-6xl font-serif font-light tracking-tight italic">전체 컬렉션</h1>
-                    <p className="text-gray-600 mt-6 text-lg font-serif italic max-w-xl">
-                        &quot;아트팩토리가 큐레이션한 모든 작품들을 한자리에서 만나보세요.&quot;
+                <header className="mb-10">
+                    <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-3 block">아카이브</span>
+                    <h1 className="text-4xl sm:text-6xl font-serif font-light tracking-tight">전체 컬렉션</h1>
+                    <p className="text-gray-600 mt-4 text-base sm:text-lg font-serif max-w-xl">
+                        아트팩토리가 엄선한 동시대 원화 작품을 취향과 공간에 맞게 탐색해 보세요.
                     </p>
                 </header>
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
     Send,
@@ -56,9 +56,23 @@ export default function QuickConsultSection({
     >([]);
     const [uploading, setUploading] = useState(false);
     const [uploadProgressText, setUploadProgressText] = useState('');
+    const [agreedPrivacy, setAgreedPrivacy] = useState(false);
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const [errorMsg, setErrorMsg] = useState('');
     const [quoteNumber, setQuoteNumber] = useState<string | null>(null);
+    const todayIso = new Date().toISOString().split('T')[0];
+
+    // ServiceLineup 카드에서 "간편 상담 요청" 클릭 시 해당 패키지 자동 선택
+    useEffect(() => {
+        const handler = (e: Event) => {
+            const detail = (e as CustomEvent<ServicePackage>).detail;
+            if (detail && detail in SERVICE_PACKAGE_LABELS) {
+                setServicePackage(detail);
+            }
+        };
+        window.addEventListener('artsfactory:select-logistics-package', handler);
+        return () => window.removeEventListener('artsfactory:select-logistics-package', handler);
+    }, []);
 
     const handleUploadPhotos = async (
         e: React.ChangeEvent<HTMLInputElement>,
@@ -407,6 +421,7 @@ export default function QuickConsultSection({
                                     <input
                                         id="qc-date"
                                         type="date"
+                                        min={todayIso}
                                         value={scheduleDate}
                                         onChange={(e) => setScheduleDate(e.target.value)}
                                         className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
@@ -422,6 +437,7 @@ export default function QuickConsultSection({
                                     <input
                                         id="qc-return"
                                         type="date"
+                                        min={scheduleDate || todayIso}
                                         value={returnDate}
                                         onChange={(e) => setReturnDate(e.target.value)}
                                         className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
@@ -541,6 +557,25 @@ export default function QuickConsultSection({
                             )}
                         </div>
 
+                        {/* 개인정보 수집·이용 동의 */}
+                        <div className="p-3.5 rounded-2xl bg-white border border-gray-200">
+                            <label className="flex items-start gap-2.5 text-xs text-gray-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={agreedPrivacy}
+                                    onChange={(e) => setAgreedPrivacy(e.target.checked)}
+                                    className="mt-0.5 w-4 h-4 rounded border-gray-300"
+                                />
+                                <span>
+                                    물류 상담·견적 안내를 위해{' '}
+                                    <Link href="/privacy" target="_blank" className="underline font-bold text-[#121212]">
+                                        개인정보처리방침
+                                    </Link>
+                                    에 따른 연락처·소속·첨부 사진 수집 및 이용에 동의합니다. <strong className="text-[#9e7c38]">(필수)</strong>
+                                </span>
+                            </label>
+                        </div>
+
                         {status === 'error' && (
                             <p role="alert" className="text-xs font-bold text-red-600 text-center">
                                 {errorMsg}
@@ -550,7 +585,7 @@ export default function QuickConsultSection({
                         <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
                             <button
                                 type="submit"
-                                disabled={status === 'submitting' || uploading}
+                                disabled={status === 'submitting' || uploading || !agreedPrivacy}
                                 className="w-full sm:flex-1 py-4 rounded-full bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
                             >
                                 <Send className="w-4 h-4" />

@@ -1,9 +1,11 @@
 export const dynamic = 'force-dynamic';
 
+import type { Metadata } from "next";
 import dbConnect from "@/lib/mongodb";
 import Order from "@/models/Order";
 import Subscription from "@/models/Subscription";
 import User from "@/models/User";
+import Inquiry from "@/models/Inquiry";
 import LogisticsQuote from "@/models/LogisticsQuote";
 import { REGION_LABELS, Region, TRIP_TYPE_LABELS, TripType } from "@/lib/logistics-pricing";
 import { getServerSession } from "next-auth";
@@ -13,6 +15,13 @@ import Image from "next/image";
 import Link from "next/link";
 import LogoutButton from "@/components/auth/LogoutButton";
 import MyAccountControls from "@/components/mypage/MyAccountControls";
+import MyOrderActions from "@/components/mypage/MyOrderActions";
+import { Truck } from "lucide-react";
+
+export const metadata: Metadata = {
+    title: "마이페이지",
+    robots: { index: false, follow: false },
+};
 
 interface PopulatedArtwork {
     _id: string;
@@ -38,11 +47,39 @@ interface PopulatedSubscription {
 
 interface PopulatedOrder {
     _id: string;
+    order_number?: string;
     status: string;
+    depositor_name?: string;
+    tracking_carrier?: string;
+    tracking_number?: string;
+    bank_info?: {
+        bankName?: string;
+        accountNumber?: string;
+        accountHolder?: string;
+    };
     items: {
         artwork_id?: PopulatedArtwork;
+        type?: 'purchase' | 'rental';
+        rental_months?: number;
+        artwork_snapshot?: {
+            title?: string;
+            artist_name?: string;
+            image_url?: string;
+        };
     }[];
     total_amount: number;
+    createdAt: string;
+}
+
+interface PopulatedInquiry {
+    _id: string;
+    type: 'purchase' | 'rental' | 'general';
+    status: 'pending' | 'contacted' | 'completed';
+    message?: string;
+    artwork_id?: {
+        _id: string;
+        title: string;
+    } | null;
     createdAt: string;
 }
 
@@ -107,7 +144,7 @@ const ORDER_STATUS_LABEL: Record<string, string> = {
     pending_deposit: '입금 대기',
     paid: '결제 완료',
     shipping: '배송 중',
-    completed: '완료',
+    completed: '배송 완료',
     cancelled: '취소됨',
 };
 
@@ -117,6 +154,18 @@ const SUB_STATUS_LABEL: Record<string, string> = {
     overdue: '연체',
     ended: '종료',
     cancelled: '해지',
+};
+
+const INQUIRY_STATUS_LABEL: Record<string, string> = {
+    pending: '접수 대기',
+    contacted: '상담 진행 중',
+    completed: '답변 완료',
+};
+
+const INQUIRY_TYPE_LABEL: Record<string, string> = {
+    purchase: '구매 문의',
+    rental: '렌탈 문의',
+    general: '일반 · 물류 문의',
 };
 
 async function getMyData() {
@@ -135,7 +184,7 @@ async function getMyData() {
 
     if (!user) return null;
 
-    const [orders, subscriptions, logisticsQuotes] = await Promise.all([
+    const [orders, subscriptions, logisticsQuotes, inquiries] = await Promise.all([
         Order.find({ user_id: user._id })
             .populate('items.artwork_id')
             .sort({ createdAt: -1 })
@@ -148,6 +197,11 @@ async function getMyData() {
             .sort({ createdAt: -1 })
             .limit(30)
             .lean(),
+        Inquiry.find({ email: user.email.toLowerCase() })
+            .populate('artwork_id', 'title')
+            .sort({ createdAt: -1 })
+            .limit(30)
+            .lean(),
     ]);
 
     return {
@@ -155,6 +209,7 @@ async function getMyData() {
         orders: JSON.parse(JSON.stringify(orders)) as PopulatedOrder[],
         subscriptions: JSON.parse(JSON.stringify(subscriptions)) as PopulatedSubscription[],
         logisticsQuotes: JSON.parse(JSON.stringify(logisticsQuotes)) as PopulatedLogisticsQuote[],
+        inquiries: JSON.parse(JSON.stringify(inquiries)) as PopulatedInquiry[],
     };
 }
 
@@ -165,18 +220,18 @@ export default async function MyPage() {
         redirect('/login?callbackUrl=/mypage');
     }
 
-    const { user, orders, subscriptions, logisticsQuotes } = data;
+    const { user, orders, subscriptions, logisticsQuotes, inquiries } = data;
     const validWishlist = (user.wishlist || []).filter(Boolean);
 
     return (
         <main className="min-h-screen bg-white pt-16 pb-20 px-6 lg:px-12">
-            <div className="max-w-7xl mx-auto space-y-20">
+            <div className="max-w-7xl mx-auto space-y-16 sm:space-y-20">
                 {/* Header */}
                 <div className="border-b border-black pb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
                     <div>
-                        <span className="text-xs font-bold text-gray-600 uppercase tracking-widest block mb-2">My Account</span>
-                        <h1 className="text-4xl sm:text-5xl font-serif italic text-black">{user.name}님, 안녕하세요.</h1>
-                        <p className="mt-3 text-gray-700">{user.email}</p>
+                        <span className="text-xs font-bold text-accent uppercase tracking-widest block mb-2">마이페이지</span>
+                        <h1 className="text-3xl sm:text-5xl font-serif text-black">{user.name}님, 안녕하세요.</h1>
+                        <p className="mt-2 text-sm text-gray-600">{user.email}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
                         {user.role === 'partner' && user.status === 'approved' && (
@@ -201,43 +256,74 @@ export default async function MyPage() {
 
                 {/* Subscriptions */}
                 <section>
-                    <h2 className="text-2xl font-serif italic mb-8 flex items-center gap-4">
-                        나의 구독 (렌탈)
-                        <span className="text-sm font-sans font-bold bg-accent text-white px-3 py-1 rounded-full not-italic">
+                    <h2 className="text-2xl font-serif mb-6 flex items-center gap-3">
+                        나의 렌탈 구독
+                        <span className="text-xs font-sans font-bold bg-accent text-white px-2.5 py-0.5 rounded-full">
                             {subscriptions.length}
                         </span>
                     </h2>
                     {subscriptions.length === 0 ? (
-                        <div className="bg-gray-50 rounded-2xl p-12 text-center text-gray-600">
+                        <div className="bg-gray-50 rounded-2xl p-10 text-center text-sm text-gray-600">
                             현재 이용 중인 렌탈 서비스가 없습니다.
                         </div>
                     ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                             {subscriptions.map((sub: PopulatedSubscription) => (
-                                <div key={sub._id} className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
-                                    <div className="p-6 border-b border-gray-50 flex justify-between items-center bg-gray-50/50">
-                                        <span className={`text-xs font-black tracking-wider px-2.5 py-1 rounded ${sub.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-700'}`}>
+                                <div key={sub._id} className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col">
+                                    <div className="p-4 border-b border-gray-50 flex justify-between items-center bg-gray-50/70">
+                                        <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${sub.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-700'}`}>
                                             {SUB_STATUS_LABEL[sub.status] || sub.status}
                                         </span>
                                         {sub.next_payment_due && (
                                             <span className="text-xs text-gray-600">
-                                                다음 결제일: {new Date(sub.next_payment_due).toLocaleDateString('ko-KR')}
+                                                다음 결제: {new Date(sub.next_payment_due).toLocaleDateString('ko-KR')}
                                             </span>
                                         )}
                                     </div>
-                                    <div className="p-6">
-                                        <h3 className="font-serif text-xl italic mb-2">{sub.artwork_id?.title || '작품 정보 없음'}</h3>
-                                        <p className="text-sm text-gray-700 mb-6 font-medium">월 {sub.monthly_fee.toLocaleString()}원</p>
-                                        <div className="space-y-2 text-xs text-gray-600">
+                                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                                        <div className="flex gap-4 items-center">
+                                            {sub.artwork_id?.firebase_image_url && (
+                                                <Link
+                                                    href={`/artwork/${sub.artwork_id._id}`}
+                                                    className="w-16 h-16 rounded-xl bg-[#F7F6F3] relative overflow-hidden shrink-0 p-1.5"
+                                                >
+                                                    <Image
+                                                        src={sub.artwork_id.firebase_image_url}
+                                                        alt={sub.artwork_id.title}
+                                                        fill
+                                                        className="object-contain p-1"
+                                                    />
+                                                </Link>
+                                            )}
+                                            <div className="min-w-0">
+                                                {sub.artwork_id?._id ? (
+                                                    <Link href={`/artwork/${sub.artwork_id._id}`} className="font-bold text-base text-charcoal hover:text-accent transition-colors block truncate">
+                                                        {sub.artwork_id.title}
+                                                    </Link>
+                                                ) : (
+                                                    <h3 className="font-bold text-base text-charcoal">작품 정보 없음</h3>
+                                                )}
+                                                <p className="text-sm text-accent font-black mt-0.5">월 ₩{sub.monthly_fee.toLocaleString()}</p>
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-1.5 text-xs text-gray-600 border-t border-gray-100 pt-3">
                                             <div className="flex justify-between">
                                                 <span>시작일</span>
-                                                <span>{sub.start_date ? new Date(sub.start_date).toLocaleDateString('ko-KR') : '-'}</span>
+                                                <span className="font-medium">{sub.start_date ? new Date(sub.start_date).toLocaleDateString('ko-KR') : '-'}</span>
                                             </div>
                                             <div className="flex justify-between">
                                                 <span>약정 종료일</span>
-                                                <span>{sub.end_date ? new Date(sub.end_date).toLocaleDateString('ko-KR') : '-'}</span>
+                                                <span className="font-medium">{sub.end_date ? new Date(sub.end_date).toLocaleDateString('ko-KR') : '-'}</span>
                                             </div>
                                         </div>
+
+                                        <Link
+                                            href={`/inquiry?type=rental&subject=${encodeURIComponent(`[렌탈 교체·연장·반납 문의] ${sub.artwork_id?.title || ''}`)}`}
+                                            className="w-full py-2.5 text-center rounded-xl border border-gray-200 text-xs font-bold text-charcoal hover:border-black transition-colors"
+                                        >
+                                            교체 · 연장 · 반납 문의하기
+                                        </Link>
                                     </div>
                                 </div>
                             ))}
@@ -247,67 +333,200 @@ export default async function MyPage() {
 
                 {/* Orders */}
                 <section>
-                    <h2 className="text-2xl font-serif italic mb-8">주문 내역</h2>
-                    <div className="space-y-6">
+                    <h2 className="text-2xl font-serif mb-6 flex items-center gap-3">
+                        주문 내역
+                        <span className="text-xs font-sans font-bold bg-black text-white px-2.5 py-0.5 rounded-full">
+                            {orders.length}
+                        </span>
+                    </h2>
+                    <div className="space-y-5">
                         {orders.length === 0 ? (
-                            <div className="bg-gray-50 rounded-2xl p-12 text-center text-gray-600">
+                            <div className="bg-gray-50 rounded-2xl p-10 text-center text-sm text-gray-600">
                                 주문 내역이 없습니다.
                             </div>
                         ) : (
-                            orders.map((order: PopulatedOrder) => (
-                                <div key={order._id} className="bg-white border border-gray-100 rounded-2xl p-6 flex flex-col lg:flex-row justify-between lg:items-center gap-6">
-                                    <div className="space-y-1">
-                                        <div className="flex items-center gap-3 mb-2">
-                                            <span className="text-xs font-mono text-gray-600">#{order._id.toString().substring(0, 8)}</span>
-                                            <span className="text-xs font-black tracking-wider bg-gray-100 px-2.5 py-1 rounded text-gray-800">
-                                                {ORDER_STATUS_LABEL[order.status] || order.status}
-                                            </span>
+                            orders.map((order: PopulatedOrder) => {
+                                const firstItem = order.items[0];
+                                const thumbUrl =
+                                    firstItem?.artwork_id?.firebase_image_url ||
+                                    firstItem?.artwork_snapshot?.image_url ||
+                                    '';
+                                const itemTitle =
+                                    firstItem?.artwork_id?.title ||
+                                    firstItem?.artwork_snapshot?.title ||
+                                    '작품 정보';
+                                const itemHref = firstItem?.artwork_id?._id
+                                    ? `/artwork/${firstItem.artwork_id._id}`
+                                    : null;
+
+                                return (
+                                    <div key={order._id} className="bg-white border border-gray-100 rounded-2xl p-5 sm:p-6 shadow-sm">
+                                        <div className="flex flex-col lg:flex-row justify-between lg:items-center gap-5">
+                                            <div className="flex items-start gap-4">
+                                                {thumbUrl && (
+                                                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#F7F6F3] relative overflow-hidden shrink-0 border border-gray-100">
+                                                        <Image
+                                                            src={thumbUrl}
+                                                            alt={itemTitle}
+                                                            fill
+                                                            className="object-contain p-1.5"
+                                                        />
+                                                    </div>
+                                                )}
+                                                <div className="space-y-1">
+                                                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                                                        <span className="text-xs font-mono font-bold text-gray-600">
+                                                            {order.order_number || `#${order._id.toString().substring(0, 8)}`}
+                                                        </span>
+                                                        <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                                                            order.status === 'cancelled'
+                                                                ? 'bg-red-50 text-red-600'
+                                                                : order.status === 'completed' || order.status === 'paid'
+                                                                ? 'bg-emerald-50 text-emerald-700'
+                                                                : 'bg-gray-100 text-gray-800'
+                                                        }`}>
+                                                            {ORDER_STATUS_LABEL[order.status] || order.status}
+                                                        </span>
+                                                        {firstItem?.type === 'rental' && (
+                                                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-accent/15 text-accent">
+                                                                렌탈 ({firstItem.rental_months || 3}개월 약정)
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {itemHref ? (
+                                                        <Link href={itemHref} className="font-bold text-base sm:text-lg text-charcoal hover:text-accent transition-colors block">
+                                                            {itemTitle}
+                                                            {order.items.length > 1 && ` 외 ${order.items.length - 1}건`}
+                                                        </Link>
+                                                    ) : (
+                                                        <p className="font-bold text-base sm:text-lg text-charcoal">
+                                                            {itemTitle}
+                                                            {order.items.length > 1 && ` 외 ${order.items.length - 1}건`}
+                                                        </p>
+                                                    )}
+                                                    <p className="text-xs text-gray-500">
+                                                        주문일: {new Date(order.createdAt).toLocaleDateString('ko-KR')}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center gap-6 lg:text-right">
+                                                <div>
+                                                    <span className="text-xs font-bold text-gray-500 block mb-0.5">주문 금액</span>
+                                                    <span className="font-serif text-xl font-bold text-charcoal">₩ {order.total_amount.toLocaleString()}</span>
+                                                </div>
+                                            </div>
                                         </div>
-                                        <p className="font-bold text-lg">
-                                            {order.items[0]?.artwork_id?.title || '삭제된 작품'}
-                                            {order.items.length > 1 && ` 외 ${order.items.length - 1}건`}
-                                        </p>
-                                        <p className="text-sm text-gray-600">{new Date(order.createdAt).toLocaleDateString('ko-KR')}</p>
-                                    </div>
-                                    <div className="flex items-center gap-8 sm:gap-12">
-                                        <div>
-                                            <span className="text-xs font-bold text-gray-600 uppercase block mb-1">Total</span>
-                                            <span className="font-serif text-xl">{order.total_amount.toLocaleString()} KRW</span>
-                                        </div>
-                                        {order.status === 'pending_deposit' && (
-                                            <div className="bg-blue-50 px-4 py-2 rounded-lg text-xs text-blue-700 font-bold">
-                                                입금 확인 중
+
+                                        {/* 배송 송장 정보 */}
+                                        {(order.tracking_carrier || order.tracking_number) && (
+                                            <div className="mt-4 pt-3 border-t border-gray-100 flex items-center gap-2 text-xs text-gray-700">
+                                                <Truck className="w-4 h-4 text-accent shrink-0" />
+                                                <span className="font-bold">배송 정보:</span>
+                                                <span>{order.tracking_carrier || '전문 운송'}</span>
+                                                {order.tracking_number && (
+                                                    <span className="font-mono font-bold text-charcoal">{order.tracking_number}</span>
+                                                )}
                                             </div>
                                         )}
+
+                                        {/* 입금 대기 계좌 안내 + 계좌 복사 + 주문 취소 */}
+                                        {order.status === 'pending_deposit' && (
+                                            <MyOrderActions
+                                                orderId={order._id}
+                                                bankInfo={order.bank_info}
+                                                depositorName={order.depositor_name}
+                                            />
+                                        )}
                                     </div>
-                                </div>
-                            ))
+                                );
+                            })
                         )}
                     </div>
                 </section>
 
+                {/* 나의 1:1 문의 내역 */}
+                <section>
+                    <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-2xl font-serif flex items-center gap-3">
+                            나의 1:1 문의 내역
+                            <span className="text-xs font-sans font-bold bg-gray-800 text-white px-2.5 py-0.5 rounded-full">
+                                {inquiries.length}
+                            </span>
+                        </h2>
+                        <Link
+                            href="/inquiry"
+                            className="text-xs font-bold text-gray-600 hover:text-accent border-b border-gray-200 pb-0.5 transition-colors"
+                        >
+                            새 문의 작성하기
+                        </Link>
+                    </div>
+                    {inquiries.length === 0 ? (
+                        <div className="bg-gray-50 rounded-2xl p-10 text-center text-sm text-gray-600">
+                            접수된 1:1 문의 내역이 없습니다.
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            {inquiries.map((inq) => (
+                                <div key={inq._id} className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm space-y-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-surface text-charcoal">
+                                                {INQUIRY_TYPE_LABEL[inq.type] || inq.type}
+                                            </span>
+                                            <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
+                                                inq.status === 'completed'
+                                                    ? 'bg-emerald-50 text-emerald-700'
+                                                    : inq.status === 'contacted'
+                                                    ? 'bg-blue-50 text-blue-700'
+                                                    : 'bg-gray-100 text-gray-700'
+                                            }`}>
+                                                {INQUIRY_STATUS_LABEL[inq.status] || inq.status}
+                                            </span>
+                                            {inq.artwork_id?.title && (
+                                                <Link
+                                                    href={`/artwork/${inq.artwork_id._id}`}
+                                                    className="text-xs font-bold text-accent hover:underline"
+                                                >
+                                                    [{inq.artwork_id.title}]
+                                                </Link>
+                                            )}
+                                        </div>
+                                        <span className="text-xs text-gray-500">
+                                            {new Date(inq.createdAt).toLocaleDateString('ko-KR')}
+                                        </span>
+                                    </div>
+                                    <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed line-clamp-3">
+                                        {inq.message || '(문의 내용 없음)'}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </section>
+
                 {/* Art Logistics Quotes */}
                 <section>
-                    <div className="flex justify-between items-center mb-8">
-                        <h2 className="text-2xl font-serif italic flex items-center gap-4">
+                    <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-2xl font-serif flex items-center gap-3">
                             나의 아트물류 견적 및 답변
-                            <span className="text-sm font-sans font-bold bg-black text-white px-3 py-1 rounded-full not-italic">
+                            <span className="text-xs font-sans font-bold bg-black text-white px-2.5 py-0.5 rounded-full">
                                 {logisticsQuotes.length}
                             </span>
                         </h2>
                         <Link
                             href="/logistics"
-                            className="text-xs font-bold text-gray-600 hover:text-accent border-b border-gray-200 pb-1 uppercase tracking-widest transition-colors"
+                            className="text-xs font-bold text-gray-600 hover:text-accent border-b border-gray-200 pb-0.5 transition-colors"
                         >
-                            새 견적 계산하기
+                            새 물류 견적 · 상담
                         </Link>
                     </div>
                     {logisticsQuotes.length === 0 ? (
-                        <div className="bg-gray-50 rounded-2xl p-12 text-center text-gray-600">
+                        <div className="bg-gray-50 rounded-2xl p-10 text-center text-sm text-gray-600">
                             접수된 아트물류 견적 내역이 없습니다.
                         </div>
                     ) : (
-                        <div className="space-y-6">
+                        <div className="space-y-5">
                             {logisticsQuotes.map((lq) => {
                                 const confirmedTotal = lq.final_quote?.totalWithVat;
                                 const displayTotal = confirmedTotal ?? lq.estimated_quote.totalWithVat;
@@ -322,7 +541,7 @@ export default async function MyPage() {
                                                     <span className="text-xs font-mono font-bold text-gray-700">
                                                         {lq.quote_number}
                                                     </span>
-                                                    <span className="text-xs font-black tracking-wider bg-gray-100 px-2.5 py-1 rounded text-gray-800">
+                                                    <span className="text-xs font-bold bg-gray-100 px-2.5 py-0.5 rounded-full text-gray-800">
                                                         {LOGISTICS_STATUS_LABEL[lq.status] || lq.status}
                                                     </span>
                                                 </div>
@@ -342,7 +561,7 @@ export default async function MyPage() {
                                             </div>
                                             <div className="flex flex-col sm:flex-row lg:flex-col items-start lg:items-end gap-2">
                                                 <div className="lg:text-right">
-                                                    <span className="text-xs font-bold text-gray-600 uppercase block mb-1">
+                                                    <span className="text-xs font-bold text-gray-600 block mb-0.5">
                                                         {confirmedTotal !== undefined ? '확정 견적 (VAT 포함)' : '예상 견적 (VAT 포함)'}
                                                     </span>
                                                     <span className="font-serif text-xl font-bold text-black">
@@ -368,7 +587,7 @@ export default async function MyPage() {
                                             <div className="p-4 rounded-xl bg-[#F4F1EE]/70 border border-[#C5A059]/30 space-y-1.5">
                                                 <div className="flex items-center justify-between text-xs">
                                                     <span className="font-bold text-[#9e7c38]">
-                                                        담당자 공식 답변
+                                                        담당자 답변
                                                     </span>
                                                     {lq.replied_at && (
                                                         <span className="text-gray-500">
@@ -390,35 +609,37 @@ export default async function MyPage() {
 
                 {/* Wishlist */}
                 <section>
-                    <div className="flex justify-between items-center mb-8">
-                        <h2 className="text-2xl font-serif italic">위시리스트</h2>
+                    <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-2xl font-serif">위시리스트</h2>
                         {validWishlist.length > 0 && (
                             <Link
                                 href="/gallery/wishlist"
-                                className="text-xs font-bold text-gray-600 hover:text-accent border-b border-gray-200 pb-1 uppercase tracking-widest transition-colors"
+                                className="text-xs font-bold text-gray-600 hover:text-accent border-b border-gray-200 pb-0.5 transition-colors"
                             >
-                                전체보기 및 관리
+                                전체보기 및 일괄 문의
                             </Link>
                         )}
                     </div>
                     {validWishlist.length === 0 ? (
-                        <div className="bg-gray-50 rounded-2xl p-12 text-center text-gray-600">
+                        <div className="bg-gray-50 rounded-2xl p-10 text-center text-sm text-gray-600">
                             위시리스트가 비어있습니다.
                         </div>
                     ) : (
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 sm:gap-8">
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
                             {validWishlist.map((art: PopulatedArtwork) => (
                                 <Link href={`/artwork/${art._id}`} key={art._id} className="group block">
-                                    <div className="aspect-[4/5] overflow-hidden rounded-2xl bg-gray-100 mb-4 relative">
-                                        <Image
-                                            src={art.firebase_image_url}
-                                            alt={art.title}
-                                            fill
-                                            className="object-cover group-hover:scale-105 transition-transform duration-500"
-                                        />
+                                    <div className="aspect-[4/4] overflow-hidden rounded-2xl bg-[#F7F6F3] mb-3 relative p-3 border border-gray-100">
+                                        <div className="relative w-full h-full">
+                                            <Image
+                                                src={art.firebase_image_url}
+                                                alt={art.title}
+                                                fill
+                                                className="object-contain group-hover:scale-105 transition-transform duration-500"
+                                            />
+                                        </div>
                                     </div>
-                                    <h3 className="font-serif italic text-lg">{art.title}</h3>
-                                    <p className="text-xs font-bold text-gray-600 uppercase tracking-widest">
+                                    <h3 className="font-bold text-sm sm:text-base truncate group-hover:text-accent transition-colors">{art.title}</h3>
+                                    <p className="text-xs font-medium text-gray-600">
                                         {art.artist_id?.name || '작가 미상'}
                                     </p>
                                 </Link>
@@ -429,39 +650,34 @@ export default async function MyPage() {
 
                 {/* Partner Application */}
                 {user.role === 'user' && (user.status === 'none' || user.status === 'rejected') && (
-                    <section className="bg-gray-900 rounded-[40px] p-10 lg:p-16 text-center text-white relative overflow-hidden">
-                        <div className="absolute top-0 left-0 w-full h-full opacity-20 pointer-events-none">
-                            <div className="absolute top-[-50%] left-[-20%] w-[80%] h-[80%] rounded-full bg-accent blur-[120px]" />
-                        </div>
-                        <div className="relative z-10 max-w-2xl mx-auto space-y-8">
+                    <section className="bg-gray-900 rounded-[36px] p-10 lg:p-14 text-center text-white relative overflow-hidden">
+                        <div className="relative z-10 max-w-2xl mx-auto space-y-6">
                             <div>
-                                <span className="text-accent font-black tracking-[0.4em] text-xs uppercase block mb-4">For Artists</span>
-                                <h2 className="text-3xl sm:text-4xl font-serif italic mb-4">
+                                <span className="text-accent font-black tracking-[0.25em] text-xs uppercase block mb-3">파트너 작가 모집</span>
+                                <h2 className="text-2xl sm:text-4xl font-serif mb-3">
                                     {user.status === 'rejected'
                                         ? '파트너 신청 내용을 보완해 다시 지원해 보세요'
                                         : '작가로 활동하고 싶으신가요?'}
                                 </h2>
-                                <p className="text-gray-300 leading-relaxed">
-                                    아트팩토리의 파트너가 되어 당신의 작품을 세상에 알리세요.<br />
-                                    전시, 판매, 렌탈 등 다양한 기회가 기다리고 있습니다.
+                                <p className="text-gray-300 text-sm sm:text-base leading-relaxed">
+                                    아트팩토리의 파트너가 되어 원화 전시, 판매, 렌탈과 전문 아트물류까지 함께해 보세요.
                                 </p>
                             </div>
                             <Link
                                 href="/partner/join"
-                                className="inline-flex items-center gap-3 px-8 py-4 bg-white text-black rounded-full font-bold text-sm tracking-widest uppercase hover:bg-accent hover:text-white transition-all duration-300"
+                                className="inline-flex items-center gap-2 px-8 py-4 bg-white text-black rounded-full font-bold text-sm hover:bg-accent hover:text-charcoal transition-all duration-300"
                             >
-                                {user.status === 'rejected' ? '작가(파트너) 다시 신청하기' : '작가(파트너) 신청하기'}
+                                {user.status === 'rejected' ? '작가(파트너) 다시 신청하기' : '작가(파트너) 입점 신청하기'}
                             </Link>
                         </div>
                     </section>
                 )}
 
                 {user.status === 'pending' && (
-                    <section className="bg-gray-50 rounded-[40px] p-12 text-center border border-gray-100">
-                        <h2 className="text-2xl font-serif italic mb-4 text-gray-800">심사 진행 중</h2>
-                        <p className="text-gray-700">
-                            현재 파트너 신청이 접수되어 심사가 진행 중입니다.<br />
-                            승인 완료 시 사이트 알림을 통해 안내해 드립니다.
+                    <section className="bg-amber-50 rounded-3xl p-8 text-center border border-amber-200">
+                        <h2 className="text-xl font-bold mb-2 text-amber-900">파트너 입점 심사 진행 중</h2>
+                        <p className="text-sm text-amber-800">
+                            현재 파트너 신청이 접수되어 검토 중입니다. 승인 완료 시 사이트 알림으로 안내해 드립니다.
                         </p>
                     </section>
                 )}

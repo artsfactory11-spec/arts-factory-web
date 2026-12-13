@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { usePathname } from 'next/navigation';
 import { useCompare } from '@/context/CompareContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ArrowRight } from 'lucide-react';
@@ -8,7 +9,20 @@ import Image from 'next/image';
 import Link from 'next/link';
 
 export default function CompareTray() {
+    const pathname = usePathname();
     const { compareList, removeFromCompare, clearCompare } = useCompare();
+
+    // 탐색 경로(/, /gallery, /artwork/*, /artists/*)에서만 노출 — 비교·결제·물류·로그인·관리자 등에서는 숨김
+    const isBrowsingRoute =
+        pathname === '/' ||
+        pathname === '/gallery' ||
+        pathname?.startsWith('/artwork/') ||
+        pathname === '/artists' ||
+        pathname?.startsWith('/artists/');
+
+    if (!isBrowsingRoute) {
+        return null;
+    }
 
     return (
         <AnimatePresence>

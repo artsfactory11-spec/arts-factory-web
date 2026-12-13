@@ -3,23 +3,46 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { applyForPartner } from '@/app/actions/user';
+import { uploadImageAsWebP } from '@/lib/upload';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useSession } from 'next-auth/react';
-import { CheckCircle2, ArrowRight } from 'lucide-react';
+import { CheckCircle2, ArrowRight, Upload, Loader2, X } from 'lucide-react';
 
 export default function PartnerJoinPage() {
     const router = useRouter();
     const { data: session, status: authStatus } = useSession();
     const [loading, setLoading] = useState(false);
+    const [uploadingPhoto, setUploadingPhoto] = useState(false);
+    const [avatarUrl, setAvatarUrl] = useState('');
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
 
     useEffect(() => {
         if (authStatus === 'unauthenticated') {
-            router.push('/partner/login?callbackUrl=/partner/join');
+            router.push('/login?callbackUrl=/partner/join');
         }
     }, [authStatus, router]);
+
+    const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setUploadingPhoto(true);
+        setError('');
+        try {
+            const res = await uploadImageAsWebP(file, 'profiles', {
+                maxSizeMB: 0.8,
+                maxWidthOrHeight: 1200,
+            });
+            setAvatarUrl(res.downloadURL);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : '이미지 업로드에 실패했습니다.');
+        } finally {
+            setUploadingPhoto(false);
+            e.target.value = '';
+        }
+    };
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -30,17 +53,18 @@ export default function PartnerJoinPage() {
 
         const formData = new FormData(e.currentTarget);
         const data = {
-            artist_specialty: formData.get('specialty') as string,
-            activity_region: formData.get('region') as string,
-            artist_bio: formData.get('bio') as string,
+            artist_specialty: (formData.get('specialty') as string) || '',
+            activity_region: (formData.get('region') as string) || '',
+            activity_material: (formData.get('material') as string) || '',
+            artist_bio: (formData.get('bio') as string) || '',
+            instagram_url: (formData.get('instagram_url') as string) || '',
+            blog_url: (formData.get('blog_url') as string) || '',
+            avatar_url: avatarUrl || undefined,
         };
 
         const res = await applyForPartner(session.user.id, data);
         if (res.success) {
             setSuccess(true);
-            setTimeout(() => {
-                router.push('/');
-            }, 5000);
         } else {
             setError(res.error || '신청 중 오류가 발생했습니다.');
         }
@@ -53,23 +77,34 @@ export default function PartnerJoinPage() {
         return (
             <main className="min-h-screen bg-surface flex flex-col items-center justify-center p-6 text-center grain">
                 <motion.div
-                    initial={{ opacity: 0, scale: 0.9 }}
+                    initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    className="max-w-md w-full space-y-8"
+                    className="max-w-md w-full bg-white rounded-[36px] p-10 border border-gray-100 shadow-xl space-y-6"
                 >
-                    <div className="w-24 h-24 bg-charcoal text-accent rounded-full flex items-center justify-center mx-auto mb-10 shadow-2xl">
-                        <CheckCircle2 className="w-10 h-10" />
+                    <div className="w-20 h-20 bg-charcoal text-accent rounded-full flex items-center justify-center mx-auto shadow-lg">
+                        <CheckCircle2 className="w-9 h-9" />
                     </div>
-                    <h1 className="text-4xl font-serif font-light tracking-tight text-charcoal italic">
-                        신청이 완료되었습니다
+                    <h1 className="text-3xl font-serif text-charcoal">
+                        입점 신청이 완료되었습니다
                     </h1>
-                    <p className="text-gray-700 font-serif italic text-lg leading-relaxed">
-                        관리자 승인 후 파트너 대시보드 이용이 가능합니다.<br />
-                        승인 결과는 마이페이지 및 사이트 알림으로 안내해 드립니다.
+                    <p className="text-gray-600 text-sm sm:text-base leading-relaxed">
+                        관리자 검토 및 승인 후 파트너 대시보드에서 작품을 등록하실 수 있습니다.<br />
+                        승인 결과는 마이페이지와 사이트 알림으로 안내해 드립니다.
                     </p>
-                    <Link href="/" className="inline-block pt-8 text-xs sm:text-sm font-black tracking-[0.25em] uppercase underline underline-offset-8 text-charcoal hover:text-accent transition-colors">
-                        홈으로 돌아가기
-                    </Link>
+                    <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                        <Link
+                            href="/mypage"
+                            className="flex-1 py-3.5 bg-charcoal text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
+                        >
+                            마이페이지 확인
+                        </Link>
+                        <Link
+                            href="/"
+                            className="flex-1 py-3.5 border border-gray-200 text-charcoal rounded-full text-sm font-bold hover:border-black transition-colors"
+                        >
+                            홈으로 돌아가기
+                        </Link>
+                    </div>
                 </motion.div>
             </main>
         );
@@ -77,84 +112,167 @@ export default function PartnerJoinPage() {
 
     return (
         <main className="min-h-screen bg-surface grain">
-            <header className="pt-60 pb-20 px-6 lg:px-12">
-                <div className="max-w-7xl mx-auto text-center">
-                    <span className="text-xs sm:text-sm font-black tracking-[0.25em] text-accent uppercase mb-6 block animate-in fade-in slide-in-from-bottom-2 duration-700">
-                        Join our community
+            <header className="pt-14 sm:pt-20 pb-12 px-6 lg:px-12">
+                <div className="max-w-4xl mx-auto text-center">
+                    <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-4 block">
+                        파트너 작가 입점
                     </span>
-                    <h1 className="text-7xl font-serif font-light tracking-tighter text-charcoal mb-12 italic animate-in fade-in slide-in-from-bottom-3 duration-1000">
-                        Become a Partner
+                    <h1 className="text-4xl sm:text-6xl font-serif font-light tracking-tight text-charcoal mb-5">
+                        작가 입점 신청
                     </h1>
-                    <p className="max-w-2xl mx-auto text-xl text-charcoal/60 font-serif italic leading-relaxed animate-in fade-in slide-in-from-bottom-4 duration-1000 delay-200">
-                        {session?.user?.name}님, 아트팩토리와 함께 성장할 <br />
-                        작가님의 특별한 스토리를 들려주세요.
+                    <p className="max-w-xl mx-auto text-base sm:text-lg text-gray-600 leading-relaxed">
+                        {session?.user?.name}님, 아트팩토리와 함께할 작가님의 작업 세계와 포트폴리오를 소개해 주세요.
                     </p>
                 </div>
             </header>
 
-            <section className="px-6 lg:px-12 py-32 bg-white rounded-t-[80px]">
+            <section className="px-6 lg:px-12 py-12 sm:py-16 bg-white rounded-t-[48px] border-t border-gray-100">
                 <div className="max-w-2xl mx-auto">
-                    <form onSubmit={handleSubmit} className="space-y-16">
+                    <form onSubmit={handleSubmit} className="space-y-8">
                         {error && (
-                            <div className="p-6 bg-red-50 text-red-500 text-sm font-medium rounded-2xl border border-red-100">
+                            <div className="p-4 bg-red-50 text-red-600 text-sm font-semibold rounded-2xl border border-red-100">
                                 {error}
                             </div>
                         )}
 
-                        <div className="space-y-12">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
-                                <div className="group relative">
-                                    <label className="text-sm font-black tracking-widest text-charcoal/70 uppercase mb-4 block transition-colors group-focus-within:text-accent">
-                                        Specialty <span className="text-accent">*</span>
-                                    </label>
-                                    <input
-                                        required
-                                        name="specialty"
-                                        type="text"
-                                        className="w-full bg-transparent border-b border-charcoal/20 py-3 text-lg font-serif focus:outline-none focus:border-charcoal transition-all placeholder:text-gray-600"
-                                        placeholder="예: 현대 미술, 서양화, 디지털 아트"
-                                    />
-                                </div>
-                                <div className="group relative">
-                                    <label className="text-sm font-black tracking-widest text-charcoal/70 uppercase mb-4 block transition-colors group-focus-within:text-accent">
-                                        Region <span className="text-accent">*</span>
-                                    </label>
-                                    <input
-                                        required
-                                        name="region"
-                                        type="text"
-                                        className="w-full bg-transparent border-b border-charcoal/20 py-3 text-lg font-serif focus:outline-none focus:border-charcoal transition-all placeholder:text-gray-600"
-                                        placeholder="예: 서울, 경기, 해외 등"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="group relative">
-                                <label className="text-sm font-black tracking-widest text-charcoal/70 uppercase mb-4 block transition-colors group-focus-within:text-accent">
-                                    Introduction <span className="text-accent">*</span>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div>
+                                <label htmlFor="pj-specialty" className="text-xs font-bold text-gray-700 mb-2 block">
+                                    전문 분야 <span className="text-accent">*</span>
                                 </label>
-                                <textarea
+                                <input
+                                    id="pj-specialty"
                                     required
-                                    name="bio"
-                                    rows={5}
-                                    className="w-full bg-transparent border-b border-charcoal/20 py-3 text-lg font-serif focus:outline-none focus:border-charcoal transition-all resize-none placeholder:text-gray-600"
-                                    placeholder="작가님의 활동과 철학에 대해 정성스럽게 들려주세요."
+                                    name="specialty"
+                                    type="text"
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
+                                    placeholder="예: 서양화, 한국화, 조각, 사진"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="pj-region" className="text-xs font-bold text-gray-700 mb-2 block">
+                                    주요 활동 지역 <span className="text-accent">*</span>
+                                </label>
+                                <input
+                                    id="pj-region"
+                                    required
+                                    name="region"
+                                    type="text"
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
+                                    placeholder="예: 광주, 서울, 부산 등"
                                 />
                             </div>
                         </div>
 
-                        <div className="pt-12">
+                        <div>
+                            <label htmlFor="pj-material" className="text-xs font-bold text-gray-700 mb-2 block">
+                                주요 재료 · 기법 (선택)
+                            </label>
+                            <input
+                                id="pj-material"
+                                name="material"
+                                type="text"
+                                className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
+                                placeholder="예: 캔버스에 유채, 한지에 수묵담채, 혼합재료"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div>
+                                <label htmlFor="pj-insta" className="text-xs font-bold text-gray-700 mb-2 block">
+                                    인스타그램 / 포트폴리오 링크 (선택)
+                                </label>
+                                <input
+                                    id="pj-insta"
+                                    name="instagram_url"
+                                    type="url"
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
+                                    placeholder="https://instagram.com/..."
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="pj-blog" className="text-xs font-bold text-gray-700 mb-2 block">
+                                    홈페이지 / 블로그 링크 (선택)
+                                </label>
+                                <input
+                                    id="pj-blog"
+                                    name="blog_url"
+                                    type="url"
+                                    className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
+                                    placeholder="https://..."
+                                />
+                            </div>
+                        </div>
+
+                        {/* 대표 작품 / 프로필 사진 첨부 */}
+                        <div>
+                            <label className="text-xs font-bold text-gray-700 mb-2 block">
+                                대표 작품 또는 작가 프로필 이미지 (선택)
+                            </label>
+                            {avatarUrl ? (
+                                <div className="relative inline-block">
+                                    <div className="w-36 h-36 rounded-2xl overflow-hidden border border-gray-200 relative bg-gray-50">
+                                        <Image src={avatarUrl} alt="첨부 이미지" fill className="object-cover" />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setAvatarUrl('')}
+                                        aria-label="첨부 이미지 제거"
+                                        className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-black text-white flex items-center justify-center shadow"
+                                    >
+                                        <X className="w-4 h-4" />
+                                    </button>
+                                </div>
+                            ) : (
+                                <label className="flex items-center justify-center gap-2.5 w-full py-5 border-2 border-dashed border-gray-200 rounded-2xl text-sm font-bold text-gray-600 hover:border-black hover:text-black cursor-pointer transition-colors">
+                                    {uploadingPhoto ? (
+                                        <>
+                                            <Loader2 className="w-4 h-4 animate-spin" />
+                                            이미지 업로드 중...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Upload className="w-4 h-4 text-accent" />
+                                            대표 이미지 파일 선택 (자동 WebP 압축)
+                                        </>
+                                    )}
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handlePhotoUpload}
+                                        disabled={uploadingPhoto}
+                                        className="hidden"
+                                    />
+                                </label>
+                            )}
+                        </div>
+
+                        <div>
+                            <label htmlFor="pj-bio" className="text-xs font-bold text-gray-700 mb-2 block">
+                                작가 소개 및 주요 경력 <span className="text-accent">*</span>
+                            </label>
+                            <textarea
+                                id="pj-bio"
+                                required
+                                name="bio"
+                                rows={5}
+                                className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all resize-none"
+                                placeholder="작가님의 작업 철학, 주요 전시 경력 등을 자유롭게 작성해 주세요."
+                            />
+                        </div>
+
+                        <div className="pt-4">
                             <button
                                 type="submit"
-                                disabled={loading}
-                                className="w-full group relative flex items-center justify-center gap-4 py-8 bg-charcoal text-white rounded-full overflow-hidden shadow-2xl shadow-charcoal/20 transition-all hover:-translate-y-1 active:scale-95 disabled:bg-gray-200"
+                                disabled={loading || uploadingPhoto}
+                                className="w-full flex items-center justify-center gap-3 py-4.5 bg-charcoal text-white rounded-full text-sm font-black hover:bg-accent hover:text-charcoal transition-all shadow-xl disabled:opacity-50"
                             >
-                                <span className="relative z-10 text-xs sm:text-sm font-black tracking-[0.25em] uppercase flex items-center gap-3">
-                                    {loading ? 'Submitting...' : (
-                                        <>Send Application <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" /></>
-                                    )}
-                                </span>
-                                <div className="absolute inset-0 bg-accent translate-y-full group-hover:translate-y-0 transition-transform duration-500 ease-out" />
+                                {loading ? '신청 접수 중...' : (
+                                    <>
+                                        <span>작가 입점 신청서 제출</span>
+                                        <ArrowRight className="w-4 h-4" />
+                                    </>
+                                )}
                             </button>
                         </div>
                     </form>

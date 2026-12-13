@@ -177,6 +177,15 @@ export default function ServiceLineup({ pricingConfig }: ServiceLineupProps) {
                                     </Link>
                                     <a
                                         href="#quick-consult"
+                                        onClick={() => {
+                                            if (typeof window !== 'undefined') {
+                                                window.dispatchEvent(
+                                                    new CustomEvent('artsfactory:select-logistics-package', {
+                                                        detail: s.key,
+                                                    })
+                                                );
+                                            }
+                                        }}
                                         className={`w-full py-2 px-4 rounded-xl text-xs font-bold text-center transition-colors ${
                                             s.highlight
                                                 ? 'bg-white/10 text-white hover:bg-white/20'

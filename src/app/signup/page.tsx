@@ -1,42 +1,75 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, Suspense } from 'react';
 import { motion } from 'framer-motion';
 import { registerUser } from '@/app/actions/user';
-import { useRouter } from 'next/navigation';
+import { signIn } from 'next-auth/react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { User, Mail, Lock, ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 
-export default function SignUpPage() {
+function getSafeCallbackUrl(raw: string | null, fallback: string): string {
+    if (!raw) return fallback;
+    if (raw.startsWith('/') && !raw.startsWith('//')) return raw;
+    return fallback;
+}
+
+function SignUpForm() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [agreed, setAgreed] = useState(false);
 
+    const rawCallback = searchParams.get('callbackUrl');
+    const safeCallback = getSafeCallbackUrl(rawCallback, '/');
+    const loginHref = rawCallback
+        ? `/login?callbackUrl=${encodeURIComponent(safeCallback)}`
+        : '/login';
+
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        setError('');
+
+        const formData = new FormData(e.currentTarget);
+        const name = (formData.get('name') as string) || '';
+        const email = (formData.get('email') as string) || '';
+        const password = (formData.get('password') as string) || '';
+        const confirmPassword = (formData.get('confirmPassword') as string) || '';
+
+        if (password.length < 8) {
+            setError('비밀번호는 최소 8자 이상 입력해 주세요.');
+            return;
+        }
+        if (password !== confirmPassword) {
+            setError('비밀번호와 비밀번호 확인이 일치하지 않습니다.');
+            return;
+        }
         if (!agreed) {
             setError('이용약관 및 개인정보처리방침에 동의해 주세요.');
             return;
         }
+
         setLoading(true);
-        setError('');
-
-        const formData = new FormData(e.currentTarget);
-        const data = {
-            name: formData.get('name') as string,
-            email: formData.get('email') as string,
-            password: formData.get('password') as string,
-        };
-
-        const res = await registerUser(data);
+        const res = await registerUser({ name, email, password });
         if (res.success) {
+            // 가입 즉시 자동 로그인 후 원래 가려던 페이지(callbackUrl)로 이동
+            const signInRes = await signIn('credentials', {
+                email,
+                password,
+                redirect: false,
+            });
             setSuccess(true);
             setTimeout(() => {
-                router.push('/login');
-            }, 2500);
+                if (signInRes && !signInRes.error) {
+                    router.push(safeCallback);
+                    router.refresh();
+                } else {
+                    router.push(loginHref);
+                }
+            }, 1200);
         } else {
             setError(res.error || '가입 중 오류가 발생했습니다.');
         }
@@ -47,19 +80,18 @@ export default function SignUpPage() {
         return (
             <main className="min-h-screen bg-surface flex flex-col items-center justify-center p-6 text-center grain">
                 <motion.div
-                    initial={{ opacity: 0, scale: 0.9 }}
+                    initial={{ opacity: 0, scale: 0.92 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    className="max-w-md w-full space-y-8"
+                    className="max-w-md w-full bg-white rounded-[36px] p-10 shadow-xl space-y-6"
                 >
-                    <div className="w-24 h-24 bg-charcoal text-accent rounded-full flex items-center justify-center mx-auto mb-10 shadow-2xl">
-                        <CheckCircle2 className="w-10 h-10" />
+                    <div className="w-20 h-20 bg-charcoal text-accent rounded-full flex items-center justify-center mx-auto shadow-lg">
+                        <CheckCircle2 className="w-9 h-9" />
                     </div>
-                    <h1 className="text-4xl font-serif font-light tracking-tight text-charcoal italic">
-                        웰컴 투 아트팩토리
+                    <h1 className="text-3xl font-serif text-charcoal">
+                        회원가입이 완료되었습니다
                     </h1>
-                    <p className="text-gray-700 font-serif text-lg leading-relaxed">
-                        계정 생성이 완료되었습니다. <br />
-                        잠시 후 로그인 페이지로 이동합니다.
+                    <p className="text-gray-600 text-sm sm:text-base leading-relaxed">
+                        자동 로그인되어 요청하신 페이지로 바로 이동합니다.
                     </p>
                 </motion.div>
             </main>
@@ -67,35 +99,35 @@ export default function SignUpPage() {
     }
 
     return (
-        <main className="min-h-screen bg-surface grain flex items-center justify-center py-20 px-6">
+        <main className="min-h-screen bg-surface grain flex items-center justify-center py-16 px-6">
             <div className="max-w-md w-full">
-                <div className="text-center mb-12">
-                    <span className="text-xs sm:text-sm font-black tracking-[0.25em] text-accent uppercase mb-4 block">
-                        Join Us
+                <div className="text-center mb-10">
+                    <span className="text-xs sm:text-sm font-black tracking-[0.25em] text-accent uppercase mb-3 block">
+                        회원가입
                     </span>
-                    <h1 className="text-5xl font-serif font-light tracking-tighter text-charcoal italic">
+                    <h1 className="text-4xl sm:text-5xl font-serif font-light tracking-tighter text-charcoal">
                         계정 만들기
                     </h1>
                 </div>
 
-                <div className="bg-white rounded-[40px] p-10 lg:p-12 shadow-2xl shadow-charcoal/5">
-                    <form onSubmit={handleSubmit} className="space-y-8">
+                <div className="bg-white rounded-[36px] p-8 sm:p-10 shadow-2xl shadow-charcoal/5">
+                    <form onSubmit={handleSubmit} className="space-y-6">
                         {error && (
-                            <div className="p-4 bg-red-50 text-red-600 text-xs font-medium rounded-2xl border border-red-100">
+                            <div role="alert" className="p-4 bg-red-50 text-red-600 text-xs sm:text-sm font-medium rounded-2xl border border-red-100">
                                 {error}
                             </div>
                         )}
 
-                        <div className="space-y-6">
+                        <div className="space-y-5">
                             <div className="group relative">
                                 <label
                                     htmlFor="signup-name"
-                                    className="text-xs font-black tracking-widest text-gray-600 uppercase mb-2 block ml-1 transition-colors group-focus-within:text-charcoal"
+                                    className="text-xs font-bold text-gray-600 mb-2 block ml-1"
                                 >
                                     성함
                                 </label>
                                 <div className="relative">
-                                    <User className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 group-focus-within:text-charcoal transition-colors" />
+                                    <User className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                                     <input
                                         id="signup-name"
                                         required
@@ -110,12 +142,12 @@ export default function SignUpPage() {
                             <div className="group relative">
                                 <label
                                     htmlFor="signup-email"
-                                    className="text-xs font-black tracking-widest text-gray-600 uppercase mb-2 block ml-1 transition-colors group-focus-within:text-charcoal"
+                                    className="text-xs font-bold text-gray-600 mb-2 block ml-1"
                                 >
                                     이메일 주소
                                 </label>
                                 <div className="relative">
-                                    <Mail className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 group-focus-within:text-charcoal transition-colors" />
+                                    <Mail className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                                     <input
                                         id="signup-email"
                                         required
@@ -130,12 +162,12 @@ export default function SignUpPage() {
                             <div className="group relative">
                                 <label
                                     htmlFor="signup-password"
-                                    className="text-xs font-black tracking-widest text-gray-600 uppercase mb-2 block ml-1 transition-colors group-focus-within:text-charcoal"
+                                    className="text-xs font-bold text-gray-600 mb-2 block ml-1"
                                 >
                                     비밀번호 (8자 이상)
                                 </label>
                                 <div className="relative">
-                                    <Lock className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 group-focus-within:text-charcoal transition-colors" />
+                                    <Lock className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                                     <input
                                         id="signup-password"
                                         required
@@ -153,6 +185,27 @@ export default function SignUpPage() {
                                     >
                                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                                     </button>
+                                </div>
+                            </div>
+
+                            <div className="group relative">
+                                <label
+                                    htmlFor="signup-password-confirm"
+                                    className="text-xs font-bold text-gray-600 mb-2 block ml-1"
+                                >
+                                    비밀번호 확인
+                                </label>
+                                <div className="relative">
+                                    <Lock className="absolute left-0 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                                    <input
+                                        id="signup-password-confirm"
+                                        required
+                                        minLength={8}
+                                        name="confirmPassword"
+                                        type={showPassword ? 'text' : 'password'}
+                                        className="w-full bg-transparent border-b border-gray-200 py-3 pl-8 text-base focus:outline-none focus:border-charcoal transition-all"
+                                        placeholder="비밀번호를 한 번 더 입력해 주세요"
+                                    />
                                 </div>
                             </div>
 
@@ -180,26 +233,31 @@ export default function SignUpPage() {
                             <button
                                 type="submit"
                                 disabled={loading}
-                                className="w-full group relative flex items-center justify-center gap-4 py-5 bg-charcoal text-white rounded-full overflow-hidden shadow-xl shadow-charcoal/10 transition-transform hover:-translate-y-0.5 active:scale-95 disabled:bg-gray-300"
+                                className="w-full flex items-center justify-center gap-2 py-4.5 bg-charcoal text-white rounded-full text-sm font-black hover:bg-accent hover:text-charcoal transition-colors shadow-xl shadow-charcoal/10 disabled:bg-gray-300"
                             >
-                                <span className="relative z-10 text-xs font-black tracking-[0.25em] uppercase flex items-center gap-2">
-                                    {loading ? '생성 중...' : (
-                                        <>계정 생성하기 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" /></>
-                                    )}
-                                </span>
-                                <div className="absolute inset-0 bg-accent translate-y-full group-hover:translate-y-0 transition-transform duration-500 ease-out" />
+                                {loading ? '계정 생성 중...' : (
+                                    <>계정 생성하고 시작하기 <ArrowRight className="w-4 h-4" /></>
+                                )}
                             </button>
                         </div>
                     </form>
 
-                    <div className="mt-10 text-center text-xs sm:text-sm text-gray-600 font-medium tracking-tight">
+                    <div className="mt-8 pt-6 border-t border-gray-100 text-center text-xs sm:text-sm text-gray-600 font-medium">
                         이미 계정이 있으신가요?{' '}
-                        <Link href="/login" className="text-charcoal font-bold underline underline-offset-4 hover:text-accent transition-colors ml-1">
+                        <Link href={loginHref} className="text-charcoal font-bold underline underline-offset-4 hover:text-accent transition-colors ml-1">
                             로그인
                         </Link>
                     </div>
                 </div>
             </div>
         </main>
+    );
+}
+
+export default function SignUpPage() {
+    return (
+        <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-gray-500">로딩 중...</div>}>
+            <SignUpForm />
+        </Suspense>
     );
 }

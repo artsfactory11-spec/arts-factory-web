@@ -3,12 +3,14 @@ import Artwork from "@/models/Artwork";
 import { Metadata, ResolvingMetadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import InquiryButtons from "@/components/gallery/InquiryButtons";
 import ArtworkImageViewer from "@/components/gallery/ArtworkImageViewer";
 import ShareButtons from "@/components/artwork/ShareButtons";
 import ArtworkQRCode from "@/components/artwork/ArtworkQRCode";
 import TaxBenefits from "@/components/artwork/TaxBenefits";
+import BackToGalleryButton from "@/components/gallery/BackToGalleryButton";
+import GalleryItem from "@/components/gallery/GalleryItem";
 import { isValidObjectId } from "@/lib/auth-guards";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -18,7 +20,6 @@ interface Props {
     params: Promise<{ id: string }>;
 }
 
-// 1. 동적 SEO 메타데이터
 export async function generateMetadata(
     { params }: Props,
     parent: ResolvingMetadata
@@ -27,7 +28,7 @@ export async function generateMetadata(
     if (!isValidObjectId(id)) return { title: '작품을 찾을 수 없습니다' };
 
     const conn = await dbConnect();
-    if (!conn) return { title: 'Arts Factory' };
+    if (!conn) return { title: '작품 상세' };
 
     const artwork = await Artwork.findOne({ _id: id, status: 'approved' })
         .populate('artist_id', 'name')
@@ -42,12 +43,12 @@ export async function generateMetadata(
         return { title: '작품을 찾을 수 없습니다' };
     }
 
-    const artistName = artwork.artist_id?.name || 'Arts Factory Artist';
+    const artistName = artwork.artist_id?.name || '아트팩토리 작가';
     const previousImages = (await parent).openGraph?.images || [];
 
     return {
         title: `${artwork.title} - ${artistName}`,
-        description: artwork.description,
+        description: artwork.description || `${artistName} 작가의 원화 작품 "${artwork.title}" 상세 정보 및 구매·렌탈 안내`,
         alternates: {
             canonical: `/artwork/${id}`,
         },
@@ -58,6 +59,21 @@ export async function generateMetadata(
             type: 'article',
         },
     };
+}
+
+interface RelatedArtwork {
+    _id: { toString(): string };
+    title: string;
+    firebase_image_url: string;
+    category: string;
+    price: number;
+    rental_price?: number;
+    size?: string;
+    material?: string;
+    ho?: number;
+    width?: number;
+    height?: number;
+    rental_status?: 'available' | 'processing' | 'rented' | 'unavailable' | 'sold';
 }
 
 export default async function ArtworkPage({ params }: Props) {
@@ -105,93 +121,138 @@ export default async function ArtworkPage({ params }: Props) {
         }
     }
 
+    const artistId = artwork.artist_id?._id?.toString() || null;
     const artistName = artwork.artist_id?.name || '작가 미상';
 
+    // 같은 작가의 다른 작품 4점 추천 (막다른 페이지 해소)
+    let relatedArtworks: RelatedArtwork[] = [];
+    if (artistId) {
+        relatedArtworks = await Artwork.find({
+            artist_id: artistId,
+            status: 'approved',
+            _id: { $ne: artwork._id },
+        })
+            .sort({ createdAt: -1 })
+            .limit(4)
+            .lean<RelatedArtwork[]>();
+    }
+
+    const rentalStatus = artwork.rental_status || 'available';
+    const isAvailable = rentalStatus === 'available';
+
+    const statusInfo: Record<string, { banner: string; button: string; cls: string }> = {
+        rented: {
+            banner: '현재 렌탈 중인 작품입니다',
+            button: '렌탈 중 (상담 문의 가능)',
+            cls: 'bg-red-50 text-red-700 border border-red-100',
+        },
+        sold: {
+            banner: '판매 완료된 작품입니다',
+            button: '판매 완료',
+            cls: 'bg-gray-100 text-charcoal border border-gray-200',
+        },
+        processing: {
+            banner: '현재 예약 · 상담 진행 중인 작품입니다',
+            button: '예약 · 상담 중',
+            cls: 'bg-amber-50 text-amber-800 border border-amber-200',
+        },
+        unavailable: {
+            banner: '현재 대여 및 구매가 불가한 작품입니다',
+            button: '이용 불가',
+            cls: 'bg-gray-100 text-gray-700 border border-gray-200',
+        },
+    };
+    const currentStatusInfo = statusInfo[rentalStatus] || statusInfo.unavailable;
+
     return (
-        <main className="min-h-screen bg-white pt-20 pb-20 px-6 lg:px-12">
-            <div className="max-w-7xl mx-auto mb-12">
-                <div className="flex justify-between items-center bg-gray-50/50 rounded-[40px] px-8 py-3">
-                    <Link
-                        href="/gallery"
-                        className="inline-flex items-center gap-2 text-gray-600 hover:text-black transition-all font-black text-xs tracking-widest uppercase group py-2"
-                    >
-                        <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
-                        Back to Gallery
-                    </Link>
-                    <div className="flex items-center gap-4">
-                        <ArtworkQRCode 
-                            artworkId={id} 
-                            title={artwork.title} 
-                            artistName={artwork.artist_id?.name || 'Unknown Artist'}
-                            price={artwork.price}
+        <main className="min-h-screen bg-white pt-16 sm:pt-20 pb-20 px-4 sm:px-6 lg:px-12">
+            <div className="max-w-7xl mx-auto mb-8 sm:mb-12">
+                <div className="flex flex-wrap justify-between items-center gap-3 bg-gray-50/80 rounded-2xl sm:rounded-full px-4 sm:px-7 py-2.5 sm:py-3 border border-gray-100">
+                    <BackToGalleryButton />
+                    <div className="flex items-center gap-2 sm:gap-3">
+                        <ArtworkQRCode
+                            artworkId={id}
+                            title={artwork.title}
+                            artistName={artistName}
+                            price={artwork.price || 0}
                         />
                         <ShareButtons title={artwork.title} />
                     </div>
                 </div>
             </div>
 
-            <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-16">
-                {/* 작품 이미지 영역 (Client Component) */}
+            <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16">
+                {/* 작품 이미지 영역 */}
                 <ArtworkImageViewer src={artwork.firebase_image_url} alt={artwork.title} />
 
                 {/* 작품 상세 정보 영역 */}
                 <div className="flex flex-col">
-                    <div className="border-b border-gray-100 pb-8 mb-8">
-                        <div className="flex justify-between items-start mb-2">
-                            <h1 className="text-4xl font-bold tracking-tight text-black">{artwork.title}</h1>
-                            {artwork.year && <span className="text-gray-900 font-medium">{artwork.year}</span>}
+                    <div className="border-b border-gray-100 pb-6 sm:pb-8 mb-6 sm:mb-8">
+                        <div className="flex justify-between items-start gap-4 mb-2">
+                            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-black">{artwork.title}</h1>
+                            {artwork.year && <span className="text-gray-600 font-bold shrink-0 pt-1">{artwork.year}</span>}
                         </div>
-                        <p className="text-xl text-gray-900 font-medium tracking-widest uppercase mb-4">
-                            {artistName}
-                        </p>
+                        {artistId ? (
+                            <Link
+                                href={`/artists/${artistId}`}
+                                className="inline-flex items-center gap-1.5 text-lg sm:text-xl text-charcoal hover:text-accent font-bold transition-colors mb-4 group"
+                            >
+                                <span>{artistName} 작가</span>
+                                <ArrowUpRight className="w-4 h-4 text-gray-400 group-hover:text-accent group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
+                            </Link>
+                        ) : (
+                            <p className="text-lg sm:text-xl text-gray-900 font-bold mb-4">
+                                {artistName}
+                            </p>
+                        )}
                         <div className="flex flex-wrap gap-2">
-                            <span className="text-xs px-2.5 py-1 bg-black text-white font-black uppercase tracking-tighter">
+                            <span className="text-xs px-3 py-1 bg-black text-white font-bold rounded-full">
                                 {artwork.category}
                             </span>
                             {artwork.style && (
-                                <span className="text-xs px-2.5 py-1 border border-black/10 text-gray-900 font-bold uppercase tracking-tighter">
+                                <span className="text-xs px-3 py-1 border border-gray-200 text-gray-800 font-bold rounded-full">
                                     {artwork.style}
                                 </span>
                             )}
                             {artwork.subject && (
-                                <span className="text-xs px-2.5 py-1 border border-black/10 text-gray-900 font-bold uppercase tracking-tighter">
+                                <span className="text-xs px-3 py-1 border border-gray-200 text-gray-800 font-bold rounded-full">
                                     {artwork.subject}
                                 </span>
                             )}
                             {artwork.space && (
-                                <span className="text-xs px-2.5 py-1 bg-gray-100 text-gray-600 font-bold uppercase tracking-tighter">
+                                <span className="text-xs px-3 py-1 bg-gray-100 text-gray-700 font-bold rounded-full">
                                     {artwork.space}
                                 </span>
                             )}
                         </div>
                     </div>
 
-                    <div className="space-y-12 flex-grow">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-10 gap-x-12">
+                    <div className="space-y-8 sm:space-y-10 flex-grow">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-6 gap-x-10">
                             <div>
-                                <h2 className="text-xs uppercase tracking-[0.25em] text-gray-900 mb-4 font-black">Dimensions</h2>
+                                <h2 className="text-xs tracking-wider text-gray-500 mb-2 font-black">작품 크기</h2>
                                 <div className="space-y-1">
                                     <p className="font-bold text-lg text-black">
-                                        {artwork.width && artwork.height ? `${artwork.width} × ${artwork.height} cm` : artwork.size}
+                                        {artwork.width && artwork.height ? `${artwork.width} × ${artwork.height} cm` : artwork.size || '별도 문의'}
                                     </p>
-                                    {artwork.ho && (
-                                        <p className="text-xs sm:text-sm text-gray-700 font-medium tracking-widest">{artwork.ho}호</p>
-                                    )}
+                                    {artwork.ho ? (
+                                        <p className="text-xs sm:text-sm text-gray-600 font-medium">{artwork.ho}호</p>
+                                    ) : null}
                                 </div>
                             </div>
                             <div>
-                                <h2 className="text-xs uppercase tracking-[0.25em] text-gray-900 mb-4 font-black">Specifications</h2>
-                                <div className="space-y-3">
+                                <h2 className="text-xs tracking-wider text-gray-500 mb-2 font-black">작품 사양</h2>
+                                <div className="space-y-2.5">
                                     {artwork.material && (
-                                        <div className="flex justify-between items-center border-b border-gray-50 pb-2">
-                                            <span className="text-sm text-gray-700 font-medium">Material</span>
-                                            <span className="text-xs text-black font-bold">{artwork.material}</span>
+                                        <div className="flex justify-between items-center border-b border-gray-100 pb-2">
+                                            <span className="text-sm text-gray-600 font-medium">재료 · 기법</span>
+                                            <span className="text-xs sm:text-sm text-black font-bold">{artwork.material}</span>
                                         </div>
                                     )}
                                     {artwork.season && artwork.season !== 'All' && (
-                                        <div className="flex justify-between items-center border-b border-gray-50 pb-2">
-                                            <span className="text-sm text-gray-700 font-medium">Season</span>
-                                            <span className="text-xs text-black font-bold">{artwork.season}</span>
+                                        <div className="flex justify-between items-center border-b border-gray-100 pb-2">
+                                            <span className="text-sm text-gray-600 font-medium">어울리는 계절</span>
+                                            <span className="text-xs sm:text-sm text-black font-bold">{artwork.season}</span>
                                         </div>
                                     )}
                                 </div>
@@ -199,60 +260,56 @@ export default async function ArtworkPage({ params }: Props) {
                         </div>
 
                         <div>
-                            <h2 className="text-xs uppercase tracking-[0.25em] text-gray-900 mb-5 font-black">Description</h2>
+                            <h2 className="text-xs tracking-wider text-gray-500 mb-3 font-black">작품 설명</h2>
                             <p className="leading-loose text-gray-800 text-[15px] whitespace-pre-wrap max-w-lg font-medium">
                                 {artwork.description || "이 작품에 대한 상세 설명이 준비 중입니다."}
                             </p>
                         </div>
                     </div>
 
-                    <div className="mt-20 pt-12 border-t border-gray-100">
-                        <div className="grid grid-cols-2 gap-8 mb-6">
+                    <div className="mt-12 pt-8 border-t border-gray-100">
+                        <div className="grid grid-cols-2 gap-6 mb-6">
                             <div className="space-y-1">
-                                <span className="text-xs text-gray-900 font-black uppercase tracking-widest block mb-2">Estimated Value</span>
-                                <span className="text-3xl font-black text-black tracking-tighter">₩ {artwork.price.toLocaleString()}</span>
+                                <span className="text-xs text-gray-600 font-bold block mb-1.5">구매가 (VAT 포함)</span>
+                                <span className="text-2xl sm:text-3xl font-black text-black tracking-tight">
+                                    {(artwork.price || 0) > 0 ? `₩ ${artwork.price.toLocaleString()}` : '별도 문의'}
+                                </span>
                             </div>
-                            <div className="space-y-1 border-l border-gray-100 pl-8">
-                                <span className="text-xs text-accent font-black uppercase tracking-widest block mb-2">Monthly Rental</span>
-                                <span className="text-3xl font-black text-black tracking-tighter">₩ {artwork.rental_price.toLocaleString()}</span>
+                            <div className="space-y-1 border-l border-gray-100 pl-6">
+                                <span className="text-xs text-accent font-bold block mb-1.5">월 렌탈료 (VAT 포함)</span>
+                                <span className="text-2xl sm:text-3xl font-black text-black tracking-tight">
+                                    {(artwork.rental_price || 0) > 0 ? `₩ ${artwork.rental_price.toLocaleString()}` : '별도 문의'}
+                                </span>
                             </div>
                         </div>
 
-                        {/* 비고 섹션 */}
-                        <div className="mb-10 bg-gray-50/50 rounded-2xl p-6">
-                            <h2 className="text-xs underline underline-offset-4 uppercase tracking-[0.2em] text-gray-900 mb-4 font-black">Notice (비고)</h2>
-                            <ul className="space-y-2 text-sm text-gray-700 font-medium leading-relaxed">
+                        {/* 이용 안내 */}
+                        <div className="mb-8 bg-gray-50 rounded-2xl p-5 border border-gray-100">
+                            <h2 className="text-xs text-gray-900 mb-3 font-black">구매 · 렌탈 안내</h2>
+                            <ul className="space-y-1.5 text-sm text-gray-700 font-medium leading-relaxed">
                                 <li className="flex items-start gap-2">
-                                    <span className="text-black font-bold">•</span>
-                                    <span>부가세 포함가격</span>
+                                    <span className="text-accent font-bold">•</span>
+                                    <span>부가세 포함 가격 (운송비·설치비 별도)</span>
                                 </li>
                                 <li className="flex items-start gap-2">
-                                    <span className="text-black font-bold">•</span>
-                                    <span>운송비, 설치비 별도</span>
+                                    <span className="text-accent font-bold">•</span>
+                                    <span>렌탈 서비스 최소 이용 기간은 3개월입니다.</span>
                                 </li>
                                 <li className="flex items-start gap-2">
-                                    <span className="text-black font-bold">•</span>
-                                    <span>렌탈 서비스의 최소 이용기간은 3개월</span>
-                                </li>
-                                <li className="flex items-start gap-2">
-                                    <span className="text-black font-bold">•</span>
-                                    <span>렌탈 기간 중 해당 그림 구매 시 렌탈요금 환불 (첫 달 전액 / 2~3개월차 50% 환불)</span>
+                                    <span className="text-accent font-bold">•</span>
+                                    <span>렌탈 중 해당 작품 구매 전환 시 기납부 렌탈료 할인 (1개월차 전액 / 2~3개월차 50%)</span>
                                 </li>
                             </ul>
                         </div>
 
-                        {/* 렌탈 상태 표시 */}
-                        {artwork.rental_status && artwork.rental_status !== 'available' && (
-                            <div className={`mb-8 p-5 rounded-2xl text-center font-black text-xs sm:text-sm tracking-[0.2em] uppercase shadow-sm ${artwork.rental_status === 'rented' ? 'bg-red-50 text-red-600' :
-                                artwork.rental_status === 'processing' ? 'bg-yellow-50 text-yellow-600' :
-                                    'bg-gray-100 text-gray-700'
-                                }`}>
-                                {artwork.rental_status === 'rented' ? 'Sold Out / Rented' :
-                                    artwork.rental_status === 'processing' ? 'In Negotiation' : 'Currently Unavailable'}
+                        {/* 렌탈/판매 상태 표시 */}
+                        {!isAvailable && (
+                            <div className={`mb-6 p-4 rounded-2xl text-center font-bold text-sm ${currentStatusInfo.cls}`}>
+                                {currentStatusInfo.banner}
                             </div>
                         )}
 
-                        {(!artwork.rental_status || artwork.rental_status === 'available') ? (
+                        {isAvailable ? (
                             <InquiryButtons
                                 artwork={{
                                     id: id,
@@ -261,16 +318,67 @@ export default async function ArtworkPage({ params }: Props) {
                                 }}
                             />
                         ) : (
-                            <button
-                                disabled
-                                className="w-full py-4 bg-gray-200 text-gray-600 rounded-full font-bold cursor-not-allowed"
-                            >
-                                {artwork.rental_status === 'rented' ? 'RENTED OUT' : 'UNAVAILABLE'}
-                            </button>
+                            <div className="space-y-3">
+                                <button
+                                    type="button"
+                                    disabled
+                                    className="w-full py-4 bg-gray-200 text-gray-600 rounded-full font-bold cursor-not-allowed"
+                                >
+                                    {currentStatusInfo.button}
+                                </button>
+                                <Link
+                                    href={`/inquiry?subject=${encodeURIComponent(`[유사작품 문의] ${artwork.title} (${artistName})`)}`}
+                                    className="block w-full py-3.5 text-center border border-gray-300 text-charcoal rounded-full text-sm font-bold hover:border-black transition-colors"
+                                >
+                                    비슷한 작품 · 재입고 알림 문의하기
+                                </Link>
+                            </div>
                         )}
                     </div>
                 </div>
             </div>
+
+            {/* 같은 작가의 다른 작품 추천 */}
+            {relatedArtworks.length > 0 && artistId && (
+                <section className="max-w-7xl mx-auto mt-24 pt-14 border-t border-gray-100">
+                    <div className="flex flex-wrap items-end justify-between gap-4 mb-10">
+                        <div>
+                            <span className="text-xs font-black tracking-[0.2em] text-accent uppercase block mb-2">더 둘러보기</span>
+                            <h2 className="text-2xl sm:text-3xl font-serif font-light text-charcoal">
+                                {artistName} 작가의 다른 작품
+                            </h2>
+                        </div>
+                        <Link
+                            href={`/artists/${artistId}`}
+                            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-charcoal hover:text-accent border-b border-charcoal hover:border-accent pb-1 transition-colors"
+                        >
+                            작가 전체 포트폴리오 보기 <ArrowUpRight className="w-4 h-4" />
+                        </Link>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+                        {relatedArtworks.map((rel) => (
+                            <GalleryItem
+                                key={rel._id.toString()}
+                                artwork={{
+                                    _id: rel._id.toString(),
+                                    title: rel.title,
+                                    artist_name: artistName,
+                                    firebase_image_url: rel.firebase_image_url,
+                                    category: rel.category,
+                                    price: rel.price,
+                                    rental_price: rel.rental_price,
+                                    size: rel.size,
+                                    material: rel.material,
+                                    ho: rel.ho,
+                                    width: rel.width,
+                                    height: rel.height,
+                                    rental_status: rel.rental_status,
+                                }}
+                            />
+                        ))}
+                    </div>
+                </section>
+            )}
 
             {/* 절세 혜택 시각화 */}
             <div className="max-w-7xl mx-auto">
@@ -279,4 +387,3 @@ export default async function ArtworkPage({ params }: Props) {
         </main>
     );
 }
-

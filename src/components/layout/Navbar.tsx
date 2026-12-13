@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect } from 'react';
-import { Menu, X, User, Heart, LogOut, ShieldCheck } from 'lucide-react';
+import { Menu, X, User, Heart, LogOut, ShieldCheck, Palette, Search } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import { useSession, signOut } from 'next-auth/react';
 
@@ -15,7 +15,7 @@ function UserActions() {
         return (
             <Link
                 href="/login"
-                className="text-sm font-bold text-gray-700 hover:text-charcoal transition-colors uppercase tracking-widest"
+                className="text-sm font-bold text-gray-700 hover:text-charcoal transition-colors tracking-tight"
             >
                 로그인
             </Link>
@@ -32,6 +32,16 @@ function UserActions() {
                     aria-label="관리자 대시보드"
                 >
                     <ShieldCheck className="w-5 h-5" />
+                </Link>
+            )}
+            {session.user?.role === 'partner' && session.user?.status === 'approved' && (
+                <Link
+                    href="/partner"
+                    className="text-gray-600 hover:text-accent transition-colors"
+                    title="파트너 대시보드"
+                    aria-label="파트너 대시보드"
+                >
+                    <Palette className="w-5 h-5" />
                 </Link>
             )}
             <Link
@@ -56,12 +66,17 @@ function UserActions() {
 }
 
 const navItems = [
-    { name: '작품', href: '/gallery' },
-    { name: '작가', href: '/artists' },
-    { name: '매거진', href: '/magazine' },
-    { name: '아트물류', href: '/logistics' },
-    { name: '파트너', href: '/partner' },
+    { name: '작품', href: '/gallery', matchPrefixes: ['/gallery', '/artwork'] },
+    { name: '작가', href: '/artists', matchPrefixes: ['/artists'] },
+    { name: '매거진·소식', href: '/magazine', matchPrefixes: ['/magazine'] },
+    { name: '아트물류', href: '/logistics', matchPrefixes: ['/logistics'] },
+    { name: '파트너', href: '/partner', matchPrefixes: ['/partner'] },
 ];
+
+function isItemActive(pathname: string | null, prefixes: string[]) {
+    if (!pathname) return false;
+    return prefixes.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
 
 export default function Navbar() {
     const pathname = usePathname();
@@ -84,10 +99,14 @@ export default function Navbar() {
         return () => clearTimeout(timer);
     }, [pathname]);
 
-    // 대시보드 전용 라우트(/admin, /partner 메인)에서는 전역 Navbar 숨김 (로그인/신청 페이지는 유지)
+    // 대시보드 전용 라우트(/admin, 승인된 파트너의 /partner)에서는 전역 Navbar 숨김
+    const isPartnerDashboard =
+        pathname === '/partner' &&
+        (session?.user?.role === 'admin' ||
+            (session?.user?.role === 'partner' && session?.user?.status === 'approved'));
     const isDashboardRoute =
         (pathname?.startsWith('/admin') && pathname !== '/admin/login') ||
-        pathname === '/partner';
+        isPartnerDashboard;
 
     if (isDashboardRoute) {
         return null;
@@ -97,8 +116,8 @@ export default function Navbar() {
         <nav
             className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
                 scrolled
-                    ? 'py-4 bg-white/80 backdrop-blur-xl border-b border-gray-100 shadow-[0_4px_30px_rgba(0,0,0,0.04)]'
-                    : 'py-6 bg-white/50 backdrop-blur-md'
+                    ? 'py-4 bg-white/85 backdrop-blur-xl border-b border-gray-100 shadow-[0_4px_30px_rgba(0,0,0,0.04)]'
+                    : 'py-6 bg-white/60 backdrop-blur-md'
             }`}
         >
             <div className="max-w-7xl mx-auto px-6 lg:px-12 flex justify-between items-center">
@@ -110,26 +129,37 @@ export default function Navbar() {
                 </Link>
 
                 {/* Desktop Menu */}
-                <div className="hidden md:flex items-center gap-8 lg:gap-10">
-                    {navItems.map((item) => (
+                <div className="hidden md:flex items-center gap-7 lg:gap-9">
+                    {navItems.map((item) => {
+                        const active = isItemActive(pathname, item.matchPrefixes);
+                        return (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                className={`text-sm lg:text-[15px] font-bold tracking-tight transition-colors relative ${
+                                    active ? 'text-charcoal' : 'text-gray-700 hover:text-charcoal'
+                                }`}
+                            >
+                                {item.name}
+                                {active && (
+                                    <motion.div
+                                        layoutId="nav-underline"
+                                        className="absolute -bottom-2 left-0 right-0 h-[2px] bg-accent"
+                                        transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                                    />
+                                )}
+                            </Link>
+                        );
+                    })}
+                    <div className="flex items-center gap-4">
                         <Link
-                            key={item.href}
-                            href={item.href}
-                            className={`text-sm lg:text-[15px] font-bold tracking-tight transition-colors relative ${
-                                pathname === item.href ? 'text-charcoal' : 'text-gray-700 hover:text-charcoal'
-                            }`}
+                            href="/gallery"
+                            className="text-gray-600 hover:text-charcoal transition-colors"
+                            title="작품 검색"
+                            aria-label="작품 검색"
                         >
-                            {item.name}
-                            {pathname === item.href && (
-                                <motion.div
-                                    layoutId="nav-underline"
-                                    className="absolute -bottom-2 left-0 right-0 h-[2px] bg-accent"
-                                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                                />
-                            )}
+                            <Search className="w-5 h-5" />
                         </Link>
-                    ))}
-                    <div className="flex items-center gap-5">
                         <UserActions />
                         <Link
                             href="/gallery/wishlist"
@@ -142,7 +172,7 @@ export default function Navbar() {
                         <NotificationBell />
                         <Link
                             href="/inquiry"
-                            className="px-7 py-2.5 bg-charcoal text-white text-sm font-bold hover:bg-accent transition-all duration-500 shadow-lg shadow-charcoal/10 rounded-full"
+                            className="px-6 py-2.5 bg-charcoal text-white text-sm font-bold hover:bg-accent transition-all duration-500 shadow-lg shadow-charcoal/10 rounded-full"
                         >
                             문의하기
                         </Link>
@@ -150,7 +180,14 @@ export default function Navbar() {
                 </div>
 
                 {/* Mobile Quick Actions + Toggle */}
-                <div className="flex items-center gap-3 md:hidden">
+                <div className="flex items-center gap-2.5 md:hidden">
+                    <Link
+                        href="/gallery"
+                        className="text-gray-700 hover:text-charcoal p-1.5"
+                        aria-label="작품 검색"
+                    >
+                        <Search className="w-5 h-5" />
+                    </Link>
                     <NotificationBell />
                     <Link
                         href="/gallery/wishlist"
@@ -180,17 +217,28 @@ export default function Navbar() {
                         exit={{ opacity: 0, y: -20 }}
                         className="absolute top-full left-0 right-0 bg-white border-t border-gray-100 flex flex-col p-6 md:hidden shadow-2xl max-h-[85vh] overflow-y-auto"
                     >
-                        {navItems.map((item) => (
-                            <Link
-                                key={item.href}
-                                href={item.href}
-                                className={`py-4 text-xl font-serif tracking-tight border-b border-gray-50 ${
-                                    pathname === item.href ? 'text-black font-semibold' : 'text-gray-600'
-                                }`}
-                            >
-                                {item.name}
-                            </Link>
-                        ))}
+                        {navItems.map((item) => {
+                            const active = isItemActive(pathname, item.matchPrefixes);
+                            return (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    className={`py-4 text-xl font-serif tracking-tight border-b border-gray-50 ${
+                                        active ? 'text-black font-semibold' : 'text-gray-600'
+                                    }`}
+                                >
+                                    {item.name}
+                                </Link>
+                            );
+                        })}
+                        <Link
+                            href="/about"
+                            className={`py-4 text-lg font-serif tracking-tight border-b border-gray-50 ${
+                                pathname === '/about' ? 'text-black font-semibold' : 'text-gray-600'
+                            }`}
+                        >
+                            아트팩토리 소개
+                        </Link>
 
                         {/* Mobile Auth & Account Section */}
                         <div className="py-5 border-b border-gray-100 flex flex-col gap-3">
@@ -206,6 +254,14 @@ export default function Navbar() {
                                         >
                                             마이페이지
                                         </Link>
+                                        {session.user?.role === 'partner' && session.user?.status === 'approved' && (
+                                            <Link
+                                                href="/partner"
+                                                className="flex-1 py-2.5 px-4 bg-accent text-charcoal text-center font-bold text-sm rounded-xl"
+                                            >
+                                                파트너 대시보드
+                                            </Link>
+                                        )}
                                         {session.user?.role === 'admin' && (
                                             <Link
                                                 href="/admin"

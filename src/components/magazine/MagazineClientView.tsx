@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Clock, Eye, ChevronRight } from 'lucide-react';
+import { Clock, Eye, ChevronRight, ArrowUpRight } from 'lucide-react';
 import { getNoticeById } from '@/app/actions/notice';
 import NoticeListView from '@/components/notice/NoticeListView';
 import NoticeDetailView from '@/components/notice/NoticeDetailView';
@@ -27,11 +27,45 @@ interface MagazineClientViewProps {
     initialTab: 'magazine' | 'notice';
 }
 
-function MagazineList({ magazines }: { magazines: SerializedMagazine[] }) {
+function MagazineList({
+    magazines,
+    hasNotices,
+    onSwitchToNotice,
+}: {
+    magazines: SerializedMagazine[];
+    hasNotices: boolean;
+    onSwitchToNotice: () => void;
+}) {
     if (!magazines.length) {
         return (
-            <div className="py-32 text-center text-gray-500">
-                <p className="text-xl font-light font-serif italic">발행된 소식이 없습니다.</p>
+            <div className="py-20 px-6 text-center max-w-xl mx-auto bg-gray-50/70 rounded-[32px] border border-gray-100 space-y-6">
+                <p className="text-xl font-serif text-charcoal">새로운 매거진 기사를 준비 중입니다.</p>
+                <p className="text-sm text-gray-600 leading-relaxed">
+                    작가 인터뷰와 전시 칼럼이 곧 발행될 예정입니다. 그동안 2,000여 점의 엄선된 작품과 아트물류 서비스를 먼저 둘러보세요.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                    {hasNotices && (
+                        <button
+                            type="button"
+                            onClick={onSwitchToNotice}
+                            className="px-6 py-3 rounded-full bg-black text-white text-xs font-bold hover:bg-accent hover:text-charcoal transition-colors"
+                        >
+                            공지사항 보기
+                        </button>
+                    )}
+                    <Link
+                        href="/gallery"
+                        className="inline-flex items-center gap-1.5 px-6 py-3 rounded-full bg-white border border-gray-200 text-xs font-bold text-charcoal hover:border-black transition-colors"
+                    >
+                        작품 갤러리 <ArrowUpRight className="w-3.5 h-3.5" />
+                    </Link>
+                    <Link
+                        href="/logistics"
+                        className="inline-flex items-center gap-1.5 px-6 py-3 rounded-full bg-white border border-gray-200 text-xs font-bold text-charcoal hover:border-black transition-colors"
+                    >
+                        아트물류 안내 <ArrowUpRight className="w-3.5 h-3.5" />
+                    </Link>
+                </div>
             </div>
         );
     }
@@ -56,7 +90,7 @@ function MagazineList({ magazines }: { magazines: SerializedMagazine[] }) {
                             <span className="px-4 py-1.5 bg-black text-white text-xs font-black rounded-full uppercase tracking-tighter shadow-xl shadow-black/10">
                                 {mag.category}
                             </span>
-                            <div className="flex items-center gap-4 text-gray-600 text-xs font-bold uppercase tracking-widest">
+                            <div className="flex items-center gap-4 text-gray-600 text-xs font-bold">
                                 <span className="flex items-center gap-1.5">
                                     <Clock className="w-3.5 h-3.5" /> {new Date(mag.createdAt).toLocaleDateString('ko-KR')}
                                 </span>
@@ -71,7 +105,7 @@ function MagazineList({ magazines }: { magazines: SerializedMagazine[] }) {
                         <p className="text-gray-600 font-light line-clamp-2 text-lg leading-relaxed">
                             {(mag.content || '').replace(/<[^>]*>/g, '').substring(0, 160)}...
                         </p>
-                        <div className="flex items-center gap-2 text-black font-black text-xs uppercase tracking-[0.2em] pt-2 group-hover:translate-x-2 transition-transform">
+                        <div className="flex items-center gap-2 text-black font-black text-xs tracking-wider pt-2 group-hover:translate-x-2 transition-transform">
                             기사 읽기 <ChevronRight className="w-4 h-4" />
                         </div>
                     </div>
@@ -119,44 +153,54 @@ export default function MagazineClientView({
     };
 
     return (
-        <div className="space-y-20">
+        <div className="space-y-14 sm:space-y-20">
             {/* Tab Switcher */}
             <div className="flex justify-center border-b border-gray-100">
-                <div className="flex gap-20" role="tablist" aria-label="매거진 및 공지사항 전환">
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={tab === 'magazine'}
-                        onClick={() => handleTabChange('magazine')}
-                        className={`pb-8 text-xs font-black uppercase tracking-[0.3em] transition-all relative ${
-                            tab === 'magazine' ? 'text-black' : 'text-gray-500 hover:text-gray-700'
-                        }`}
-                    >
-                        Magazines
-                        {tab === 'magazine' && (
-                            <div className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-black animate-in fade-in duration-500" />
-                        )}
-                    </button>
+                <div className="flex gap-12 sm:gap-20" role="tablist" aria-label="매거진 및 공지사항 전환">
                     <button
                         type="button"
                         role="tab"
                         aria-selected={tab === 'notice'}
                         onClick={() => handleTabChange('notice')}
-                        className={`pb-8 text-xs font-black uppercase tracking-[0.3em] transition-all relative ${
+                        className={`pb-6 text-sm font-black tracking-wide transition-all relative flex items-center gap-2 ${
                             tab === 'notice' ? 'text-black' : 'text-gray-500 hover:text-gray-700'
                         }`}
                     >
-                        Notices
+                        <span>공지사항</span>
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
+                            {initialNotices.length}
+                        </span>
                         {tab === 'notice' && (
-                            <div className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-black animate-in fade-in duration-500" />
+                            <div className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-black" />
+                        )}
+                    </button>
+                    <button
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === 'magazine'}
+                        onClick={() => handleTabChange('magazine')}
+                        className={`pb-6 text-sm font-black tracking-wide transition-all relative flex items-center gap-2 ${
+                            tab === 'magazine' ? 'text-black' : 'text-gray-500 hover:text-gray-700'
+                        }`}
+                    >
+                        <span>매거진</span>
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700">
+                            {initialMagazines.length}
+                        </span>
+                        {tab === 'magazine' && (
+                            <div className="absolute bottom-[-1px] left-0 right-0 h-[2px] bg-black" />
                         )}
                     </button>
                 </div>
             </div>
 
-            <div className="animate-in fade-in slide-in-from-bottom-4 duration-700">
+            <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
                 {tab === 'magazine' ? (
-                    <MagazineList magazines={initialMagazines} />
+                    <MagazineList
+                        magazines={initialMagazines}
+                        hasNotices={initialNotices.length > 0}
+                        onSwitchToNotice={() => handleTabChange('notice')}
+                    />
                 ) : selectedNotice ? (
                     <NoticeDetailView notice={selectedNotice} onBack={handleBackToList} />
                 ) : (

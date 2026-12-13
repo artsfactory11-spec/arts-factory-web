@@ -28,12 +28,12 @@ export default function NoticeListView({ notices, onSelect }: NoticeListViewProp
                     <div className="flex items-center justify-between">
                         <div className="space-y-3">
                             <div className="flex items-center gap-4">
-                                <span className="px-3 py-1 bg-gray-900 text-white text-xs font-black uppercase tracking-widest rounded-full">
-                                    Official
+                                <span className="px-3 py-1 bg-gray-900 text-white text-xs font-bold rounded-full">
+                                    공지
                                 </span>
-                                <div className="flex items-center gap-2 text-xs text-gray-600 font-bold uppercase tracking-widest">
+                                <div className="flex items-center gap-2 text-xs text-gray-600 font-bold">
                                     <Calendar className="w-3 h-3" />
-                                    {notice.createdAt ? new Date(notice.createdAt).toLocaleDateString() : '-'}
+                                    {notice.createdAt ? new Date(notice.createdAt).toLocaleDateString('ko-KR') : '-'}
                                 </div>
                             </div>
                             <h3 className="text-2xl font-bold tracking-tight text-black group-hover:text-accent transition-colors">

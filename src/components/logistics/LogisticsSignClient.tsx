@@ -170,7 +170,7 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
             );
             signatureStorageUrl = uploaded.downloadURL;
         } catch (storageErr) {
-            console.warn('Signature Firebase Storage upload fallback:', storageErr);
+            console.warn('Signature storage upload fallback:', storageErr);
         }
 
         const res = await signLogisticsContract(quote.sign_token, {
@@ -222,6 +222,14 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
                                 <FileSignature className="w-4 h-4" />
                                 서명 대기 중
                             </span>
+                        )}
+                        {!isSigned && !isCancelled && (
+                            <a
+                                href="#contract-sign-box"
+                                className="xl:hidden px-4 py-2 rounded-full bg-[#C5A059] text-[#121212] text-xs font-black transition-colors"
+                            >
+                                서명란으로 바로 이동 ↓
+                            </a>
                         )}
                         <Link
                             href="/logistics"
@@ -285,7 +293,7 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
                 </div>
 
                 {/* Right: Terms, Signing Pad & Payment Info */}
-                <div className="xl:col-span-4 space-y-6 print:hidden xl:sticky xl:top-6">
+                <div id="contract-sign-box" className="xl:col-span-4 space-y-6 print:hidden xl:sticky xl:top-6 scroll-mt-24">
                     {/* Summary Card */}
                     <div className="bg-white rounded-3xl p-6 border border-gray-200 shadow-sm space-y-4">
                         <div className="flex items-center justify-between border-b border-gray-100 pb-3">

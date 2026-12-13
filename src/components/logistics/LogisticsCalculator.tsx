@@ -62,7 +62,7 @@ export default function LogisticsCalculator({ pricingConfig, consultPhone }: Log
     const [artworks, setArtworks] = useState<ArtworkItem[]>([
         {
             id: 'art-1',
-            title: '작품 1 (예: 유채 캔버스)',
+            title: '작품 1 (샘플 입력값 · 수정해 주세요)',
             type: 'painting',
             frameMaterial: 'none',
             sizeTier: '50',
@@ -704,6 +704,28 @@ export default function LogisticsCalculator({ pricingConfig, consultPhone }: Log
                             </p>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            {/* 모바일 하단 고정 실시간 예상 견적 요약 바 */}
+            <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#121212]/95 backdrop-blur-md text-white border-t border-white/10 px-4 py-3 shadow-2xl">
+                <div className="flex items-center justify-between gap-3">
+                    <div>
+                        <span className="text-[11px] font-bold text-gray-300 block">예상 견적 (VAT 포함)</span>
+                        <span className="text-lg font-black font-mono text-[#C5A059]">
+                            ₩ {quote.totalWithVat.toLocaleString()}
+                        </span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setQuoteModalInitialTab('form');
+                            setIsQuoteModalOpen(true);
+                        }}
+                        className="px-5 py-2.5 rounded-full bg-[#C5A059] text-[#121212] text-xs font-black shrink-0 shadow-lg"
+                    >
+                        예상 견적 접수
+                    </button>
                 </div>
             </div>
 

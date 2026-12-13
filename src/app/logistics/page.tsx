@@ -10,7 +10,7 @@ import { fetchLogisticsPageConfig } from '@/lib/queries';
 export const revalidate = 60;
 
 export const metadata: Metadata = {
-    title: '미술품 전문 물류 & 설치 (Art Logistics) | Arts Factory',
+    title: '미술품 전문 물류 & 설치 (Art Logistics)',
     description:
         '작품의 가치까지 안전하게 이동합니다. 미술품 전용 탑차(안전 결박·완충 설비), 권역별 무진동 협력 용차 연계, 운송 단독·전시장 설치(DP 3인 1조) 분리 운영 및 간편 상담·자동 견적 제공.',
     openGraph: {

@@ -1,8 +1,17 @@
 export const dynamic = 'force-dynamic';
 
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getLogisticsQuoteBySignToken } from '@/app/actions/logistics';
 import LogisticsSignClient from '@/components/logistics/LogisticsSignClient';
+
+export const metadata: Metadata = {
+    title: '비대면 아트물류 전자계약 서명',
+    robots: {
+        index: false,
+        follow: false,
+    },
+};
 
 export default async function LogisticsSignPage({
     params,

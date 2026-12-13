@@ -9,6 +9,19 @@ import { getActiveNotices } from '@/app/actions/notice';
 import { INotice } from '@/models/Notice';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
+const DISMISSED_STORAGE_KEY = 'artsfactory_dismissed_notices';
+
+function readDismissedMap(): Record<string, string> {
+    try {
+        const raw = localStorage.getItem(DISMISSED_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return typeof parsed === 'object' && parsed !== null ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
 export default function NoticeModal() {
     const [notices, setNotices] = useState<INotice[]>([]);
     const [currentIndex, setCurrentIndex] = useState(0);
@@ -16,13 +29,21 @@ export default function NoticeModal() {
 
     useEffect(() => {
         const checkNotices = async () => {
-            const dontShowUntil = localStorage.getItem('hideNoticeUntil');
-            if (dontShowUntil && new Date(dontShowUntil) > new Date()) return;
+            const now = new Date();
+            const dismissedMap = readDismissedMap();
 
             const res = await getActiveNotices();
             if (res.success && Array.isArray(res.notices) && res.notices.length > 0) {
-                setNotices(res.notices);
-                setIsVisible(true);
+                const visibleNotices = res.notices.filter((n: INotice) => {
+                    const id = String(n._id || '');
+                    const untilStr = dismissedMap[id];
+                    if (untilStr && new Date(untilStr) > now) return false;
+                    return true;
+                });
+                if (visibleNotices.length > 0) {
+                    setNotices(visibleNotices);
+                    setIsVisible(true);
+                }
             }
         };
         checkNotices();
@@ -31,14 +52,29 @@ export default function NoticeModal() {
     const closeNotice = useCallback(() => setIsVisible(false), []);
     const dialogRef = useFocusTrap<HTMLDivElement>(isVisible, closeNotice);
 
+    const currentNotice = notices[currentIndex];
+
     const hideForToday = () => {
-        const until = new Date();
-        until.setHours(until.getHours() + 24);
-        localStorage.setItem('hideNoticeUntil', until.toISOString());
+        if (currentNotice?._id) {
+            const until = new Date();
+            until.setHours(until.getHours() + 24);
+            const dismissedMap = readDismissedMap();
+            dismissedMap[String(currentNotice._id)] = until.toISOString();
+            try {
+                localStorage.setItem(DISMISSED_STORAGE_KEY, JSON.stringify(dismissedMap));
+            } catch {
+                // ignore storage quota errors
+            }
+            const remaining = notices.filter((_, idx) => idx !== currentIndex);
+            if (remaining.length > 0) {
+                setNotices(remaining);
+                setCurrentIndex(0);
+                return;
+            }
+        }
         setIsVisible(false);
     };
 
-    const currentNotice = notices[currentIndex];
     const hasImage = currentNotice?.images && currentNotice.images.length > 0;
 
     return (
@@ -48,11 +84,13 @@ export default function NoticeModal() {
                     role="dialog"
                     aria-modal="true"
                     aria-label="공지사항"
+                    onClick={closeNotice}
                     className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/60 backdrop-blur-sm"
                 >
                     <motion.div
                         ref={dialogRef}
                         tabIndex={-1}
+                        onClick={(e) => e.stopPropagation()}
                         initial={{ opacity: 0, scale: 0.92, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.92, y: 20 }}
@@ -61,7 +99,7 @@ export default function NoticeModal() {
                         <div className="absolute top-5 right-5 z-20">
                             <button
                                 type="button"
-                                onClick={() => setIsVisible(false)}
+                                onClick={closeNotice}
                                 title="공지사항 닫기"
                                 aria-label="공지사항 닫기"
                                 className="w-10 h-10 rounded-full bg-black/40 backdrop-blur-md text-white hover:bg-white hover:text-black transition-all flex items-center justify-center border border-white/30"
@@ -81,8 +119,8 @@ export default function NoticeModal() {
                                     />
                                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
                                     <div className="absolute bottom-8 left-8 right-8">
-                                        <span className="text-xs font-black uppercase tracking-[0.25em] text-accent mb-2 block">NOTICE</span>
-                                        <h2 className="text-2xl font-serif italic text-white leading-tight">
+                                        <span className="text-xs font-black tracking-[0.2em] text-accent mb-2 block">공지사항</span>
+                                        <h2 className="text-2xl font-serif text-white leading-tight">
                                             {currentNotice.title}
                                         </h2>
                                     </div>
@@ -94,8 +132,8 @@ export default function NoticeModal() {
                                     </div>
                                     <div className="relative z-10">
                                         <Bell className="w-8 h-8 text-accent mb-5" />
-                                        <span className="text-xs font-black uppercase tracking-[0.25em] text-accent mb-3 block">Official Notice</span>
-                                        <h2 className="text-2xl sm:text-3xl font-serif italic mb-5 leading-snug text-white">
+                                        <span className="text-xs font-black tracking-[0.2em] text-accent mb-3 block">공지사항</span>
+                                        <h2 className="text-2xl sm:text-3xl font-serif mb-5 leading-snug text-white">
                                             {currentNotice.title}
                                         </h2>
                                         <p className="text-sm text-gray-300 line-clamp-3 leading-relaxed">
@@ -106,7 +144,7 @@ export default function NoticeModal() {
                             )}
 
                             <div className="px-8 py-5 flex items-center justify-between text-black">
-                                <span className="text-xs sm:text-sm font-black uppercase tracking-widest flex items-center gap-2">
+                                <span className="text-xs sm:text-sm font-black tracking-wider flex items-center gap-2">
                                     자세히 보기
                                     <ChevronRight className="w-4 h-4 text-accent transition-transform group-hover:translate-x-1" />
                                 </span>
@@ -119,7 +157,7 @@ export default function NoticeModal() {
                                 onClick={hideForToday}
                                 className="text-xs sm:text-sm font-bold text-gray-600 hover:text-black transition-colors"
                             >
-                                오늘 하루 보지 않기
+                                이 공지 오늘 하루 보지 않기
                             </button>
                             {notices.length > 1 && (
                                 <div className="flex gap-1.5">

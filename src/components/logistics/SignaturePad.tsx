@@ -12,24 +12,50 @@ export default function SignaturePad({ onSign, disabled = false }: SignaturePadP
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const [isDrawing, setIsDrawing] = useState(false);
     const [isEmpty, setIsEmpty] = useState(true);
+    const isEmptyRef = useRef(true);
 
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
 
-        const rect = canvas.getBoundingClientRect();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        const syncCanvasSize = () => {
+            const rect = canvas.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const nextW = Math.max(1, Math.floor(rect.width * dpr));
+            const nextH = Math.max(1, Math.floor(rect.height * dpr));
 
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-            ctx.scale(dpr, dpr);
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            ctx.lineWidth = 2.5;
-            ctx.strokeStyle = '#121212';
-        }
+            if (canvas.width === nextW && canvas.height === nextH) return;
+
+            // 기존 서명이 있으면 화면 회전/리사이즈 시 백업 후 복원
+            const prevDataUrl = !isEmptyRef.current && canvas.width > 0 && canvas.height > 0
+                ? canvas.toDataURL('image/png')
+                : null;
+
+            canvas.width = nextW;
+            canvas.height = nextH;
+
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#121212';
+
+                if (prevDataUrl) {
+                    const img = new Image();
+                    img.onload = () => {
+                        ctx.drawImage(img, 0, 0, rect.width, rect.height);
+                    };
+                    img.src = prevDataUrl;
+                }
+            }
+        };
+
+        syncCanvasSize();
+        const observer = new ResizeObserver(() => syncCanvasSize());
+        observer.observe(canvas);
+        return () => observer.disconnect();
     }, []);
 
     const getCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -62,7 +88,10 @@ export default function SignaturePad({ onSign, disabled = false }: SignaturePadP
         if (!ctx) return;
         ctx.lineTo(coords.x, coords.y);
         ctx.stroke();
-        if (isEmpty) setIsEmpty(false);
+        if (isEmptyRef.current) {
+            isEmptyRef.current = false;
+            setIsEmpty(false);
+        }
     };
 
     const handlePointerUp = () => {
@@ -71,7 +100,7 @@ export default function SignaturePad({ onSign, disabled = false }: SignaturePadP
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext('2d');
         ctx?.closePath();
-        if (canvas && !isEmpty) {
+        if (canvas && !isEmptyRef.current) {
             onSign(canvas.toDataURL('image/png'));
         }
     };
@@ -86,6 +115,7 @@ export default function SignaturePad({ onSign, disabled = false }: SignaturePadP
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.restore();
         }
+        isEmptyRef.current = true;
         setIsEmpty(true);
         onSign(null);
     };

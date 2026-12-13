@@ -130,7 +130,14 @@ export default function ArtworkItemCard({
                     <select
                         id={`${prefix}-type`}
                         value={art.type}
-                        onChange={(e) => onUpdate(art.id, 'type', e.target.value as ArtworkItem['type'])}
+                        onChange={(e) => {
+                            const nextType = e.target.value as ArtworkItem['type'];
+                            onUpdate(art.id, 'type', nextType);
+                            // 유리/아크릴 액자 유형 선택 시 모순된 무액자 상태 자동 동기화
+                            if (nextType === 'glass_frame' && (art.frameMaterial === 'none' || art.frameMaterial === 'frame_only' || !art.frameMaterial)) {
+                                onUpdate(art.id, 'frameMaterial', 'glass');
+                            }
+                        }}
                         className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
                     >
                         <option value="painting">평면 회화 (캔버스/판넬)</option>
@@ -222,7 +229,11 @@ export default function ArtworkItemCard({
                             액자 / 표면 재질 구분 (현장 파손 방지·포장 산정 기준)
                         </span>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                            {(Object.entries(FRAME_MATERIAL_LABELS) as [FrameMaterial, string][]).map(([key, label]) => {
+                            {(Object.entries(FRAME_MATERIAL_LABELS) as [FrameMaterial, string][])
+                                .filter(([key]) =>
+                                    art.type === 'glass_frame' ? key === 'glass' || key === 'acrylic' : true
+                                )
+                                .map(([key, label]) => {
                                 const currentMat: FrameMaterial =
                                     art.frameMaterial ?? (art.type === 'glass_frame' ? 'glass' : 'none');
                                 const selected = currentMat === key;

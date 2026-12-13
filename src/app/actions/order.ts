@@ -21,6 +21,7 @@ interface CreateOrderParams {
         artwork_id: string;
         price: number;
         type: 'purchase' | 'rental';
+        rental_months?: number;
     }[];
     depositor_name: string;
     shipping_address: {
@@ -131,11 +132,12 @@ export async function createOrder(params: CreateOrderParams) {
                 return { success: false, error: `가격이 설정되지 않은 작품입니다: ${artwork.title}` };
             }
 
+            const allowedMonths = item.rental_months === 6 || item.rental_months === 12 ? item.rental_months : 3;
             verifiedItems.push({
                 artwork_id: item.artwork_id,
                 price: authoritativePrice,
                 type: item.type,
-                rental_months: item.type === 'rental' ? 3 : undefined,
+                rental_months: item.type === 'rental' ? allowedMonths : undefined,
                 artwork_snapshot: {
                     title: artwork.title,
                     artist_name: artwork.artist_id?.name || '작가 미상',
@@ -204,12 +206,59 @@ export async function createOrder(params: CreateOrderParams) {
         return {
             success: true,
             orderId: order._id.toString(),
+            orderNumber: order.order_number,
             totalAmount: total_amount,
             bankInfo,
         };
     } catch (error: unknown) {
         console.error("Create Order Error:", error);
         return { success: false, error: getErrorMessage(error, "주문 생성에 실패했습니다.") };
+    }
+}
+
+export async function cancelMyPendingOrder(orderId: string) {
+    try {
+        const auth = await requireSession();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (!isValidObjectId(orderId)) {
+            return { success: false, error: "유효하지 않은 주문 ID입니다." };
+        }
+
+        const order = await Order.findOneAndUpdate(
+            {
+                _id: orderId,
+                user_id: auth.user.id,
+                status: 'pending_deposit',
+            },
+            {
+                $set: {
+                    status: 'cancelled',
+                    cancellation_reason: '고객 직접 취소 (입금 전)',
+                },
+            },
+            { new: true }
+        ).lean<{ items: { artwork_id: unknown }[] } | null>();
+
+        if (!order) {
+            return { success: false, error: "입금 대기 중인 본인 주문만 취소할 수 있습니다." };
+        }
+
+        const artworkIds = (order.items || []).map((i) => i.artwork_id);
+        if (artworkIds.length > 0) {
+            await Artwork.updateMany(
+                { _id: { $in: artworkIds }, rental_status: 'processing' },
+                { $set: { rental_status: 'available' } }
+            );
+        }
+
+        revalidatePath('/mypage');
+        revalidatePath('/gallery');
+        revalidatePath('/admin');
+        return { success: true };
+    } catch (error: unknown) {
+        console.error("Cancel Order Error:", error);
+        return { success: false, error: getErrorMessage(error, "주문 취소에 실패했습니다.") };
     }
 }
 
@@ -224,7 +273,6 @@ export async function confirmDeposit(orderId: string) {
 
         const now = new Date();
         const nextPaymentDue = addDaysSafe(now, 30);
-        const contractEndDate = addDaysSafe(now, 90);
 
         const applyConfirmation = async (session?: mongoose.ClientSession) => {
             const opt = session ? { session } : {};
@@ -239,6 +287,8 @@ export async function confirmDeposit(orderId: string) {
 
             for (const item of order.items) {
                 if (item.type === 'rental') {
+                    const months = Number(item.rental_months) >= 3 ? Number(item.rental_months) : 3;
+                    const itemEndDate = addDaysSafe(now, months * 30);
                     await Subscription.create(
                         [
                             {
@@ -248,7 +298,7 @@ export async function confirmDeposit(orderId: string) {
                                 status: 'active',
                                 billing_cycle: 'monthly',
                                 start_date: now,
-                                end_date: contractEndDate,
+                                end_date: itemEndDate,
                                 next_payment_due: nextPaymentDue,
                                 monthly_fee: item.price,
                                 deposit_history: [

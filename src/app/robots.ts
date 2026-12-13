@@ -17,6 +17,7 @@ export default function robots(): MetadataRoute.Robots {
                     '/signup',
                     '/gallery/wishlist',
                     '/gallery/compare',
+                    '/logistics/sign/',
                     '/api/',
                 ],
             },

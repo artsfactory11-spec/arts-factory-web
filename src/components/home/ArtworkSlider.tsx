@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import GalleryItem from '@/components/gallery/GalleryItem';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -30,19 +30,8 @@ interface ArtworkSliderProps {
 
 export default function ArtworkSlider({ artworks }: ArtworkSliderProps) {
     const [currentIndex, setCurrentIndex] = useState(0);
-    const [isPaused, setIsPaused] = useState(false);
     const itemsPerPage = 8;
     const totalPages = Math.ceil(artworks.length / itemsPerPage);
-
-    useEffect(() => {
-        if (isPaused || totalPages <= 1) return;
-
-        const timer = setInterval(() => {
-            setCurrentIndex((prev) => (prev + 1) % totalPages);
-        }, 7000);
-
-        return () => clearInterval(timer);
-    }, [totalPages, isPaused]);
 
     if (artworks.length === 0) {
         return (
@@ -69,19 +58,15 @@ export default function ArtworkSlider({ artworks }: ArtworkSliderProps) {
     };
 
     return (
-        <div
-            className="relative group"
-            onMouseEnter={() => setIsPaused(true)}
-            onMouseLeave={() => setIsPaused(false)}
-        >
+        <div className="relative">
             <div className="overflow-hidden">
                 <AnimatePresence mode="wait">
                     <motion.div
                         key={safeIndex}
-                        initial={{ x: 60, opacity: 0 }}
+                        initial={{ x: 40, opacity: 0 }}
                         animate={{ x: 0, opacity: 1 }}
-                        exit={{ x: -60, opacity: 0 }}
-                        transition={{ duration: 0.45, ease: "easeInOut" }}
+                        exit={{ x: -40, opacity: 0 }}
+                        transition={{ duration: 0.35, ease: "easeInOut" }}
                         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-8 gap-y-12"
                     >
                         {currentArtworks.map((art: IArtwork) => (
@@ -104,7 +89,7 @@ export default function ArtworkSlider({ artworks }: ArtworkSliderProps) {
                         onClick={handlePrev}
                         title="이전 작품 목록"
                         aria-label="이전 작품 목록"
-                        className="p-2 rounded-full hover:bg-gray-100 text-gray-600 hover:text-black transition-colors"
+                        className="p-2.5 rounded-full border border-gray-200 hover:bg-gray-100 text-gray-700 hover:text-black transition-colors"
                     >
                         <ChevronLeft className="w-5 h-5" />
                     </button>
@@ -131,7 +116,7 @@ export default function ArtworkSlider({ artworks }: ArtworkSliderProps) {
                         onClick={handleNext}
                         title="다음 작품 목록"
                         aria-label="다음 작품 목록"
-                        className="p-2 rounded-full hover:bg-gray-100 text-gray-600 hover:text-black transition-colors"
+                        className="p-2.5 rounded-full border border-gray-200 hover:bg-gray-100 text-gray-700 hover:text-black transition-colors"
                     >
                         <ChevronRight className="w-5 h-5" />
                     </button>

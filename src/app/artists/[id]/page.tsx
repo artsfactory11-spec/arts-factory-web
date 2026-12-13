@@ -1,13 +1,13 @@
 export const revalidate = 60;
 
-import { fetchPublicArtistById } from "@/lib/queries";
+import { fetchPublicArtistById, fetchSiteSettings } from "@/lib/queries";
 import { getArtworks } from "@/app/actions/gallery";
 import Link from "next/link";
 import NextImage from "next/image";
-import GalleryItem from "@/components/gallery/GalleryItem";
 import { ChevronLeft, Instagram, MapPin, Palette, History } from "lucide-react";
 import { Metadata, ResolvingMetadata } from "next";
 import ArtistInquiryButton from "@/components/artist/ArtistInquiryButton";
+import ArtistArtworksGrid from "@/components/artist/ArtistArtworksGrid";
 
 interface Props {
     params: Promise<{ id: string }>;
@@ -19,15 +19,15 @@ export async function generateMetadata(
 ): Promise<Metadata> {
     const { id } = await params;
     const artist = await fetchPublicArtistById(id);
-    if (!artist) return { title: 'Artist' };
+    if (!artist) return { title: '작가 상세' };
 
     const previousImages = (await parent).openGraph?.images || [];
 
     return {
-        title: `${artist.name} - ${artist.artist_specialty || 'Artist'}`,
-        description: artist.artist_bio?.substring(0, 160),
+        title: `${artist.name} 작가${artist.artist_specialty ? ` - ${artist.artist_specialty}` : ''}`,
+        description: artist.artist_bio?.substring(0, 160) || `${artist.name} 작가의 포트폴리오 및 등록 작품`,
         openGraph: {
-            title: artist.name,
+            title: `${artist.name} 작가`,
             description: artist.artist_bio?.substring(0, 160),
             images: artist.avatar_url ? [artist.avatar_url, ...previousImages] : previousImages,
             type: 'profile',
@@ -35,170 +35,163 @@ export async function generateMetadata(
     };
 }
 
-interface IArtwork {
-    _id: string;
-    title: string;
-    category: string;
-    price: number;
-    rental_price?: number;
-    rental_status?: 'available' | 'processing' | 'rented' | 'unavailable';
-    firebase_image_url: string;
-}
-
 export default async function ArtistPortfolioPage({ params }: Props) {
     const { id } = await params;
-    const [artist, artworkRes] = await Promise.all([
+    const [artist, artworkRes, settings] = await Promise.all([
         fetchPublicArtistById(id),
-        getArtworks({ filter: { artist_id: id }, limit: 100 }),
+        getArtworks({ filter: { artist_id: id }, page: 1, limit: 24 }),
+        fetchSiteSettings(),
     ]);
 
     if (!artist) {
         return (
             <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
                 <h1 className="text-3xl font-black tracking-tighter mb-4 text-black text-center">작가를 찾을 수 없습니다</h1>
-                <Link href="/artists" className="text-gray-600 hover:text-black transition-colors font-bold text-xs uppercase tracking-widest border-b border-transparent hover:border-black pb-1">
-                    Back to Artists
+                <Link href="/artists" className="text-gray-600 hover:text-black transition-colors font-bold text-sm border-b border-transparent hover:border-black pb-1">
+                    작가 목록으로 돌아가기
                 </Link>
             </div>
         );
     }
 
-    const artworks: IArtwork[] = artworkRes.success ? artworkRes.artworks : [];
+    const artworks = artworkRes.success ? artworkRes.artworks : [];
+    const totalCount = artworkRes.pagination?.totalCount ?? artworks.length;
+    const hasMore = Boolean(artworkRes.pagination?.hasMore);
+    const officialInstagram = settings?.snsLinks?.instagram?.trim() || '';
 
     return (
         <main className="min-h-screen bg-white">
-            {/* Inline Sub-Navigation (avoids colliding with global Navbar) */}
+            {/* 상단 뒤로가기 바 */}
             <div className="max-w-7xl mx-auto px-6 lg:px-12 pt-8">
                 <div className="flex justify-between items-center py-4 border-b border-gray-100">
-                    <Link href="/artists" className="flex items-center gap-2 text-gray-600 hover:text-black transition-all font-black text-xs sm:text-sm tracking-widest uppercase group">
-                        <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" /> Back to Artists
+                    <Link href="/artists" className="flex items-center gap-1.5 text-gray-600 hover:text-black transition-all font-bold text-xs sm:text-sm group">
+                        <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" /> 작가 목록으로
                     </Link>
-                    <div className="flex gap-8 text-xs font-black tracking-widest uppercase text-gray-500">
-                        <Link href="/gallery" className="hover:text-black transition-colors">Artworks</Link>
-                        <Link href="/magazine" className="hover:text-black transition-colors">Magazine</Link>
-                    </div>
                 </div>
             </div>
 
             {/* Hero Section */}
-            <header className="pt-16 pb-24 px-6 lg:px-12">
+            <header className="pt-12 sm:pt-16 pb-16 sm:pb-20 px-6 lg:px-12">
                 <div className="max-w-7xl mx-auto">
-                    <div className="flex flex-col lg:flex-row gap-20 items-center lg:items-end">
-                        <div className="w-64 h-64 lg:w-80 lg:h-80 rounded-[60px] overflow-hidden shadow-2xl shadow-black/5 bg-gray-50 border border-gray-100 flex-shrink-0 relative">
+                    <div className="flex flex-col lg:flex-row gap-12 lg:gap-16 items-center lg:items-end">
+                        <div className="w-56 h-56 sm:w-64 sm:h-64 lg:w-72 lg:h-72 rounded-[48px] overflow-hidden shadow-xl shadow-black/5 bg-surface border border-gray-100 flex-shrink-0 relative flex items-center justify-center">
                             {artist.avatar_url ? (
                                 <NextImage
                                     src={artist.avatar_url}
-                                    alt={artist.name}
+                                    alt={`${artist.name} 작가 프로필`}
                                     fill
                                     className="object-cover"
-                                    placeholder="blur"
-                                    blurDataURL="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="
                                 />
                             ) : (
-                                <div className="w-full h-full flex items-center justify-center text-gray-400">
-                                    <Palette className="w-20 h-20" />
-                                </div>
+                                <span className="text-6xl font-serif font-light text-accent">
+                                    {(artist.name || '작').slice(0, 1)}
+                                </span>
                             )}
                         </div>
-                        <div className="flex-1 space-y-8 text-center lg:text-left">
-                            <div className="space-y-4">
-                                <span className="text-xs font-black tracking-[0.25em] text-accent uppercase block mb-6">Master Artist</span>
-                                <h1 className="text-7xl lg:text-9xl font-serif italic tracking-tighter text-black leading-none">
+                        <div className="flex-1 space-y-6 text-center lg:text-left">
+                            <div className="space-y-3">
+                                <span className="text-xs font-black tracking-[0.2em] text-accent uppercase block">전속 · 파트너 작가</span>
+                                <h1 className="text-5xl sm:text-6xl lg:text-8xl font-serif tracking-tight text-black leading-none">
                                     {artist.name}
                                 </h1>
-                                <p className="text-xl lg:text-3xl font-light text-gray-500 italic font-serif">
-                                    {artist.artist_specialty || 'Contemporary Artist'}
+                                <p className="text-lg sm:text-2xl font-light text-gray-600 font-serif">
+                                    {artist.artist_specialty || '현대미술 작가'}
                                 </p>
                             </div>
 
-                            <div className="pt-12 border-t border-gray-100 flex flex-col sm:flex-row gap-12 text-xs font-black tracking-widest text-gray-600 uppercase">
-                                <span className="flex items-center gap-3"><MapPin className="w-4 h-4 text-black" /> {artist.activity_region || 'Seoul, Korea'}</span>
-                                <span className="flex items-center gap-3"><Palette className="w-4 h-4 text-black" /> {artist.activity_material || 'Mixed Media'}</span>
-                            </div>
+                            {(artist.activity_region || artist.activity_material) && (
+                                <div className="pt-6 border-t border-gray-100 flex flex-wrap justify-center lg:justify-start gap-6 text-xs sm:text-sm font-bold text-gray-600">
+                                    {artist.activity_region && (
+                                        <span className="flex items-center gap-2">
+                                            <MapPin className="w-4 h-4 text-accent" /> {artist.activity_region}
+                                        </span>
+                                    )}
+                                    {artist.activity_material && (
+                                        <span className="flex items-center gap-2">
+                                            <Palette className="w-4 h-4 text-accent" /> {artist.activity_material}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
             </header>
 
             {/* Bio & Exhibitions */}
-            <section className="px-6 lg:px-12 py-32 bg-[#fafafa]">
-                <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-32">
-                    <div className="space-y-12">
-                        <div className="space-y-6">
-                            <h2 className="text-xs font-black tracking-[0.25em] text-gray-600 uppercase">Biography</h2>
-                            <p className="text-xl font-light leading-relaxed text-gray-600 whitespace-pre-wrap">
-                                {artist.artist_bio || '작가의 상세 소개가 등록되지 않았습니다.'}
+            <section className="px-6 lg:px-12 py-16 sm:py-24 bg-[#fafafa]">
+                <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-14 lg:gap-24">
+                    <div className="space-y-8">
+                        <div className="space-y-4">
+                            <h2 className="text-xs font-black tracking-[0.2em] text-accent uppercase">작가 소개</h2>
+                            <p className="text-base sm:text-lg leading-relaxed text-gray-700 whitespace-pre-wrap">
+                                {artist.artist_bio || '작가의 상세 소개가 준비 중입니다.'}
                             </p>
                         </div>
                         {artist.signature_url && (
-                            <div className="pt-12">
+                            <div className="pt-6">
                                 <NextImage
                                     src={artist.signature_url}
-                                    alt="Artist Signature"
+                                    alt={`${artist.name} 작가 서명`}
                                     width={200}
                                     height={64}
-                                    className="h-16 w-auto object-contain opacity-30 grayscale"
+                                    className="h-14 w-auto object-contain opacity-40 grayscale"
                                 />
                             </div>
                         )}
                     </div>
 
-                    <div className="space-y-12">
-                        <h2 className="text-xs font-black tracking-[0.25em] text-gray-600 uppercase">Career & Exhibitions</h2>
-                        <div className="space-y-8">
+                    <div className="space-y-8">
+                        <h2 className="text-xs font-black tracking-[0.2em] text-accent uppercase">주요 경력 및 전시</h2>
+                        <div>
                             {artist.activity_exhibitions ? (
-                                <p className="text-lg font-medium leading-loose text-black whitespace-pre-wrap">
+                                <p className="text-base sm:text-lg font-medium leading-loose text-black whitespace-pre-wrap">
                                     {artist.activity_exhibitions}
                                 </p>
                             ) : (
-                                <div className="flex flex-col items-center justify-center py-20 bg-white rounded-[40px] border border-gray-100 text-gray-500 gap-4">
-                                    <History className="w-8 h-8 opacity-20" />
-                                    <p className="text-xs font-black uppercase tracking-widest">No exhibitions recorded</p>
+                                <div className="flex flex-col items-center justify-center py-14 bg-white rounded-3xl border border-gray-100 text-gray-500 gap-3">
+                                    <History className="w-7 h-7 opacity-30" />
+                                    <p className="text-xs sm:text-sm font-bold">등록된 전시 이력이 없습니다.</p>
                                 </div>
                             )}
                         </div>
 
-                        {/* Art Factory Centralized Contact */}
-                        <div className="flex flex-col sm:flex-row gap-6 pt-12">
+                        <div className="flex flex-wrap gap-4 pt-4">
                             <ArtistInquiryButton artistName={artist.name} />
-                            <a
-                                href="https://instagram.com/artsfactory_official"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="px-8 py-5 bg-white border border-gray-100 text-black rounded-full text-xs sm:text-sm font-black uppercase tracking-[0.2em] text-center hover:bg-gray-50 transition-all flex items-center justify-center gap-3"
-                            >
-                                <Instagram size={14} /> Arts Factory Official
-                            </a>
+                            {officialInstagram && (
+                                <a
+                                    href={officialInstagram}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-7 py-4 bg-white border border-gray-200 text-black rounded-full text-xs sm:text-sm font-bold text-center hover:border-black transition-all flex items-center justify-center gap-2"
+                                >
+                                    <Instagram size={15} /> 아트팩토리 공식 인스타그램
+                                </a>
+                            )}
                         </div>
                     </div>
                 </div>
             </section>
 
-            {/* Artist's Gallery */}
-            <section className="px-6 lg:px-12 py-32">
-                <div className="max-w-7xl mx-auto space-y-20">
-                    <div className="flex flex-col items-center text-center space-y-6">
-                        <span className="text-xs font-black tracking-[0.25em] text-gray-500 uppercase">Portfolio</span>
-                        <h2 className="text-5xl font-black tracking-tighter">WORKS</h2>
+            {/* Artist's Gallery (페이지네이션 지원 — 60점 이상 전체 조회 가능) */}
+            <section className="px-6 lg:px-12 py-20 sm:py-24">
+                <div className="max-w-7xl mx-auto space-y-12">
+                    <div className="flex flex-col items-center text-center space-y-3">
+                        <span className="text-xs font-black tracking-[0.2em] text-accent uppercase">포트폴리오</span>
+                        <h2 className="text-3xl sm:text-5xl font-serif font-light text-charcoal">
+                            등록 작품 ({totalCount.toLocaleString()}점)
+                        </h2>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-8 gap-y-16">
-                        {artworks.map((art: IArtwork) => (
-                            <GalleryItem key={art._id} artwork={{
-                                ...art,
-                                artist_name: artist.name
-                            }} />
-                        ))}
-                    </div>
-
-                    {artworks.length === 0 && (
-                        <div className="py-40 text-center">
-                            <p className="text-gray-500 font-light italic">등록된 작품이 없습니다.</p>
-                        </div>
-                    )}
+                    <ArtistArtworksGrid
+                        artistId={id}
+                        artistName={artist.name}
+                        initialArtworks={artworks}
+                        totalCount={totalCount}
+                        initialHasMore={hasMore}
+                    />
                 </div>
             </section>
-
         </main>
     );
 }
