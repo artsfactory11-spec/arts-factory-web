@@ -41,3 +41,8 @@ build_log.txt
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# migration backups & reports (local only)
+scripts/migration-backups/
+scripts/migration-reports/
+
