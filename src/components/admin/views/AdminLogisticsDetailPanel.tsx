@@ -586,7 +586,7 @@ export default function AdminLogisticsDetailPanel({
     const handleDeletePhoto = async (url: string) => {
         const ok = await confirm({
             title: '현장·작품 사진 삭제',
-            message: '선택한 사진을 DB 및 Firebase Storage에서 영구 삭제하시겠습니까?',
+            message: '선택한 사진을 DB 및 이미지 서버에서 영구 삭제하시겠습니까?',
             confirmText: '삭제',
             danger: true,
         });
@@ -595,7 +595,7 @@ export default function AdminLogisticsDetailPanel({
         if (res.success && res.quote) {
             await deleteStorageFileByUrl(res.deletedUrl || url);
             onQuoteUpdated(res.quote);
-            toast.success('사진이 DB 및 Firebase Storage에서 삭제되었습니다.');
+            toast.success('사진이 DB 및 이미지 서버에서 삭제되었습니다.');
         } else {
             toast.error(res.error || '사진 삭제에 실패했습니다.');
         }
@@ -682,7 +682,7 @@ ${companyName} 아트물류 전담팀입니다.
     const handleDelete = async () => {
         const ok = await confirm({
             title: '물류 견적 삭제',
-            message: `견적번호 ${quote.quote_number} (${quote.organization}) 내역과 첨부된 Firebase Storage 사진을 영구 삭제하시겠습니까?`,
+            message: `견적번호 ${quote.quote_number} (${quote.organization}) 내역과 첨부된 이미지 서버 사진을 영구 삭제하시겠습니까?`,
             confirmText: '영구 삭제',
             danger: true,
         });
@@ -1936,7 +1936,7 @@ ${companyName} 아트물류 전담팀입니다.
                             관리자 현장 실사 · 컨디션 사진 추가 등록 및 관리 ({quote.site_photos?.length || 0}장)
                         </h3>
                         <p className="text-xs text-gray-600 mt-1">
-                            업로드 시 브라우저에서 자동으로 WebP 경량 압축 후 Firebase Storage와 MongoDB에 저장되며, 상단 첨부 사진 및 현장 작업지시서에도 자동 연동됩니다.
+                            업로드 시 브라우저에서 자동으로 WebP 경량 압축 후 자체 이미지 서버와 MongoDB에 저장되며, 상단 첨부 사진 및 현장 작업지시서에도 자동 연동됩니다.
                         </p>
                     </div>
                 </div>

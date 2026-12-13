@@ -7,9 +7,11 @@
 - **Database**: MongoDB Atlas M0 (Mongoose `9.0.2`, 무료 티어 512MB — 텍스트 데이터 중심)
 - **Auth**: NextAuth `4.24.13`
 - **Hosting**: Vercel (`arts-factory-web-kdfq.vercel.app`, GitHub `origin/main` 자동 배포)
-- **Storage (현재 → 전환 예정)**:
-  - 현재: Firebase Storage (`artfactory-482402.firebasestorage.app`) — **2026-12-10 기준 Blaze 결제 이슈로 `402 Payment Required` 발생**
-  - 전환 목표(확정): **하이브리드형(A안)** — 웹(Vercel) + DB(MongoDB Atlas 무료)는 유지하고, **이미지·파일 저장소만 사무실 24시간 PC의 Docker MinIO + Cloudflare Tunnel**로 이전. 상세 계획은 [docs/SERVER_MIGRATION_HANDOFF.md](docs/SERVER_MIGRATION_HANDOFF.md) 참조.
+- **Storage (하이브리드형 A안 전환 완료 — 2026-12-13)**:
+  - 사무실 24시간 PC WSL2 Ubuntu Docker **MinIO**(`cgr.dev/chainguard/minio`) + **Cloudflare Tunnel** + **Cloudflare CDN 캐싱** (`https://img.artsfactory.co.kr/artsfactory/...`)
+  - 업로드·삭제: Next.js 서버 Presigned URL API(`/api/storage/presign`, `/api/storage/delete`, `@aws-sdk/client-s3`)
+  - 자동 백업: 매일 03:30 KST `E:\artsfactory-minio-backup` 증분 동기화
+  - 기존 Firebase Storage 2,243개 이미지 전량 이관 및 `firebase` 패키지 제거 완료 (MongoDB 호환성을 위해 `Artwork.firebase_image_url`, `firebase_storage_path` 필드명만 유지)
 
 ## 2. 절대 준수 규칙 (Standing Rules)
 1. **`.env.local` 및 MongoDB 비밀번호 임의 수정 금지**: 사용자가 명시적으로 요청하지 않는 한 `.env.local`을 수정하거나 DB 비밀번호를 변경하지 않는다.
@@ -35,6 +37,5 @@
   - 관리자 견적 상세 상단 고객 정보·첨부 사진 통합 배치 + 라이트박스 확대 보기
   - 사진·견적 삭제 시 DB 및 스토리지 파일 동시 정리 연동
 
-## 4. 현재 다음 작업 (사무실 24시간 서버 PC에서 이어서 진행)
-- **목표**: Firebase Storage를 사무실 24시간 PC의 **MinIO + Cloudflare Tunnel**로 전환 (하이브리드형 A안).
-- 서버 PC에서 이 프로젝트를 열면 [docs/SERVER_MIGRATION_HANDOFF.md](docs/SERVER_MIGRATION_HANDOFF.md)를 먼저 읽고 단계별로 진행한다.
+## 4. 완료된 인프라 이관 이력 (2026-12-13)
+- Firebase Storage → 사무실 24시간 PC **MinIO + Cloudflare Tunnel**(`img.artsfactory.co.kr`) 전환 및 2,243개 전체 이미지 이관, MongoDB URL 치환, `firebase` 패키지 제거 완료. 상세 구조는 [docs/SERVER_MIGRATION_HANDOFF.md](docs/SERVER_MIGRATION_HANDOFF.md) 참조.

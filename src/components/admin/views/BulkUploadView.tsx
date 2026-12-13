@@ -413,7 +413,7 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
             setItems(prev => prev.map(i => i.id === item.id ? { ...i, status: 'uploading' } : i));
 
             try {
-                // Firebase Upload (Bulk에도 WebP 변환 및 압축 적용)
+                // 자체 이미지 서버(MinIO) 업로드 (Bulk에도 WebP 변환 및 압축 적용)
                 const { downloadURL, storagePath } = await uploadImageAsWebP(
                     item.fileContent,
                     'artworks/bulk'
