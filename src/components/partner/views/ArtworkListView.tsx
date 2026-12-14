@@ -125,6 +125,7 @@ const ArtworkListView = ({
     };
 
     const filteredArtworks = artworks;
+    const isFiltered = statusFilter !== 'all' || Boolean(debouncedSearch);
 
     const handleDelete = async (art: IPartnerArtwork) => {
         const ok = await confirm({
@@ -142,6 +143,7 @@ const ArtworkListView = ({
                 await deleteStorageFileByUrl(pathToRemove);
             }
             setArtworks((prev) => prev.filter((item) => item._id !== art._id));
+            setTotalCount((prev) => Math.max(0, prev - 1));
             toast.success('작품이 삭제되었습니다.');
             router.refresh();
         } else {
@@ -206,9 +208,9 @@ const ArtworkListView = ({
                     <div className="py-24 flex flex-col items-center justify-center text-gray-500">
                         <Tag className="w-14 h-14 mb-4 opacity-15" />
                         <p className="text-lg font-medium">
-                            {artworks.length === 0 ? '등록된 작품이 없습니다.' : '조건에 맞는 작품이 없습니다.'}
+                            {isFiltered ? '조건에 맞는 작품이 없습니다.' : '등록된 작품이 없습니다.'}
                         </p>
-                        {artworks.length === 0 && (
+                        {!isFiltered && (
                             <p className="text-sm mt-1">먼저 첫 번째 작품을 등록해보세요!</p>
                         )}
                     </div>

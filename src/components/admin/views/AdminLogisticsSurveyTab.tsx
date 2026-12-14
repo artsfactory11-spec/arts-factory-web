@@ -211,25 +211,22 @@ export default function AdminLogisticsSurveyTab({
 
     const [selectedPartnerVehicleId, setSelectedPartnerVehicleId] = useState('');
     const newPhotosRef = useRef(newPhotos);
-    const savedResultRef = useRef(savedResult);
     useEffect(() => {
         newPhotosRef.current = newPhotos;
     }, [newPhotos]);
     useEffect(() => {
-        savedResultRef.current = savedResult;
-    }, [savedResult]);
-    useEffect(() => {
         return () => {
-            if (!savedResultRef.current && newPhotosRef.current.length > 0) {
+            if (newPhotosRef.current.length > 0) {
                 Promise.allSettled(newPhotosRef.current.map((p) => deleteStorageFileByUrl(p.url)));
             }
         };
     }, []);
 
     const loadQuoteIntoForm = (quoteId: string) => {
-        if (newPhotos.length > 0 && !savedResult) {
+        if (newPhotos.length > 0) {
             Promise.allSettled(newPhotos.map((p) => deleteStorageFileByUrl(p.url)));
         }
+        newPhotosRef.current = [];
         setSelectedQuoteId(quoteId);
         setSelectedPartnerVehicleId('');
         setSavedResult(null);
@@ -303,7 +300,7 @@ export default function AdminLogisticsSurveyTab({
         setOriginDetailAddr(q.dispatch?.origin_detail_address || '');
         setDestDetailAddr(q.dispatch?.dest_detail_address || '');
         setMemo(q.memo || '');
-        setSurvey(q.site_survey || { surveyed_at: new Date().toISOString().slice(0, 10), dest_wall_type: 'gypsum' });
+        setSurvey(q.site_survey || { surveyed_at: getKstTodayStr(), dest_wall_type: 'gypsum' });
         setB2gDocs(q.b2g_docs || {});
         setArtworks(q.artworks && q.artworks.length > 0 ? q.artworks : [DEFAULT_ARTWORK()]);
 
@@ -555,6 +552,7 @@ export default function AdminLogisticsSurveyTab({
         setSaving(false);
 
         if (res.success && res.quote) {
+            newPhotosRef.current = [];
             onSaved(res.quote);
             setSelectedQuoteId(res.quote._id);
             setNewPhotos([]);

@@ -252,6 +252,7 @@ export async function getArtworks(params: FilterParams = {}) {
             query.$or = [
                 { title: { $regex: safePattern, $options: 'i' } },
                 { description: { $regex: safePattern, $options: 'i' } },
+                { category: { $regex: safePattern, $options: 'i' } },
             ];
         }
 

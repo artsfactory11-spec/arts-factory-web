@@ -231,25 +231,8 @@ export async function extendSubscriptionPeriod(subscriptionId: string, months: n
 
         const sub = await Subscription.findById(subscriptionId);
         if (!sub) return { success: false, error: "구독 정보를 찾을 수 없습니다." };
-
-        // 비활성/종료/취소 상태에서 월 입금으로 재활성화되는 경우 타 고객 대여·판매 충돌 검증
-        if (sub.status !== 'active' && sub.status !== 'overdue' && sub.artwork_id) {
-            const [artworkDoc, conflictSub] = await Promise.all([
-                Artwork.findById(sub.artwork_id).select('rental_status').lean<{ rental_status?: string } | null>(),
-                Subscription.findOne({
-                    _id: { $ne: subscriptionId },
-                    artwork_id: sub.artwork_id,
-                    status: { $in: ['active', 'overdue'] },
-                })
-                    .select('_id')
-                    .lean(),
-            ]);
-            if (artworkDoc?.rental_status === 'sold' || artworkDoc?.rental_status === 'processing' || conflictSub) {
-                return {
-                    success: false,
-                    error: "해당 작품은 이미 판매 완료되었거나 다른 고객에게 대여/예약 중이어서 입금 재활성화가 불가합니다.",
-                };
-            }
+        if (sub.status === 'cancelled') {
+            return { success: false, error: "해지된 구독은 기간을 연장할 수 없습니다." };
         }
 
         const now = new Date();
