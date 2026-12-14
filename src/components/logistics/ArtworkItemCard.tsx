@@ -159,8 +159,19 @@ export default function ArtworkItemCard({
                         type="number"
                         min={1}
                         max={100}
-                        value={art.quantity}
-                        onChange={(e) => onUpdate(art.id, 'quantity', Math.max(1, parseInt(e.target.value, 10) || 1))}
+                        value={art.quantity === 0 ? '' : art.quantity}
+                        onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === '') {
+                                onUpdate(art.id, 'quantity', 0);
+                                return;
+                            }
+                            const n = parseInt(raw, 10);
+                            if (Number.isFinite(n)) onUpdate(art.id, 'quantity', Math.min(100, Math.max(0, n)));
+                        }}
+                        onBlur={() => {
+                            if (!art.quantity || art.quantity < 1) onUpdate(art.id, 'quantity', 1);
+                        }}
                         className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
                     />
                 </div>

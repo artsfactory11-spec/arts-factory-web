@@ -120,21 +120,46 @@ const AdminSidebar = ({
 }: AdminSidebarProps) => {
     const effectiveCollapsed = isCollapsed && !mobileOpen;
 
-    const menuItems: MenuItem[] = [
-        { id: 'home', label: '관리자 홈', icon: Home },
-        { id: 'inquiries', label: 'B2B 문의 내역', icon: MessageSquare, badge: pendingCounts.inquiries },
-        { id: 'logistics', label: '아트물류 관리', icon: Truck, badge: pendingCounts.logistics },
-        { id: 'orders', label: '주문 관리 (입금)', icon: ShoppingBag, badge: pendingCounts.orders },
-        { id: 'subscriptions', label: '구독(렌탈) 관리', icon: Repeat, badge: pendingCounts.subscriptions },
-        { id: 'artworks', label: '작품 승인 관리', icon: Palette, badge: pendingCounts.artworks },
-        { id: 'upload', label: '작품 대리 등록', icon: PlusCircle },
-        { id: 'bulk-upload', label: '작품 대량 업로드', icon: UploadCloud },
-        { id: 'magazine', label: '매거진 관리', icon: Newspaper },
-        { id: 'notices', label: '공지사항 관리', icon: Bell },
-        { id: 'artists', label: '작가(파트너) 관리', icon: Users, badge: pendingCounts.artists },
-        { id: 'members', label: '회원 관리', icon: UserCheck },
-        { id: 'artist-register', label: '작가 신규 등록', icon: UserPlus },
-        { id: 'settings', label: '플랫폼 설정', icon: Settings },
+    const menuGroups: { title: string; items: MenuItem[] }[] = [
+        {
+            title: '운영 현황',
+            items: [
+                { id: 'home', label: '관리자 홈', icon: Home },
+                { id: 'inquiries', label: '1:1 · B2B 문의', icon: MessageSquare, badge: pendingCounts.inquiries },
+                { id: 'orders', label: '주문 관리 (입금)', icon: ShoppingBag, badge: pendingCounts.orders },
+                { id: 'subscriptions', label: '구독(렌탈) 관리', icon: Repeat, badge: pendingCounts.subscriptions },
+            ],
+        },
+        {
+            title: '아트물류',
+            items: [
+                { id: 'logistics', label: '아트물류 관리', icon: Truck, badge: pendingCounts.logistics },
+            ],
+        },
+        {
+            title: '작품 관리',
+            items: [
+                { id: 'artworks', label: '작품 승인 · 목록', icon: Palette, badge: pendingCounts.artworks },
+                { id: 'upload', label: '작품 대리 등록', icon: PlusCircle },
+                { id: 'bulk-upload', label: '작품 대량 업로드', icon: UploadCloud },
+            ],
+        },
+        {
+            title: '작가 · 회원',
+            items: [
+                { id: 'artists', label: '작가(파트너) 관리', icon: Users, badge: pendingCounts.artists },
+                { id: 'artist-register', label: '작가 신규 등록', icon: UserPlus },
+                { id: 'members', label: '일반 회원 관리', icon: UserCheck },
+            ],
+        },
+        {
+            title: '콘텐츠 · 설정',
+            items: [
+                { id: 'magazine', label: '매거진 관리', icon: Newspaper },
+                { id: 'notices', label: '공지사항 관리', icon: Bell },
+                { id: 'settings', label: '플랫폼 설정', icon: Settings },
+            ],
+        },
     ];
 
     const handleSelectView = (view: AdminViewType) => {
@@ -195,33 +220,36 @@ const AdminSidebar = ({
                     </button>
                 </div>
 
-                {/* Navigation section with scroll support */}
-                <nav className="flex-1 overflow-y-auto px-4 space-y-1.5 pb-4">
-                    {!effectiveCollapsed && (
-                        <p className="px-4 mb-3 text-xs font-black text-gray-500 uppercase tracking-[0.25em]">
-                            Main Menu
-                        </p>
-                    )}
-
-                    {menuItems.map((item) => {
-                        const parentMatch =
-                            currentView === item.id ||
-                            (item.id === 'artworks' && currentView === 'artwork-edit') ||
-                            (item.id === 'artists' && currentView === 'artist-edit') ||
-                            (item.id === 'magazine' && currentView === 'magazine-edit') ||
-                            (item.id === 'notices' && currentView === 'notice-edit');
-                        return (
-                            <SidebarItem
-                                key={item.id}
-                                icon={item.icon}
-                                label={item.label}
-                                active={parentMatch}
-                                onClick={() => handleSelectView(item.id)}
-                                collapsed={effectiveCollapsed}
-                                badgeCount={item.badge}
-                            />
-                        );
-                    })}
+                {/* Navigation section with grouped categories */}
+                <nav className="flex-1 overflow-y-auto px-4 space-y-5 pb-4">
+                    {menuGroups.map((group) => (
+                        <div key={group.title} className="space-y-1">
+                            {!effectiveCollapsed && (
+                                <p className="px-4 mb-1.5 text-[11px] font-black text-gray-500 uppercase tracking-[0.2em]">
+                                    {group.title}
+                                </p>
+                            )}
+                            {group.items.map((item) => {
+                                const parentMatch =
+                                    currentView === item.id ||
+                                    (item.id === 'artworks' && currentView === 'artwork-edit') ||
+                                    (item.id === 'artists' && currentView === 'artist-edit') ||
+                                    (item.id === 'magazine' && currentView === 'magazine-edit') ||
+                                    (item.id === 'notices' && currentView === 'notice-edit');
+                                return (
+                                    <SidebarItem
+                                        key={item.id}
+                                        icon={item.icon}
+                                        label={item.label}
+                                        active={parentMatch}
+                                        onClick={() => handleSelectView(item.id)}
+                                        collapsed={effectiveCollapsed}
+                                        badgeCount={item.badge}
+                                    />
+                                );
+                            })}
+                        </div>
+                    ))}
 
                     <div className="pt-6 pb-2">
                         <div className="h-px bg-gray-100 mx-4 mb-4" />

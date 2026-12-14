@@ -250,6 +250,7 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
                         ref={fileInputRef}
                         className="hidden"
                         accept="image/*"
+                        onClick={(e) => e.stopPropagation()}
                         onChange={handleThumbnailUpload}
                         title="썸네일 이미지 업로드"
                     />

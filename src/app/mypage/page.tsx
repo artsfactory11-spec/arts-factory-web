@@ -29,6 +29,7 @@ interface PopulatedArtwork {
     firebase_image_url: string;
     price: number;
     rental_price: number;
+    rental_status?: string;
     artist_id?: {
         _id: string;
         name: string;
@@ -52,6 +53,12 @@ interface PopulatedOrder {
     depositor_name?: string;
     tracking_carrier?: string;
     tracking_number?: string;
+    cancellation_reason?: string;
+    shipping_address?: {
+        recipient?: string;
+        address?: string;
+        detailAddress?: string;
+    };
     bank_info?: {
         bankName?: string;
         accountNumber?: string;
@@ -61,6 +68,7 @@ interface PopulatedOrder {
         artwork_id?: PopulatedArtwork;
         type?: 'purchase' | 'rental';
         rental_months?: number;
+        price?: number;
         artwork_snapshot?: {
             title?: string;
             artist_name?: string;
@@ -188,11 +196,7 @@ async function getMyData() {
 
     if (!user) return null;
 
-    const userEmailLower = user.email ? user.email.toLowerCase() : '';
-    const userOrEmailFilter = userEmailLower
-        ? { $or: [{ user_id: user._id }, { email: userEmailLower }] }
-        : { user_id: user._id };
-
+    // 보안: 이메일 문자열 매칭은 타인의 비회원 문의/물류견적 탈취 위험이 있으므로 본인 user_id로만 엄격 조회
     const [orders, subscriptions, logisticsQuotes, inquiries] = await Promise.all([
         Order.find({ user_id: user._id })
             .populate('items.artwork_id')
@@ -202,11 +206,11 @@ async function getMyData() {
             .populate('artwork_id')
             .sort({ createdAt: -1 })
             .lean(),
-        LogisticsQuote.find(userOrEmailFilter)
+        LogisticsQuote.find({ user_id: user._id })
             .sort({ createdAt: -1 })
             .limit(30)
             .lean(),
-        Inquiry.find(userOrEmailFilter)
+        Inquiry.find({ user_id: user._id })
             .populate('artwork_id', 'title')
             .sort({ createdAt: -1 })
             .limit(30)
@@ -263,6 +267,12 @@ export default async function MyPage() {
                         <p className="mt-2 text-sm text-gray-600">{user.email}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
+                        <Link
+                            href="/orders/track"
+                            className="px-4 py-2.5 rounded-full border border-gray-300 text-charcoal text-xs font-bold hover:border-black transition-colors"
+                        >
+                            비회원 주문 조회
+                        </Link>
                         {user.role === 'partner' && user.status === 'approved' && (
                             <Link
                                 href="/partner"
@@ -283,8 +293,33 @@ export default async function MyPage() {
                     </div>
                 </div>
 
+                {/* Sticky Section Quick Navigation */}
+                <nav
+                    aria-label="마이페이지 섹션 바로가기"
+                    className="sticky top-20 z-20 -mx-2 px-2 py-2.5 bg-white/95 backdrop-blur-md border-b border-gray-100 flex items-center gap-2 overflow-x-auto no-scrollbar"
+                >
+                    <a href="#rentals" className="shrink-0 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-black hover:text-white text-xs font-bold text-charcoal transition-colors">
+                        렌탈 구독 ({subscriptions.length})
+                    </a>
+                    <a href="#orders" className="shrink-0 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-black hover:text-white text-xs font-bold text-charcoal transition-colors">
+                        주문 내역 ({orders.length})
+                    </a>
+                    <a href="#inquiries" className="shrink-0 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-black hover:text-white text-xs font-bold text-charcoal transition-colors">
+                        1:1 문의 ({inquiries.length})
+                    </a>
+                    <a href="#logistics" className="shrink-0 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-black hover:text-white text-xs font-bold text-charcoal transition-colors">
+                        아트물류 ({logisticsQuotes.length})
+                    </a>
+                    <a href="#wishlist" className="shrink-0 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-black hover:text-white text-xs font-bold text-charcoal transition-colors">
+                        위시리스트 ({validWishlist.length})
+                    </a>
+                    <a href="#account-controls" className="shrink-0 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-black hover:text-white text-xs font-bold text-charcoal transition-colors">
+                        계정·배송지
+                    </a>
+                </nav>
+
                 {/* Subscriptions */}
-                <section>
+                <section id="rentals" className="scroll-mt-36">
                     <h2 className="text-2xl font-serif mb-6 flex items-center gap-3">
                         나의 렌탈 구독
                         <span className="text-xs font-sans font-bold bg-accent text-white px-2.5 py-0.5 rounded-full">
@@ -300,7 +335,15 @@ export default async function MyPage() {
                             {subscriptions.map((sub: PopulatedSubscription) => (
                                 <div key={sub._id} className="bg-white border border-gray-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col">
                                     <div className="p-4 border-b border-gray-50 flex justify-between items-center bg-gray-50/70">
-                                        <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${sub.status === 'active' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-700'}`}>
+                                        <span
+                                            className={`text-xs font-bold px-2.5 py-1 rounded-full ${
+                                                sub.status === 'active'
+                                                    ? 'bg-emerald-100 text-emerald-700'
+                                                    : sub.status === 'overdue'
+                                                    ? 'bg-red-100 text-red-700'
+                                                    : 'bg-gray-200 text-gray-700'
+                                            }`}
+                                        >
                                             {SUB_STATUS_LABEL[sub.status] || sub.status}
                                         </span>
                                         {sub.next_payment_due && (
@@ -347,6 +390,13 @@ export default async function MyPage() {
                                             </div>
                                         </div>
 
+                                        {sub.status === 'overdue' && (
+                                            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-[11px] text-red-800 leading-relaxed">
+                                                <strong>월 렌탈료 입금 확인이 지연되고 있습니다.</strong><br />
+                                                입금 완료 후 고객센터 또는 아래 문의하기로 알려주시면 즉시 정상 처리해 드립니다.
+                                            </div>
+                                        )}
+
                                         <Link
                                             href={`/inquiry?type=rental&subject=${encodeURIComponent(`[렌탈 교체·연장·반납 문의] ${sub.artwork_id?.title || ''}`)}`}
                                             className="w-full py-2.5 text-center rounded-xl border border-gray-200 text-xs font-bold text-charcoal hover:border-black transition-colors"
@@ -361,7 +411,7 @@ export default async function MyPage() {
                 </section>
 
                 {/* Orders */}
-                <section>
+                <section id="orders" className="scroll-mt-36">
                     <h2 className="text-2xl font-serif mb-6 flex items-center gap-3">
                         주문 내역
                         <span className="text-xs font-sans font-bold bg-black text-white px-2.5 py-0.5 rounded-full">
@@ -438,14 +488,23 @@ export default async function MyPage() {
                                                             {order.items.map((it, idx) => (
                                                                 <li key={idx}>
                                                                     • {it.artwork_id?.title || it.artwork_snapshot?.title || '작품 정보'} (
-                                                                    {it.type === 'rental' ? `렌탈 ${it.rental_months || 3}개월` : '구매'})
+                                                                    {it.type === 'rental' ? `렌탈 ${it.rental_months || 3}개월` : '구매'}
+                                                                    {it.price ? ` · ₩${it.price.toLocaleString()}` : ''})
                                                                 </li>
                                                             ))}
                                                         </ul>
                                                     )}
                                                     <p className="text-xs text-gray-500">
                                                         주문일: {new Date(order.createdAt).toLocaleDateString('ko-KR')}
+                                                        {order.shipping_address?.address
+                                                            ? ` · 배송지: ${order.shipping_address.address}`
+                                                            : ''}
                                                     </p>
+                                                    {order.status === 'cancelled' && order.cancellation_reason && (
+                                                        <p className="text-xs text-red-600 font-medium">
+                                                            취소 사유: {order.cancellation_reason}
+                                                        </p>
+                                                    )}
                                                 </div>
                                             </div>
 
@@ -485,7 +544,7 @@ export default async function MyPage() {
                 </section>
 
                 {/* 나의 1:1 문의 내역 */}
-                <section>
+                <section id="inquiries" className="scroll-mt-36">
                     <div className="flex justify-between items-center mb-6">
                         <h2 className="text-2xl font-serif flex items-center gap-3">
                             나의 1:1 문의 내역
@@ -560,7 +619,7 @@ export default async function MyPage() {
                 </section>
 
                 {/* Art Logistics Quotes */}
-                <section>
+                <section id="logistics" className="scroll-mt-36">
                     <div className="flex justify-between items-center mb-6">
                         <h2 className="text-2xl font-serif flex items-center gap-3">
                             나의 아트물류 견적 및 답변
@@ -635,9 +694,7 @@ export default async function MyPage() {
                                                             서명된 전자계약서 보기
                                                         </Link>
                                                     ) : lq.sign_token &&
-                                                      (lq.status === 'quoted' ||
-                                                          lq.status === 'confirmed' ||
-                                                          Number(lq.final_quote?.totalWithVat) > 0) ? (
+                                                      (lq.status === 'quoted' || lq.status === 'confirmed') ? (
                                                         <Link
                                                             href={`/logistics/sign/${lq.sign_token}`}
                                                             className="px-4 py-2 rounded-full text-xs font-bold bg-black text-white hover:bg-accent transition-colors"
@@ -678,7 +735,7 @@ export default async function MyPage() {
                 </section>
 
                 {/* Wishlist */}
-                <section>
+                <section id="wishlist" className="scroll-mt-36">
                     <div className="flex justify-between items-center mb-6">
                         <h2 className="text-2xl font-serif">위시리스트</h2>
                         {validWishlist.length > 0 && (
@@ -712,6 +769,20 @@ export default async function MyPage() {
                                     <p className="text-xs font-medium text-gray-600">
                                         {art.artist_id?.name || '작가 미상'}
                                     </p>
+                                    <div className="flex items-center justify-between gap-2 mt-1">
+                                        <span className="text-xs font-bold text-charcoal">
+                                            {art.price > 0 ? `₩ ${art.price.toLocaleString()}` : '별도 문의'}
+                                        </span>
+                                        {art.rental_status && art.rental_status !== 'available' && (
+                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                                                {art.rental_status === 'sold'
+                                                    ? '판매 완료'
+                                                    : art.rental_status === 'rented'
+                                                    ? '렌탈 중'
+                                                    : '예약 중'}
+                                            </span>
+                                        )}
+                                    </div>
                                 </Link>
                             ))}
                         </div>

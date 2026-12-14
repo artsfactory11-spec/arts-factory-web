@@ -83,6 +83,7 @@ function writeCart(next: CartItem[]) {
 
 interface CartContextValue {
     items: CartItem[];
+    hydrated: boolean;
     addItem: (item: Omit<CartItem, 'rentalMonths'> & { rentalMonths?: 3 | 6 | 12 }) => boolean;
     removeItem: (artworkId: string) => void;
     updateItemType: (artworkId: string, type: 'purchase' | 'rental') => void;
@@ -97,6 +98,11 @@ const CartContext = createContext<CartContextValue | undefined>(undefined);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
     const items = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+    const hydrated = useSyncExternalStore(
+        () => () => {},
+        () => true,
+        () => false
+    );
 
     const addItem = useCallback(
         (item: Omit<CartItem, 'rentalMonths'> & { rentalMonths?: 3 | 6 | 12 }) => {
@@ -169,6 +175,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         <CartContext.Provider
             value={{
                 items,
+                hydrated,
                 addItem,
                 removeItem,
                 updateItemType,

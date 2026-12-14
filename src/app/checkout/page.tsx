@@ -38,7 +38,7 @@ interface ArtworkData {
 function CheckoutContent() {
     const searchParams = useSearchParams();
     const { data: session, status: authStatus } = useSession();
-    const { items: cartItems, clearCart, syncPrices } = useCart();
+    const { items: cartItems, hydrated: cartHydrated, removeItem, clearCart, syncPrices } = useCart();
 
     const mode = searchParams.get('mode');
     const isCartMode = mode === 'cart';
@@ -187,17 +187,32 @@ function CheckoutContent() {
         : [];
 
     const totalPrice = checkoutItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
+    const purchaseSubtotal = checkoutItems
+        .filter((it) => it.type === 'purchase')
+        .reduce((sum, it) => sum + (Number(it.price) || 0), 0);
+    const rentalSubtotal = checkoutItems
+        .filter((it) => it.type === 'rental')
+        .reduce((sum, it) => sum + (Number(it.price) || 0), 0);
+    const hasPurchaseItem = purchaseSubtotal > 0;
     const hasRentalItem = checkoutItems.some((it) => it.type === 'rental');
 
     const hasZeroPrice = checkoutItems.some((it) => !it.price || it.price <= 0);
     const isUnavailable = isCartMode
-        ? checkoutItems.length === 0 || hasZeroPrice || hasUnavailableCartItem
+        ? cartHydrated && (checkoutItems.length === 0 || hasZeroPrice || hasUnavailableCartItem)
         : !isArtworkLoading &&
           (!artworkId ||
               !singleType ||
               !artwork ||
               hasZeroPrice ||
               (artwork.rental_status && artwork.rental_status !== 'available'));
+
+    if (isCartMode && !cartHydrated && step !== 'success') {
+        return (
+            <div className="min-h-[60vh] flex items-center justify-center text-sm text-gray-500">
+                장바구니 정보를 불러오는 중...
+            </div>
+        );
+    }
 
     if (isUnavailable && step !== 'success') {
         const zeroPriceBlocked = !isCartMode && Boolean(artwork && hasZeroPrice);
@@ -298,6 +313,8 @@ function CheckoutContent() {
             setSubmittedHasRental(hasRentalItem);
             if (isCartMode) {
                 clearCart();
+            } else if (artworkId) {
+                removeItem(artworkId);
             }
             setStep('success');
         } else {
@@ -336,16 +353,23 @@ function CheckoutContent() {
                 </div>
                 <h2 className="text-3xl font-serif mb-3">주문이 접수되었습니다!</h2>
                 {orderNumber && (
-                    <div className="inline-flex items-center gap-2 bg-gray-100 px-4 py-1.5 rounded-full mb-4">
-                        <span className="text-xs font-mono font-bold text-charcoal">주문번호: {orderNumber}</span>
-                        <button
-                            type="button"
-                            onClick={handleCopyOrderNo}
-                            className="text-xs font-bold text-accent hover:underline inline-flex items-center gap-1"
-                        >
-                            {copiedOrderNo ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                            {copiedOrderNo ? '복사됨' : '복사'}
-                        </button>
+                    <div className="space-y-2 mb-4">
+                        <div className="inline-flex items-center gap-2 bg-gray-100 px-4 py-1.5 rounded-full">
+                            <span className="text-xs font-mono font-bold text-charcoal">주문번호: {orderNumber}</span>
+                            <button
+                                type="button"
+                                onClick={handleCopyOrderNo}
+                                className="text-xs font-bold text-accent hover:underline inline-flex items-center gap-1"
+                            >
+                                {copiedOrderNo ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                {copiedOrderNo ? '복사됨' : '복사'}
+                            </button>
+                        </div>
+                        {!isAuthenticated && (
+                            <p className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-4 py-2 max-w-md mx-auto">
+                                비회원 주문은 이메일·문자 발송이 지원되지 않으므로 위 주문번호를 복사하거나 스크린샷으로 꼭 보관해 주세요.
+                            </p>
+                        )}
                     </div>
                 )}
                 <p className="text-sm sm:text-base text-gray-700 mb-8 leading-relaxed">
@@ -702,12 +726,33 @@ function CheckoutContent() {
                         </div>
                     )}
 
+                    {hasPurchaseItem && hasRentalItem && (
+                        <div className="p-4 rounded-2xl bg-[#F4F1EE]/80 border border-gray-200 text-xs space-y-1.5">
+                            <div className="flex justify-between text-gray-700">
+                                <span>구매 작품 소계</span>
+                                <span className="font-mono font-bold">₩ {purchaseSubtotal.toLocaleString()}</span>
+                            </div>
+                            <div className="flex justify-between text-gray-700">
+                                <span>렌탈 첫 달 선납 소계</span>
+                                <span className="font-mono font-bold">₩ {rentalSubtotal.toLocaleString()}</span>
+                            </div>
+                            <div className="flex justify-between text-[#8f6f2e] font-bold pt-1 border-t border-gray-200">
+                                <span>2개월차~ 월 정기 렌탈료</span>
+                                <span className="font-mono">월 ₩ {rentalSubtotal.toLocaleString()}</span>
+                            </div>
+                        </div>
+                    )}
+
                     <button
                         type="submit"
-                        disabled={isLoading || !agreedTerms}
+                        disabled={isLoading || isArtworkLoading || !agreedTerms}
                         className="w-full py-4.5 bg-black text-white text-sm font-bold rounded-full hover:bg-accent hover:text-charcoal transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed shadow-lg shadow-black/10"
                     >
-                        {isLoading ? '주문 접수 중...' : `₩ ${totalPrice.toLocaleString()} 주문 접수하기 (무통장 입금)`}
+                        {isArtworkLoading
+                            ? '작품 정보 불러오는 중...'
+                            : isLoading
+                            ? '주문 접수 중...'
+                            : `₩ ${totalPrice.toLocaleString()} 주문 접수하기 (무통장 입금)`}
                     </button>
                 </form>
             </div>

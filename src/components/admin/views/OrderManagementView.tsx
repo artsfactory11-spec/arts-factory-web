@@ -138,6 +138,22 @@ export default function OrderManagementView() {
         if (res.success) {
             toast.success('운송장 정보가 저장되었습니다.');
             setEditingTrackingId(null);
+            const target = orders.find((o) => o._id === orderId);
+            if (target?.status === 'paid' && trackingForm.number.trim()) {
+                const moveToShipping = await confirm({
+                    title: '배송 중으로 상태 변경',
+                    message: '운송장 번호가 등록되었습니다. 주문 상태를 "배송 중"으로 함께 전환할까요?',
+                    confirmText: '배송 중으로 전환',
+                    cancelText: '나중에',
+                });
+                if (moveToShipping) {
+                    const stRes = await updateOrderStatus(orderId, 'shipping');
+                    if (stRes.success) {
+                        toast.success('주문 상태가 "배송 중"으로 전환되었습니다.');
+                        router.refresh();
+                    }
+                }
+            }
             await loadOrders();
         } else {
             toast.error(res.error || '운송장 저장에 실패했습니다.');

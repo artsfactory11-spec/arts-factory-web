@@ -8,8 +8,10 @@ import {
     ArtworkItem,
     ELEVATOR_LABELS,
     ElevatorType,
+    FRAME_MATERIAL_LABELS,
     INSTALLATION_LABELS,
     InstallationOption,
+    LogisticsSiteSurvey,
     PACKAGING_LABELS,
     PackagingOption,
     PHOTO_CATEGORY_LABELS,
@@ -18,7 +20,9 @@ import {
     Region,
     TRIP_TYPE_LABELS,
     TripType,
+    WALL_TYPE_LABELS,
 } from '@/lib/logistics-pricing';
+import { getKstYmd } from '@/lib/kst';
 
 export interface WorkOrderPhotoItem {
     url: string;
@@ -56,6 +60,7 @@ export interface PrintableWorkOrderData {
     totalValueKRW: number;
     artworks: ArtworkItem[];
     sitePhotos?: WorkOrderPhotoItem[];
+    siteSurvey?: LogisticsSiteSurvey;
 }
 
 interface PrintableWorkOrderDocumentProps {
@@ -69,7 +74,29 @@ export default function PrintableWorkOrderDocument({
     companyName = '(주)아츠팩토리',
     companyPhone = '062-224-0801',
 }: PrintableWorkOrderDocumentProps) {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getKstYmd();
+    const sv = data.siteSurvey;
+    const hasSurveyMeasurements = Boolean(
+        sv &&
+            (sv.origin_floor ||
+                sv.origin_ev_width_cm ||
+                sv.origin_ev_depth_cm ||
+                sv.origin_ev_height_cm ||
+                sv.origin_ev_load_kg ||
+                sv.origin_door_width_cm ||
+                sv.origin_dock_height_m ||
+                sv.origin_stair_note ||
+                sv.dest_floor ||
+                sv.dest_ev_width_cm ||
+                sv.dest_ev_depth_cm ||
+                sv.dest_ev_height_cm ||
+                sv.dest_ev_load_kg ||
+                sv.dest_door_width_cm ||
+                sv.dest_dock_height_m ||
+                sv.dest_wall_type ||
+                sv.dest_stair_note ||
+                sv.survey_memo)
+    );
 
     const materialEntries: [string, number][] = ART_PACKING_MATERIAL_ITEMS.map((item) => [
         item,
@@ -187,6 +214,57 @@ export default function PrintableWorkOrderDocument({
                     </table>
                 </div>
 
+                {/* 1-2. 현장 동선 실측 데이터 (E/V · 출입문 · 하역고 · 벽면) */}
+                {hasSurveyMeasurements && sv && (
+                    <div className="space-y-1.5">
+                        <h3 className="font-bold text-sm text-black">
+                            1-2. 현장 동선 실측 정보 (E/V · 출입문 · 벽면)
+                            {sv.surveyed_at ? ` — 실사일 ${sv.surveyed_at}` : ''}
+                        </h3>
+                        <table className="w-full border-collapse border border-gray-300 text-[11px]">
+                            <tbody>
+                                <tr>
+                                    <th className="border border-gray-300 bg-gray-100 p-2 w-24 text-left">출발지 실측</th>
+                                    <td className="border border-gray-300 p-2">
+                                        {sv.origin_floor ? `층수: ${sv.origin_floor} · ` : ''}
+                                        {(sv.origin_ev_width_cm || sv.origin_ev_depth_cm || sv.origin_ev_height_cm)
+                                            ? `E/V(폭×깊이×높이): ${sv.origin_ev_width_cm || '-'}×${sv.origin_ev_depth_cm || '-'}×${sv.origin_ev_height_cm || '-'}cm · `
+                                            : ''}
+                                        {sv.origin_ev_load_kg ? `적재 ${sv.origin_ev_load_kg}kg · ` : ''}
+                                        {sv.origin_door_width_cm ? `출입문 ${sv.origin_door_width_cm}cm · ` : ''}
+                                        {sv.origin_dock_height_m ? `하역고 ${sv.origin_dock_height_m}m` : ''}
+                                        {sv.origin_stair_note ? <span className="block text-gray-700 mt-0.5">동선 메모: {sv.origin_stair_note}</span> : null}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th className="border border-gray-300 bg-gray-100 p-2 text-left">도착지 실측</th>
+                                    <td className="border border-gray-300 p-2">
+                                        {sv.dest_floor ? `층수: ${sv.dest_floor} · ` : ''}
+                                        {(sv.dest_ev_width_cm || sv.dest_ev_depth_cm || sv.dest_ev_height_cm)
+                                            ? `E/V(폭×깊이×높이): ${sv.dest_ev_width_cm || '-'}×${sv.dest_ev_depth_cm || '-'}×${sv.dest_ev_height_cm || '-'}cm · `
+                                            : ''}
+                                        {sv.dest_ev_load_kg ? `적재 ${sv.dest_ev_load_kg}kg · ` : ''}
+                                        {sv.dest_door_width_cm ? `출입문 ${sv.dest_door_width_cm}cm · ` : ''}
+                                        {sv.dest_dock_height_m ? `하역고 ${sv.dest_dock_height_m}m · ` : ''}
+                                        {sv.dest_wall_type ? `벽면: ${WALL_TYPE_LABELS[sv.dest_wall_type] || sv.dest_wall_type}` : ''}
+                                        {sv.dest_stair_note ? <span className="block text-gray-700 mt-0.5">동선 메모: {sv.dest_stair_note}</span> : null}
+                                    </td>
+                                </tr>
+                                {(sv.night_or_weekend || sv.overnight_trip || sv.survey_memo) && (
+                                    <tr>
+                                        <th className="border border-gray-300 bg-gray-100 p-2 text-left">실사 특이사항</th>
+                                        <td className="border border-gray-300 p-2">
+                                            {sv.night_or_weekend ? '[야간·주말 작업] ' : ''}
+                                            {sv.overnight_trip ? '[1박2일 출장] ' : ''}
+                                            {sv.survey_memo || ''}
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+
                 {/* 2. 현장 자재 준비 체크리스트 */}
                 <div className="space-y-1.5">
                     <h3 className="font-bold text-sm text-black">2. 포장 · 설치 자재 준비 체크리스트</h3>
@@ -258,6 +336,9 @@ export default function PrintableWorkOrderDocument({
                                                 <span className="font-bold block">{a.title}</span>
                                                 <span className="text-[10px] text-gray-600">
                                                     {ART_TYPE_LABELS[a.type] || a.type}
+                                                    {a.frameMaterial && a.frameMaterial !== 'none'
+                                                        ? ` · ${FRAME_MATERIAL_LABELS[a.frameMaterial]}`
+                                                        : ''}
                                                 </span>
                                             </div>
                                         </div>

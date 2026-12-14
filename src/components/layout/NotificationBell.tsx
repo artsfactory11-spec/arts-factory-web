@@ -47,10 +47,12 @@ export default function NotificationBell() {
         }
     };
 
+    const isValidSession = Boolean(session?.user?.id);
+
     useEffect(() => {
         let isActive = true;
 
-        if (session) {
+        if (isValidSession) {
             const load = async () => {
                 if (isActive) await fetchNotifications();
             };
@@ -65,7 +67,7 @@ export default function NotificationBell() {
                 clearInterval(interval);
             };
         }
-    }, [session, fetchNotifications]);
+    }, [isValidSession, fetchNotifications]);
 
     // 외부 클릭 및 Escape 키로 드롭다운 닫기
     useEffect(() => {
@@ -86,7 +88,7 @@ export default function NotificationBell() {
         };
     }, [isOpen]);
 
-    if (!session) return null;
+    if (!isValidSession) return null;
 
     return (
         <div className="relative" ref={dropdownRef}>

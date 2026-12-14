@@ -27,6 +27,12 @@ import { checkRateLimit } from '@/lib/rate-limit';
 import { validateSchema, vString, vEmail, vEnum, vBoolean } from '@/lib/validation';
 import { createNotificationInternal, notifyAdmins } from '@/lib/notifications';
 import {
+    countInclusiveCalendarMonths,
+    getKstMonthKey,
+    getKstYmd,
+    getKstYmdCompact,
+} from '@/lib/kst';
+import {
     ArtworkItem,
     CustomerSegment,
     DEFAULT_LOGISTICS_CONFIG,
@@ -294,8 +300,8 @@ export async function createLogisticsQuote(input: CreateLogisticsQuoteInput) {
         const session = await getServerSession(authOptions);
         const userId = session?.user?.id && isValidObjectId(session.user.id) ? session.user.id : undefined;
 
-        const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+        const datePrefix = getKstYmdCompact();
+        const randomCode = crypto.randomBytes(2).toString('hex').toUpperCase();
         const quoteNumber = `AF-LOG-${datePrefix}-${randomCode}`;
         const signToken = crypto.randomBytes(24).toString('hex');
 
@@ -416,8 +422,7 @@ export async function getAdminLogisticsQuotes() {
         const auth = await requireAdmin();
         if (!auth.ok) return { success: false, error: auth.error, quotes: [], legacyCount: 0 };
 
-        const now = new Date();
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+        const currentKstMonth = getKstMonthKey();
 
         const [quotes, legacyCount, allActiveFinanceRows] = await Promise.all([
             LogisticsQuote.find({})
@@ -448,22 +453,17 @@ export async function getAdminLogisticsQuotes() {
         let pending = 0;
         let reviewing = 0;
         let confirmed = 0;
-        let monthlyRevenue = 0;
 
         for (const q of serialized) {
             if (q.status === 'pending') pending += 1;
             if (q.status === 'reviewing' || q.status === 'quoted') reviewing += 1;
             if (q.status === 'confirmed' || q.status === 'in_transit') confirmed += 1;
-            if (
-                ['confirmed', 'in_transit', 'completed'].includes(q.status) &&
-                new Date(q.createdAt) >= startOfMonth
-            ) {
-                monthlyRevenue += Number(q.final_quote?.totalWithVat ?? q.estimated_quote?.totalWithVat ?? 0);
-            }
         }
 
-        // 전체 기간(300건 상한 무관) 1억 자본금 누적 집계
+        // 전체 기간(300건 상한 무관) 이번 달 확정 공급가액 + 1억 자본금 누적 집계 (KST 기준)
         const distinctMonths = new Set<string>();
+        let earliestMonth = '';
+        let monthlyRevenue = 0;
         let totalSupplySales = 0;
         let totalDirectCost = 0;
         for (const row of allActiveFinanceRows) {
@@ -472,20 +472,31 @@ export async function getAdminLogisticsQuotes() {
             if (rawDate && /^\d{4}-\d{2}/.test(rawDate)) {
                 monthKey = rawDate.slice(0, 7);
             } else if (row.createdAt) {
-                const kst = new Date(new Date(row.createdAt).getTime() + 9 * 60 * 60 * 1000);
-                monthKey = kst.toISOString().slice(0, 7);
+                monthKey = getKstMonthKey(new Date(row.createdAt));
             }
-            if (/^\d{4}-\d{2}$/.test(monthKey)) distinctMonths.add(monthKey);
-            totalSupplySales += Number(row.final_quote?.subtotal ?? row.estimated_quote?.subtotal ?? 0);
+            if (/^\d{4}-\d{2}$/.test(monthKey)) {
+                distinctMonths.add(monthKey);
+                if (!earliestMonth || monthKey < earliestMonth) earliestMonth = monthKey;
+            }
+            const supply = Number(row.final_quote?.subtotal ?? row.estimated_quote?.subtotal ?? 0);
+            if (monthKey === currentKstMonth) {
+                monthlyRevenue += supply;
+            }
+            totalSupplySales += supply;
             totalDirectCost += Number(row.cost_settlement?.total_direct_cost ?? 0);
         }
+
+        const elapsedMonthsCount = earliestMonth
+            ? countInclusiveCalendarMonths(earliestMonth, currentKstMonth)
+            : 0;
 
         return {
             success: true,
             quotes: serialized,
             summary: { pending, reviewing, confirmed, monthlyRevenue, total: serialized.length },
             cumulativeFinance: {
-                activeMonthsCount: distinctMonths.size,
+                activeMonthsCount: Math.max(distinctMonths.size, elapsedMonthsCount),
+                distinctRevenueMonths: distinctMonths.size,
                 totalSupplySales,
                 totalDirectCost,
                 totalCorpNetProfit: totalSupplySales - totalDirectCost,
@@ -726,7 +737,7 @@ export async function saveLogisticsAdminReply(
                 type: 'logistics',
                 title: `아트물류 견적(${existing.quote_number}) 답변이 등록되었습니다.`,
                 message: '마이페이지에서 확정 견적 금액과 담당자 안내 내용을 확인해 주세요.',
-                link: '/mypage',
+                link: '/mypage#logistics',
             });
         }
 
@@ -777,8 +788,22 @@ export async function deleteLogisticsQuote(id: string) {
     }
 }
 
+const PUBLIC_SIGN_QUOTE_PROJECTION =
+    'quote_number sign_token organization name phone email desired_schedule_date desired_return_date trip_type origin_region dest_region packaging installation insurance_enabled requires_site_survey total_pieces total_value_krw artworks estimated_quote final_quote dispatch.confirmed_date dispatch.return_date dispatch.origin_detail_address dispatch.dest_detail_address dispatch.vehicle_info dispatch.handler_team admin_reply status contract createdAt';
+
 export async function getLogisticsPricingConfig() {
     try {
+        const auth = await requireAdmin();
+        if (!auth.ok) {
+            return {
+                success: false,
+                error: auth.error,
+                config: { ...DEFAULT_LOGISTICS_CONFIG },
+                partnerVehicles: [] as PartnerVehicleItem[],
+                consultPhone: DEFAULT_LOGISTICS_CONSULT_PHONE,
+                rawConsultPhone: '',
+            };
+        }
         const conn = await dbConnect();
         if (!conn) {
             return {
@@ -942,9 +967,11 @@ export async function getLogisticsQuoteBySignToken(token: string) {
 
         const [quote, settings] = await Promise.all([
             LogisticsQuote.findOne({ sign_token: cleanToken })
-                .select('-internal_note -dispatch.dispatch_memo -status_history')
+                .select(PUBLIC_SIGN_QUOTE_PROJECTION)
                 .lean(),
-            Settings.findOne({}).lean(),
+            Settings.findOne({})
+                .select('companyName businessNumber representative address phone email bankName accountNumber accountHolder')
+                .lean(),
         ]);
 
         if (!quote) {
@@ -1022,8 +1049,9 @@ export async function signLogisticsContract(
             Number(existing.final_quote?.totalWithVat) > 0
                 ? Number(existing.final_quote?.totalWithVat)
                 : Number(existing.estimated_quote?.totalWithVat) || 0;
+        // 'reviewing' 등 내부 실사 초안 단계에서는 서명 차단 — 관리자가 확정 견적 발송('quoted') 또는 배차 확정('confirmed') 처리한 건만 서명 허용
         const canSignStatus = existing.status === 'quoted' || existing.status === 'confirmed';
-        if (!canSignStatus && !(Number(existing.final_quote?.totalWithVat) > 0)) {
+        if (!canSignStatus) {
             return {
                 success: false,
                 error: '담당자 검토 및 확정 견적 안내가 완료된 후 전자계약 서명이 가능합니다.',
@@ -1036,13 +1064,15 @@ export async function signLogisticsContract(
             };
         }
 
-        const nextStatus: LogisticsQuoteStatus = ['pending', 'reviewing', 'quoted'].includes(existing.status)
-            ? 'confirmed'
-            : existing.status;
+        const nextStatus: LogisticsQuoteStatus = existing.status === 'quoted' ? 'confirmed' : existing.status;
 
         const signedAt = new Date();
         const updated = await LogisticsQuote.findOneAndUpdate(
-            { sign_token: cleanToken, 'contract.signed_at': null },
+            {
+                sign_token: cleanToken,
+                status: { $in: ['quoted', 'confirmed'] },
+                'contract.signed_at': null,
+            },
             {
                 $set: {
                     status: nextStatus,
@@ -1065,7 +1095,7 @@ export async function signLogisticsContract(
             },
             { new: true, runValidators: true }
         )
-            .select('-internal_note -dispatch.dispatch_memo -status_history')
+            .select(PUBLIC_SIGN_QUOTE_PROJECTION)
             .lean();
 
         if (!updated) {
@@ -1272,8 +1302,8 @@ export async function createQuickLogisticsConsult(input: CreateQuickConsultInput
         const session = await getServerSession(authOptions);
         const userId = session?.user?.id && isValidObjectId(session.user.id) ? session.user.id : undefined;
 
-        const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+        const datePrefix = getKstYmdCompact();
+        const randomCode = crypto.randomBytes(2).toString('hex').toUpperCase();
         const quoteNumber = `AF-LOG-${datePrefix}-${randomCode}`;
         const signToken = crypto.randomBytes(24).toString('hex');
 
@@ -1467,7 +1497,7 @@ export async function saveFieldSurveyQuote(input: SaveFieldSurveyInput) {
 
         const sv = input.site_survey || {};
         const surveyDoc: LogisticsSiteSurvey = {
-            surveyed_at: asCleanString(sv.surveyed_at, 40) || new Date().toISOString().slice(0, 10),
+            surveyed_at: asCleanString(sv.surveyed_at, 40) || getKstYmd(),
             surveyed_by: asCleanString(sv.surveyed_by, 80) || auth.user.name || auth.user.email,
             origin_floor: asCleanString(sv.origin_floor, 30),
             origin_ev_width_cm: parseNonNegativeNumber(sv.origin_ev_width_cm),
@@ -1648,8 +1678,8 @@ export async function saveFieldSurveyQuote(input: SaveFieldSurveyInput) {
         }
 
         // 신규 현장 실사 견적 생성
-        const datePrefix = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+        const datePrefix = getKstYmdCompact();
+        const randomCode = crypto.randomBytes(2).toString('hex').toUpperCase();
         const quoteNumber = `AF-LOG-${datePrefix}-${randomCode}`;
         const signToken = crypto.randomBytes(24).toString('hex');
 
@@ -1861,9 +1891,11 @@ export async function lookupPublicLogisticsQuote(quoteNumber: string, phone: str
             return { success: false, error: '연락처를 정확히 입력해 주세요.' };
         }
 
-        const rl = checkRateLimit(`logistics_lookup:${cleanNo}`, 10, 5 * 60 * 1000);
-        if (!rl.allowed) {
-            return { success: false, error: `조회 요청이 너무 많습니다. ${rl.retryAfterSec}초 후 다시 시도해 주세요.` };
+        const rlNo = checkRateLimit(`logistics_lookup:${cleanNo}`, 10, 5 * 60 * 1000);
+        const rlPhone = checkRateLimit(`logistics_lookup_phone:${inputDigits}`, 20, 10 * 60 * 1000);
+        if (!rlNo.allowed || !rlPhone.allowed) {
+            const wait = Math.max(rlNo.retryAfterSec || 0, rlPhone.retryAfterSec || 0);
+            return { success: false, error: `조회 요청이 너무 많습니다. ${wait}초 후 다시 시도해 주세요.` };
         }
 
         const conn = await dbConnect();
@@ -1871,10 +1903,13 @@ export async function lookupPublicLogisticsQuote(quoteNumber: string, phone: str
 
         const quote = await LogisticsQuote.findOne({ quote_number: cleanNo })
             .select(
-                'quote_number sign_token intake_type service_package organization name phone desired_schedule_date desired_return_date trip_type origin_region dest_region total_pieces estimated_quote final_quote dispatch.confirmed_date dispatch.return_date dispatch.vehicle_info status admin_reply replied_at contract.signed_at contract.signer_name createdAt updatedAt'
+                'quote_number sign_token intake_type service_package organization name phone desired_schedule_date desired_return_date trip_type origin_region dest_region total_pieces artworks estimated_quote final_quote dispatch.confirmed_date dispatch.return_date dispatch.vehicle_info status admin_reply replied_at contract.signed_at contract.signer_name createdAt updatedAt'
             )
             .lean<{
                 phone?: string;
+                status?: LogisticsQuoteStatus;
+                sign_token?: string;
+                contract?: { signed_at?: Date; signer_name?: string };
                 [key: string]: unknown;
             } | null>();
 
@@ -1887,9 +1922,18 @@ export async function lookupPublicLogisticsQuote(quoteNumber: string, phone: str
             return { success: false, error: '일치하는 견적 내역을 찾을 수 없습니다. 견적번호와 연락처를 확인해 주세요.' };
         }
 
-        // 연락처 마스킹 후 반환
+        const canExposeSignToken =
+            quote.status === 'quoted' ||
+            quote.status === 'confirmed' ||
+            Boolean(quote.contract?.signed_at);
+
+        // 연락처 마스킹 및 미확정/취소 상태 sign_token 차단 후 반환
+        const serializedQuote = JSON.parse(JSON.stringify(quote));
+        if (!canExposeSignToken) {
+            delete serializedQuote.sign_token;
+        }
         const safeQuote = {
-            ...JSON.parse(JSON.stringify(quote)),
+            ...serializedQuote,
             phone: storedDigits.length >= 8
                 ? `${storedDigits.slice(0, 3)}-****-${storedDigits.slice(-4)}`
                 : '****',

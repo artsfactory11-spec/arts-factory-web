@@ -3,8 +3,9 @@
 import React from 'react';
 import { useCompare } from '@/context/CompareContext';
 import { useWishlist } from '@/context/WishlistContext';
+import { useCart } from '@/context/CartContext';
 import { motion } from 'framer-motion';
-import { ChevronLeft, X, Heart, Check, MessageSquare } from 'lucide-react';
+import { ChevronLeft, X, Heart, Check, MessageSquare, ShoppingBag } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
@@ -12,6 +13,7 @@ import { useConfirm, useToast } from '@/components/common/UIProvider';
 export default function ComparePage() {
     const { compareList, removeFromCompare, clearCompare } = useCompare();
     const { isWished, toggle: toggleWish } = useWishlist();
+    const { addItem, isInCart } = useCart();
     const confirm = useConfirm();
     const toast = useToast();
 
@@ -173,6 +175,39 @@ export default function ComparePage() {
                                     >
                                         작품 상세 보기
                                     </Link>
+                                    {(art.price > 0 || (art.rental_price || 0) > 0) && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const mode: 'purchase' | 'rental' =
+                                                    (art.rental_price || 0) > 0 ? 'rental' : 'purchase';
+                                                const isNew = addItem({
+                                                    artworkId: art._id,
+                                                    title: art.title,
+                                                    artistName: art.artist_name || '작가 미상',
+                                                    imageUrl: art.firebase_image_url,
+                                                    price: art.price || 0,
+                                                    rentalPrice: art.rental_price || 0,
+                                                    type: mode,
+                                                });
+                                                toast.success(
+                                                    isNew
+                                                        ? `"${art.title}"을(를) 장바구니에 담았습니다.`
+                                                        : '이미 장바구니에 담긴 작품입니다.'
+                                                );
+                                            }}
+                                            className={`w-full py-3 border rounded-full flex items-center justify-center gap-2 transition-colors ${
+                                                isInCart(art._id)
+                                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                                    : 'border-gray-200 hover:bg-gray-50 text-charcoal'
+                                            }`}
+                                        >
+                                            <ShoppingBag size={14} />
+                                            <span className="text-xs font-bold">
+                                                {isInCart(art._id) ? '장바구니에 담김' : '장바구니 담기'}
+                                            </span>
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => handleSaveToWishlist(art._id)}

@@ -100,47 +100,135 @@ export async function getArtworks({
             query.artist_id = filter.artist_id;
         }
 
-        // Price range filtering
+        // Price range filtering (가격 미정 0원 "별도 문의" 작품은 금액 필터에서 제외)
         const priceRange = asCleanString(filter.price_range, 60);
         if (priceRange && priceRange !== 'All') {
             const [rawMin, rawMax] = priceRange.split('-');
             const min = rawMin !== '' && rawMin !== undefined ? Number(rawMin) : NaN;
             const max = rawMax !== '' && rawMax !== undefined ? Number(rawMax) : NaN;
             const priceQuery: Record<string, number> = {};
-            if (Number.isFinite(min) && min >= 0) priceQuery.$gte = min;
+            if (Number.isFinite(min) && min > 0) {
+                priceQuery.$gte = min;
+            } else {
+                priceQuery.$gt = 0;
+            }
             if (Number.isFinite(max) && max > 0) priceQuery.$lte = max;
             if (Object.keys(priceQuery).length > 0) {
                 query.price = priceQuery;
             }
         }
 
-        // Size filtering mapped accurately to numeric `ho` ranges (with legacy string fallback)
+        // Size filtering mapped accurately to numeric `ho` ranges (with width/height cm fallback when ho is missing)
         const sizeFilter = asCleanString(filter.size, 20);
         if (sizeFilter && sizeFilter !== 'All') {
+            let sizeCondition: Record<string, unknown> | null = null;
             if (sizeFilter === 'S') {
-                query.ho = { $gt: 0, $lte: 10 };
+                sizeCondition = {
+                    $or: [
+                        { ho: { $gt: 0, $lte: 10 } },
+                        {
+                            $and: [
+                                { $or: [{ ho: { $exists: false } }, { ho: null }, { ho: { $lte: 0 } }] },
+                                { $or: [{ width: { $gt: 0, $lte: 55 } }, { height: { $gt: 0, $lte: 55 } }] },
+                                { width: { $lte: 55 } },
+                                { height: { $lte: 55 } },
+                            ],
+                        },
+                    ],
+                };
             } else if (sizeFilter === 'M') {
-                query.ho = { $gte: 11, $lte: 30 };
+                sizeCondition = {
+                    $or: [
+                        { ho: { $gte: 11, $lte: 30 } },
+                        {
+                            $and: [
+                                { $or: [{ ho: { $exists: false } }, { ho: null }, { ho: { $lte: 0 } }] },
+                                { $or: [{ width: { $gt: 55, $lte: 95 } }, { height: { $gt: 55, $lte: 95 } }] },
+                                { width: { $lte: 95 } },
+                                { height: { $lte: 95 } },
+                            ],
+                        },
+                    ],
+                };
             } else if (sizeFilter === 'L') {
-                query.ho = { $gte: 31, $lte: 60 };
+                sizeCondition = {
+                    $or: [
+                        { ho: { $gte: 31, $lte: 60 } },
+                        {
+                            $and: [
+                                { $or: [{ ho: { $exists: false } }, { ho: null }, { ho: { $lte: 0 } }] },
+                                { $or: [{ width: { $gt: 95, $lte: 135 } }, { height: { $gt: 95, $lte: 135 } }] },
+                                { width: { $lte: 135 } },
+                                { height: { $lte: 135 } },
+                            ],
+                        },
+                    ],
+                };
             } else if (sizeFilter === 'XL') {
-                query.ho = { $gte: 61 };
+                sizeCondition = {
+                    $or: [
+                        { ho: { $gte: 61 } },
+                        {
+                            $and: [
+                                { $or: [{ ho: { $exists: false } }, { ho: null }, { ho: { $lte: 0 } }] },
+                                { $or: [{ width: { $gt: 135 } }, { height: { $gt: 135 } }] },
+                            ],
+                        },
+                    ],
+                };
+            }
+            if (sizeCondition) {
+                andConditions.push(sizeCondition);
+                query.$and = andConditions;
             }
         }
 
-        let sortOption: Record<string, 1 | -1> = { createdAt: -1 };
-        if (filter.sort === 'price_asc') sortOption = { price: 1, createdAt: -1 };
-        if (filter.sort === 'price_desc') sortOption = { price: -1, createdAt: -1 };
-
         const skip = (safePage - 1) * safeLimit;
-        const [totalCount, artworks, session] = await Promise.all([
-            Artwork.countDocuments(query),
-            Artwork.find(query)
+        let artworksPromise: Promise<unknown[]>;
+        if (filter.sort === 'price_asc') {
+            // 가격 낮은순 정렬 시 0원(별도 문의) 작품은 목록 최하단으로 배치
+            artworksPromise = Artwork.aggregate([
+                { $match: query },
+                {
+                    $addFields: {
+                        _sortPrice: {
+                            $cond: [{ $gt: ['$price', 0] }, '$price', 999999999999],
+                        },
+                    },
+                },
+                { $sort: { _sortPrice: 1, createdAt: -1 } },
+                { $skip: skip },
+                { $limit: safeLimit },
+                {
+                    $lookup: {
+                        from: 'users',
+                        localField: 'artist_id',
+                        foreignField: '_id',
+                        pipeline: [{ $project: { name: 1 } }],
+                        as: '_artistDoc',
+                    },
+                },
+                {
+                    $addFields: {
+                        artist_id: { $arrayElemAt: ['$_artistDoc', 0] },
+                    },
+                },
+                { $project: { _sortPrice: 0, _artistDoc: 0 } },
+            ]);
+        } else {
+            const sortOption: Record<string, 1 | -1> =
+                filter.sort === 'price_desc' ? { price: -1, createdAt: -1 } : { createdAt: -1 };
+            artworksPromise = Artwork.find(query)
                 .sort(sortOption)
                 .skip(skip)
                 .limit(safeLimit)
                 .populate('artist_id', 'name')
-                .lean(),
+                .lean();
+        }
+
+        const [totalCount, artworks, session] = await Promise.all([
+            Artwork.countDocuments(query),
+            artworksPromise,
             getServerSession(authOptions),
         ]);
 

@@ -22,7 +22,7 @@ import type {
 } from '@/lib/logistics-pricing';
 import { REGION_LABELS, TRIP_TYPE_LABELS } from '@/lib/logistics-pricing';
 import { signLogisticsContract } from '@/app/actions/logistics';
-import { uploadDataUrlAsWebP } from '@/lib/upload';
+import { deleteStorageFileByUrl, uploadDataUrlAsWebP } from '@/lib/upload';
 import { useToast } from '@/components/common/UIProvider';
 import PrintableQuoteDocument from './PrintableQuoteDocument';
 import SignaturePad from './SignaturePad';
@@ -130,14 +130,13 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
     const isSigned = Boolean(quote.contract?.signed_at && quote.contract?.signature_data_url);
     const isCancelled = quote.status === 'cancelled';
     const isClosed = quote.status === 'in_transit' || quote.status === 'completed';
+    const activeBreakdown = quote.final_quote ?? quote.estimated_quote;
     const canSign =
         !isSigned &&
         !isCancelled &&
         !isClosed &&
-        (quote.status === 'quoted' ||
-            quote.status === 'confirmed' ||
-            Boolean(quote.final_quote && quote.final_quote.totalWithVat > 0));
-    const activeBreakdown = quote.final_quote ?? quote.estimated_quote;
+        (quote.status === 'quoted' || quote.status === 'confirmed') &&
+        Number(activeBreakdown?.totalWithVat || 0) > 0;
     const todayStr = new Date(quote.createdAt).toISOString().split('T')[0];
 
     const bankDisplay = `${settings?.bankName || 'IBK기업은행'} ${settings?.accountNumber || '187-082975-01-013'} (${settings?.accountHolder || '예술공장'})`;
@@ -193,6 +192,9 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
             setQuote(res.quote);
             toast.success('전자계약 서명이 완료되어 배차 확정 단계로 등록되었습니다.');
         } else {
+            if (signatureStorageUrl) {
+                deleteStorageFileByUrl(signatureStorageUrl).catch(() => {});
+            }
             toast.error(res.error || '서명 저장 중 오류가 발생했습니다.');
         }
     };

@@ -105,7 +105,7 @@ export default function PrintableQuoteDocument({
                 </div>
 
                 {/* Supplier & Client Info */}
-                <div className="grid grid-cols-2 gap-4 text-xs border border-gray-200 p-4 rounded-xl bg-gray-50/50">
+                <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 text-xs border border-gray-200 p-4 rounded-xl bg-gray-50/50">
                     <div className="space-y-1">
                         <p className="font-bold text-gray-600 uppercase tracking-wider mb-1">공급자 (운송·설치사)</p>
                         <p><strong>상호:</strong> {settings?.companyName || '(주)아츠팩토리'}</p>
@@ -114,7 +114,7 @@ export default function PrintableQuoteDocument({
                         <p><strong>소재지:</strong> {settings?.address || '광주광역시 동구 문화전당로23번길 7, 2층 202호(남동)'}</p>
                         <p><strong>대표연락처:</strong> {settings?.phone || '062-224-0801'}{settings?.email ? ` (${settings.email})` : ''}</p>
                     </div>
-                    <div className="space-y-1 border-l border-gray-200 pl-4">
+                    <div className="space-y-1 border-t pt-3 sm:border-t-0 sm:pt-0 sm:border-l sm:pl-4 print:border-t-0 print:pt-0 print:border-l print:pl-4 border-gray-200">
                         <p className="font-bold text-gray-600 uppercase tracking-wider mb-1">공급받는 자 (신청 기관)</p>
                         <p><strong>기관/기업명:</strong> {organization || '귀하 / 미술관 / 갤러리'}</p>
                         <p><strong>담당자:</strong> {contactName || '담당 큐레이터'}</p>

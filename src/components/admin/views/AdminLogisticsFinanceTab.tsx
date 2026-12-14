@@ -14,6 +14,7 @@ import {
     CustomerSegment,
     LogisticsPricingConfig,
 } from '@/lib/logistics-pricing';
+import { countInclusiveCalendarMonths, getKstMonthKey } from '@/lib/kst';
 import { useToast } from '@/components/common/UIProvider';
 import {
     LOGISTICS_STATUS_META,
@@ -91,13 +92,17 @@ export default function AdminLogisticsFinanceTab({
         }
 
         const distinctMonths = new Set<string>();
+        let earliestMonth = '';
         let totalCorpNetProfit = 0;
         let totalSupplySales = 0;
         let totalDirectCost = 0;
 
         for (const q of activeRevenueQuotes) {
             const monthKey = toKstMonthKey(q.dispatch?.confirmed_date || q.createdAt);
-            if (/^\d{4}-\d{2}$/.test(monthKey)) distinctMonths.add(monthKey);
+            if (/^\d{4}-\d{2}$/.test(monthKey)) {
+                distinctMonths.add(monthKey);
+                if (!earliestMonth || monthKey < earliestMonth) earliestMonth = monthKey;
+            }
 
             const supply = q.final_quote?.subtotal ?? q.estimated_quote?.subtotal ?? 0;
             const direct = q.cost_settlement?.total_direct_cost ?? 0;
@@ -106,7 +111,11 @@ export default function AdminLogisticsFinanceTab({
             totalCorpNetProfit += supply - direct;
         }
 
-        const activeMonthsCount = distinctMonths.size;
+        const currentKstMonth = getKstMonthKey();
+        const elapsedMonthsCount = earliestMonth
+            ? countInclusiveCalendarMonths(earliestMonth, currentKstMonth)
+            : 0;
+        const activeMonthsCount = Math.max(distinctMonths.size, elapsedMonthsCount);
         const estimatedFixedTotal = activeMonthsCount * monthlyFixedCost;
         const accumulatedCapital = initialCapital + totalCorpNetProfit - estimatedFixedTotal;
         const progressPct = Math.min(100, Math.max(0, (accumulatedCapital / Math.max(1, licenseTarget)) * 100));

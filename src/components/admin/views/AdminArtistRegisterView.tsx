@@ -233,6 +233,7 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
                                 ref={avatarInputRef}
                                 className="hidden"
                                 accept="image/*"
+                                onClick={(e) => e.stopPropagation()}
                                 onChange={(e) => handleImageUpload(e, 'avatar')}
                                 title="이미지 파일 선택"
                             />
@@ -260,6 +261,7 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
                                     ref={signatureInputRef}
                                     className="hidden"
                                     accept="image/*"
+                                    onClick={(e) => e.stopPropagation()}
                                     onChange={(e) => handleImageUpload(e, 'signature')}
                                     title="시그니처 이미지 선택"
                                 />
@@ -272,14 +274,14 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
                         <div className="space-y-4">
                             <div className="space-y-1.5 px-2">
                                 <label htmlFor="activity_exhibitions" className="text-xs font-bold text-gray-600 uppercase tracking-widest">누적 전시 기록</label>
-                                <input
+                                <textarea
                                     id="activity_exhibitions"
-                                    type="text"
                                     name="activity_exhibitions"
+                                    rows={4}
                                     value={formData.activity_exhibitions}
                                     onChange={handleInputChange}
-                                    placeholder="예: 2023 개인전 <빛의 파편>"
-                                    className="w-full px-4 py-2 bg-gray-50 border-none rounded-xl text-sm font-medium text-gray-900 focus:bg-white focus:ring-1 focus:ring-black outline-none transition-all"
+                                    placeholder={"예: 2025 개인전 <빛의 정원> (광주)\n2024 KIAF 서울 참여"}
+                                    className="w-full px-4 py-2.5 bg-gray-50 border-none rounded-xl text-sm font-medium text-gray-900 focus:bg-white focus:ring-1 focus:ring-black outline-none transition-all resize-y"
                                 />
                             </div>
                             <div className="space-y-1.5 px-2">

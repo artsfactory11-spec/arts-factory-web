@@ -451,7 +451,7 @@ export default function AdminLogisticsView() {
                         </div>
                         <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm">
                             <div className="flex items-center justify-between mb-3">
-                                <span className="text-xs font-bold text-gray-600">이번 달 확정 물류 매출</span>
+                                <span className="text-xs font-bold text-gray-600">이번 달 확정 물류 매출 (공급가)</span>
                                 <TrendingUp className="w-5 h-5 text-[#C5A059]" />
                             </div>
                             <p className="text-2xl font-black font-mono text-black">

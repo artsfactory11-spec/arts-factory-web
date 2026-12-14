@@ -61,10 +61,10 @@ const SubscriptionSchema: Schema = new Schema({
 SubscriptionSchema.index({ user_id: 1, status: 1 });
 SubscriptionSchema.index({ order_id: 1 });
 SubscriptionSchema.index({ status: 1, next_payment_due: 1 });
-// DB 레벨에서 동일 원화의 중복 활성 렌탈 차단 (Partial Unique Index)
+// DB 레벨에서 동일 원화의 중복 활성·연체 렌탈 차단 (Partial Unique Index)
 SubscriptionSchema.index(
     { artwork_id: 1 },
-    { unique: true, partialFilterExpression: { status: 'active' } }
+    { unique: true, partialFilterExpression: { status: { $in: ['active', 'overdue'] } } }
 );
 
 export default mongoose.models.Subscription || mongoose.model<ISubscription>('Subscription', SubscriptionSchema);

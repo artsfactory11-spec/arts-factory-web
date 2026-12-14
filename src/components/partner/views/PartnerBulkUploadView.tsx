@@ -330,6 +330,7 @@ export default function PartnerBulkUploadView({
                         multiple
                         accept="image/*,.tif,.tiff"
                         className="hidden"
+                        onClick={(e) => e.stopPropagation()}
                         onChange={(e) => {
                             handleFilesSelected(e.target.files);
                             e.target.value = '';
@@ -338,9 +339,41 @@ export default function PartnerBulkUploadView({
                 </div>
             </div>
 
-            {/* 입력 테이블 */}
+            {/* 입력 테이블 + 일괄 적용 바 */}
             {rows.length > 0 && (
-                <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-x-auto">
+                <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+                    <div className="p-4 bg-gray-50/70 border-b border-gray-100 flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-bold text-gray-700 shrink-0">미등록 행 일괄 적용:</span>
+                        <select
+                            aria-label="전체 행 카테고리 일괄 변경"
+                            defaultValue=""
+                            disabled={isSubmitting}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                if (!val) return;
+                                setRows((prev) => prev.map((r) => (r.status === 'done' ? r : { ...r, category: val })));
+                                e.target.value = '';
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white font-bold"
+                        >
+                            <option value="">카테고리 선택…</option>
+                            {ARTWORK_CATEGORIES.map((c) => (
+                                <option key={c} value={c}>{c}</option>
+                            ))}
+                        </select>
+                        <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => {
+                                const curYear = String(new Date().getFullYear());
+                                setRows((prev) => prev.map((r) => (r.status === 'done' ? r : { ...r, year: r.year || curYear })));
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-white border border-gray-200 hover:border-black font-bold text-gray-700"
+                        >
+                            올해 연도 일괄 채움
+                        </button>
+                    </div>
+                    <div className="overflow-x-auto">
                     <table className="w-full text-left min-w-[960px]">
                         <thead className="bg-gray-50 border-b border-gray-100 text-xs font-bold text-gray-600">
                             <tr>
@@ -489,11 +522,11 @@ export default function PartnerBulkUploadView({
                                         ) : row.status === 'error' ? (
                                             <div className="flex items-center justify-end gap-1.5">
                                                 <span
-                                                    className="text-red-600 font-bold inline-flex items-center gap-1 max-w-[160px] truncate"
+                                                    className="text-red-600 font-bold inline-flex items-start gap-1 max-w-[240px] whitespace-normal text-left leading-snug"
                                                     title={row.errorMsg}
                                                 >
-                                                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                                    {row.errorMsg}
+                                                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                                    <span>{row.errorMsg}</span>
                                                 </span>
                                                 <button
                                                     type="button"
@@ -521,6 +554,7 @@ export default function PartnerBulkUploadView({
                             ))}
                         </tbody>
                     </table>
+                    </div>
                 </div>
             )}
         </div>

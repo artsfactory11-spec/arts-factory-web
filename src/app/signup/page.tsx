@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { motion } from 'framer-motion';
 import { registerUser } from '@/app/actions/user';
-import { signIn } from 'next-auth/react';
+import { signIn, useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { User, Mail, Lock, ArrowRight, CheckCircle2, Eye, EyeOff } from 'lucide-react';
@@ -17,6 +17,7 @@ function getSafeCallbackUrl(raw: string | null, fallback: string): string {
 function SignUpForm() {
     const router = useRouter();
     const searchParams = useSearchParams();
+    const { data: session, status: authStatus } = useSession();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
@@ -28,6 +29,12 @@ function SignUpForm() {
     const loginHref = rawCallback
         ? `/login?callbackUrl=${encodeURIComponent(safeCallback)}`
         : '/login';
+
+    useEffect(() => {
+        if (!success && authStatus === 'authenticated' && session?.user?.id) {
+            router.replace(getSafeCallbackUrl(rawCallback, '/mypage'));
+        }
+    }, [success, authStatus, session?.user?.id, rawCallback, router]);
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();

@@ -19,6 +19,7 @@ interface PublicLogisticsQuote {
     origin_region: Region;
     dest_region: Region;
     total_pieces: number;
+    artworks?: { title: string; quantity: number; width?: number; height?: number }[];
     estimated_quote?: {
         recommendedTruck?: string;
         totalWithVat?: number;
@@ -251,6 +252,28 @@ function LogisticsTrackContent() {
                             </div>
                         </div>
 
+                        {/* 운송 대상 작품 목록 (세부 견적 접수 건) */}
+                        {Array.isArray(quote.artworks) && quote.artworks.length > 0 && (
+                            <div className="p-4 rounded-2xl bg-gray-50 border border-gray-100 space-y-2 text-xs">
+                                <span className="font-bold text-gray-700 block">
+                                    접수된 작품 명세 ({quote.artworks.length}개 품목 · 총 {quote.total_pieces}점)
+                                </span>
+                                <ul className="divide-y divide-gray-200/70">
+                                    {quote.artworks.map((a, idx) => (
+                                        <li key={idx} className="py-1.5 flex items-center justify-between gap-2">
+                                            <span className="font-bold text-charcoal truncate">
+                                                {idx + 1}. {a.title}
+                                            </span>
+                                            <span className="text-gray-600 shrink-0 font-mono">
+                                                {a.quantity}점
+                                                {a.width && a.height ? ` · ${a.width}×${a.height}cm` : ''}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+
                         {/* 담당자 답변 */}
                         {quote.admin_reply && (
                             <div className="p-5 rounded-2xl bg-[#F4F1EE]/80 border border-[#C5A059]/30 space-y-2">
@@ -282,9 +305,7 @@ function LogisticsTrackContent() {
                                         서명 완료된 계약서 보기
                                     </Link>
                                 ) : quote.sign_token &&
-                                  (quote.status === 'quoted' ||
-                                      quote.status === 'confirmed' ||
-                                      Number(quote.final_quote?.totalWithVat) > 0) ? (
+                                  (quote.status === 'quoted' || quote.status === 'confirmed') ? (
                                     <Link
                                         href={`/logistics/sign/${quote.sign_token}`}
                                         className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-xs font-bold bg-black text-white hover:bg-accent hover:text-charcoal transition-colors"

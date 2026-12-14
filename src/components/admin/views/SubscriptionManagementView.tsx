@@ -14,7 +14,7 @@ import { Search, History, X } from 'lucide-react';
 interface SubscriptionItem {
     _id: string;
     artwork_id?: { title?: string } | null;
-    user_id?: { name?: string; email?: string } | null;
+    user_id?: { name?: string; email?: string; phone?: string } | null;
     guest_name?: string;
     guest_phone?: string;
     guest_email?: string;
@@ -248,8 +248,16 @@ export default function SubscriptionManagementView() {
                                             <span>{sub.user_id?.name || sub.guest_name || '비회원 고객'}</span>
                                         </div>
                                         <div className="text-xs text-gray-600">
-                                            {sub.user_id?.email || sub.guest_phone || sub.guest_email || '-'}
+                                            {sub.user_id?.email || sub.guest_email || '-'}
                                         </div>
+                                        {(sub.user_id?.phone || sub.guest_phone) && (
+                                            <a
+                                                href={`tel:${sub.user_id?.phone || sub.guest_phone}`}
+                                                className="text-xs font-mono font-bold text-gray-700 hover:underline block mt-0.5"
+                                            >
+                                                {sub.user_id?.phone || sub.guest_phone}
+                                            </a>
+                                        )}
                                     </td>
                                     <td className="px-5 py-4 text-xs">
                                         <div>{sub.start_date ? new Date(sub.start_date).toLocaleDateString('ko-KR') : '-'} ~</div>

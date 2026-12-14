@@ -54,7 +54,8 @@ export default function QuickConsultSection({
     const [email, setEmail] = useState('');
     const [scheduleDate, setScheduleDate] = useState('');
     const [returnDate, setReturnDate] = useState('');
-    const [approxPieces, setApproxPieces] = useState(5);
+    const [approxPiecesInput, setApproxPiecesInput] = useState('5');
+    const approxPieces = Math.max(1, Math.min(500, parseInt(approxPiecesInput, 10) || 1));
     const [needsConditionReport, setNeedsConditionReport] = useState(false);
     const [memo, setMemo] = useState('');
     const [photos, setPhotos] = useState<
@@ -177,6 +178,7 @@ export default function QuickConsultSection({
 
         if (res.success) {
             setQuoteNumber(res.quoteNumber ?? null);
+            setPhotos([]);
             setStatus('success');
         } else {
             setErrorMsg(res.error || '접수 중 오류가 발생했습니다.');
@@ -196,7 +198,7 @@ export default function QuickConsultSection({
         }
         setScheduleDate('');
         setReturnDate('');
-        setApproxPieces(5);
+        setApproxPiecesInput('5');
         setNeedsConditionReport(false);
         setMemo('');
         setPhotos([]);
@@ -459,8 +461,12 @@ export default function QuickConsultSection({
                                     type="number"
                                     min={1}
                                     max={500}
-                                    value={approxPieces}
-                                    onChange={(e) => setApproxPieces(Math.max(1, Number(e.target.value) || 1))}
+                                    value={approxPiecesInput}
+                                    onChange={(e) => setApproxPiecesInput(e.target.value)}
+                                    onBlur={() => {
+                                        const parsed = parseInt(approxPiecesInput, 10);
+                                        setApproxPiecesInput(String(Number.isFinite(parsed) && parsed >= 1 ? Math.min(500, parsed) : 1));
+                                    }}
                                     className="w-full px-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs sm:text-sm font-bold focus:outline-none focus:ring-1 focus:ring-[#C5A059]"
                                 />
                             </div>
@@ -632,6 +638,11 @@ export default function QuickConsultSection({
                                     에 따른 연락처·소속·첨부 사진 수집 및 이용에 동의합니다. <strong className="text-[#9e7c38]">(필수)</strong>
                                 </span>
                             </label>
+                            {!agreedPrivacy && (
+                                <p className="text-[11px] text-amber-800 mt-1.5 pl-6 font-medium">
+                                    ※ 위 개인정보 수집·이용에 체크하시면 상담 신청 버튼이 활성화됩니다.
+                                </p>
+                            )}
                         </div>
 
                         {status === 'error' && (

@@ -46,17 +46,13 @@ import {
 import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
 import { saveFieldSurveyQuote } from '@/app/actions/logistics';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
-import { useToast } from '@/components/common/UIProvider';
+import { useConfirm, useToast } from '@/components/common/UIProvider';
 import CurrencyInput from '@/components/common/CurrencyInput';
 import type { SerializedLogisticsQuote } from './AdminLogisticsDetailPanel';
+import { getKstYmd } from '@/lib/kst';
 
 function getKstTodayStr(): string {
-    return new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Seoul',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    }).format(new Date());
+    return getKstYmd();
 }
 
 function inferSizeTierFromDims(width?: number, height?: number): ArtworkItem['sizeTier'] {
@@ -100,6 +96,7 @@ export default function AdminLogisticsSurveyTab({
     onOpenDetail,
 }: AdminLogisticsSurveyTabProps) {
     const toast = useToast();
+    const confirm = useConfirm();
 
     const initialQuote = useMemo(
         () => (initialQuoteId ? quotes.find((q) => q._id === initialQuoteId) ?? null : null),
@@ -132,11 +129,17 @@ export default function AdminLogisticsSurveyTab({
     const [packaging, setPackaging] = useState<PackagingOption>(initialQuote?.packaging || 'museum');
     const [installation, setInstallation] = useState<InstallationOption>(initialQuote?.installation || 'laser');
     const [insuranceEnabled, setInsuranceEnabled] = useState(initialQuote?.insurance_enabled ?? true);
+    const [desiredScheduleDate, setDesiredScheduleDate] = useState(
+        initialQuote?.desired_schedule_date || ''
+    );
+    const [desiredReturnDate, setDesiredReturnDate] = useState(
+        initialQuote?.desired_return_date || ''
+    );
     const [scheduleDate, setScheduleDate] = useState(
-        initialQuote?.dispatch?.confirmed_date || initialQuote?.desired_schedule_date || ''
+        initialQuote?.dispatch?.confirmed_date || ''
     );
     const [returnDate, setReturnDate] = useState(
-        initialQuote?.dispatch?.return_date || initialQuote?.desired_return_date || ''
+        initialQuote?.dispatch?.return_date || ''
     );
     const [originDetailAddr, setOriginDetailAddr] = useState(initialQuote?.dispatch?.origin_detail_address || '');
     const [destDetailAddr, setDestDetailAddr] = useState(initialQuote?.dispatch?.dest_detail_address || '');
@@ -222,7 +225,24 @@ export default function AdminLogisticsSurveyTab({
         };
     }, []);
 
-    const loadQuoteIntoForm = (quoteId: string) => {
+    const selectedQuote = useMemo(
+        () => (selectedQuoteId ? quotes.find((q) => q._id === selectedQuoteId) ?? null : null),
+        [quotes, selectedQuoteId]
+    );
+
+    const loadQuoteIntoForm = async (quoteId: string) => {
+        if (quoteId === selectedQuoteId) return;
+        const hasDraft = newPhotos.length > 0 || organization.trim().length > 0;
+        if (hasDraft) {
+            const ok = await confirm({
+                title: '다른 현장 실사 건으로 전환할까요?',
+                message: '현재 작성 중인 실측 입력 내용과 미저장 현장 사진은 초기화됩니다.',
+                confirmText: '전환',
+                cancelText: '취소',
+                danger: true,
+            });
+            if (!ok) return;
+        }
         if (newPhotos.length > 0) {
             Promise.allSettled(newPhotos.map((p) => deleteStorageFileByUrl(p.url)));
         }
@@ -250,6 +270,8 @@ export default function AdminLogisticsSurveyTab({
             setPackaging('standard');
             setInstallation('basic');
             setInsuranceEnabled(true);
+            setDesiredScheduleDate('');
+            setDesiredReturnDate('');
             setScheduleDate('');
             setReturnDate('');
             setOriginDetailAddr('');
@@ -295,8 +317,10 @@ export default function AdminLogisticsSurveyTab({
         setPackaging(q.packaging);
         setInstallation(q.installation);
         setInsuranceEnabled(q.insurance_enabled);
-        setScheduleDate(q.dispatch?.confirmed_date || q.desired_schedule_date || '');
-        setReturnDate(q.dispatch?.return_date || q.desired_return_date || '');
+        setDesiredScheduleDate(q.desired_schedule_date || '');
+        setDesiredReturnDate(q.desired_return_date || '');
+        setScheduleDate(q.dispatch?.confirmed_date || '');
+        setReturnDate(q.dispatch?.return_date || '');
         setOriginDetailAddr(q.dispatch?.origin_detail_address || '');
         setDestDetailAddr(q.dispatch?.dest_detail_address || '');
         setMemo(q.memo || '');
@@ -457,6 +481,16 @@ export default function AdminLogisticsSurveyTab({
     };
 
     const handleSelectPartnerVehicle = (pvId: string) => {
+        if (!pvId) {
+            setIsPartnerVehicle(false);
+            setPartnerCompany('');
+            setPartnerDriverPhone('');
+            setVehicleInfo('');
+            setRecommendedTruck('1톤 미술품 전용 탑차');
+            setSurvey((prev) => ({ ...prev, partner_vehicle_needed: false }));
+            toast.info('자체 1톤 미술품 전용 탑차 배정으로 초기화했습니다.');
+            return;
+        }
         const pv = partnerVehicles.find((p) => p.id === pvId);
         if (!pv) return;
         setIsPartnerVehicle(true);
@@ -464,6 +498,7 @@ export default function AdminLogisticsSurveyTab({
         setPartnerDriverPhone(pv.phone);
         setRecommendedTruck(`${pv.vehicleSpec} (협력: ${pv.companyName})`);
         setVehicleInfo(`${pv.vehicleSpec} / ${pv.driverName} (${pv.phone})`);
+        setSurvey((prev) => ({ ...prev, partner_vehicle_needed: true }));
         toast.info(`협력 용차(${pv.companyName} · ${pv.driverName}) 정보를 적용했습니다.`);
     };
 
@@ -515,8 +550,8 @@ export default function AdminLogisticsSurveyTab({
             packaging,
             installation,
             insurance_enabled: insuranceEnabled,
-            desired_schedule_date: scheduleDate || undefined,
-            desired_return_date: returnDate || undefined,
+            desired_schedule_date: desiredScheduleDate || undefined,
+            desired_return_date: desiredReturnDate || undefined,
             memo: memo || undefined,
             artworks,
             site_survey: survey,
@@ -593,7 +628,7 @@ export default function AdminLogisticsSurveyTab({
                 <div className="flex flex-wrap items-center gap-2">
                     <select
                         value={selectedQuoteId}
-                        onChange={(e) => loadQuoteIntoForm(e.target.value)}
+                        onChange={(e) => void loadQuoteIntoForm(e.target.value)}
                         aria-label="기존 접수 건 불러오기"
                         className="px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-gray-800 max-w-xs"
                     >
@@ -748,7 +783,7 @@ export default function AdminLogisticsSurveyTab({
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                         <div>
-                            <label htmlFor="sv-in" className="text-xs font-bold text-gray-700 block mb-1">반입일</label>
+                            <label htmlFor="sv-in" className="text-xs font-bold text-gray-700 block mb-1">확정 반입일</label>
                             <input
                                 id="sv-in"
                                 type="date"
@@ -756,9 +791,18 @@ export default function AdminLogisticsSurveyTab({
                                 onChange={(e) => setScheduleDate(e.target.value)}
                                 className="w-full px-2 py-2 rounded-xl border border-gray-200 text-xs"
                             />
+                            {desiredScheduleDate && scheduleDate !== desiredScheduleDate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setScheduleDate(desiredScheduleDate)}
+                                    className="mt-1 text-[10px] font-bold text-[#9e7c38] hover:underline"
+                                >
+                                    희망일({desiredScheduleDate}) 적용
+                                </button>
+                            )}
                         </div>
                         <div>
-                            <label htmlFor="sv-out" className="text-xs font-bold text-gray-700 block mb-1">철수일</label>
+                            <label htmlFor="sv-out" className="text-xs font-bold text-gray-700 block mb-1">확정 철수일</label>
                             <input
                                 id="sv-out"
                                 type="date"
@@ -766,6 +810,15 @@ export default function AdminLogisticsSurveyTab({
                                 onChange={(e) => setReturnDate(e.target.value)}
                                 className="w-full px-2 py-2 rounded-xl border border-gray-200 text-xs"
                             />
+                            {desiredReturnDate && returnDate !== desiredReturnDate && (
+                                <button
+                                    type="button"
+                                    onClick={() => setReturnDate(desiredReturnDate)}
+                                    className="mt-1 text-[10px] font-bold text-[#9e7c38] hover:underline"
+                                >
+                                    희망일({desiredReturnDate}) 적용
+                                </button>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -849,65 +902,97 @@ export default function AdminLogisticsSurveyTab({
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs"
                         />
                         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-[11px]">
-                            <input
-                                type="text"
-                                placeholder="층수"
-                                value={survey.origin_floor || ''}
-                                onChange={(e) => setSurvey({ ...survey, origin_floor: e.target.value })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                placeholder="EV폭cm"
-                                value={survey.origin_ev_width_cm || ''}
-                                onChange={(e) => setSurvey({ ...survey, origin_ev_width_cm: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                placeholder="EV깊이cm"
-                                value={survey.origin_ev_depth_cm || ''}
-                                onChange={(e) => setSurvey({ ...survey, origin_ev_depth_cm: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                placeholder="EV높이cm"
-                                value={survey.origin_ev_height_cm || ''}
-                                onChange={(e) => setSurvey({ ...survey, origin_ev_height_cm: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                placeholder="출입문cm"
-                                value={survey.origin_door_width_cm || ''}
-                                onChange={(e) => setSurvey({ ...survey, origin_door_width_cm: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                step="0.1"
-                                placeholder="하역고m"
-                                value={survey.origin_dock_height_m || ''}
-                                onChange={(e) => setSurvey({ ...survey, origin_dock_height_m: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
+                            <div>
+                                <label htmlFor="sv-o-floor" className="block text-[10px] font-bold text-gray-600 mb-0.5">층수</label>
+                                <input
+                                    id="sv-o-floor"
+                                    type="text"
+                                    placeholder="예: 3층"
+                                    value={survey.origin_floor || ''}
+                                    onChange={(e) => setSurvey({ ...survey, origin_floor: e.target.value })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sv-o-evw" className="block text-[10px] font-bold text-gray-600 mb-0.5">EV폭(cm)</label>
+                                <input
+                                    id="sv-o-evw"
+                                    type="number"
+                                    placeholder="cm"
+                                    value={survey.origin_ev_width_cm || ''}
+                                    onChange={(e) => setSurvey({ ...survey, origin_ev_width_cm: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sv-o-evd" className="block text-[10px] font-bold text-gray-600 mb-0.5">EV깊이(cm)</label>
+                                <input
+                                    id="sv-o-evd"
+                                    type="number"
+                                    placeholder="cm"
+                                    value={survey.origin_ev_depth_cm || ''}
+                                    onChange={(e) => setSurvey({ ...survey, origin_ev_depth_cm: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sv-o-evh" className="block text-[10px] font-bold text-gray-600 mb-0.5">EV높이(cm)</label>
+                                <input
+                                    id="sv-o-evh"
+                                    type="number"
+                                    placeholder="cm"
+                                    value={survey.origin_ev_height_cm || ''}
+                                    onChange={(e) => setSurvey({ ...survey, origin_ev_height_cm: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sv-o-door" className="block text-[10px] font-bold text-gray-600 mb-0.5">출입문(cm)</label>
+                                <input
+                                    id="sv-o-door"
+                                    type="number"
+                                    placeholder="cm"
+                                    value={survey.origin_door_width_cm || ''}
+                                    onChange={(e) => setSurvey({ ...survey, origin_door_width_cm: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sv-o-dock" className="block text-[10px] font-bold text-gray-600 mb-0.5">하역고(m)</label>
+                                <input
+                                    id="sv-o-dock"
+                                    type="number"
+                                    step="0.1"
+                                    placeholder="m"
+                                    value={survey.origin_dock_height_m || ''}
+                                    onChange={(e) => setSurvey({ ...survey, origin_dock_height_m: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
-                            <input
-                                type="number"
-                                placeholder="EV적재중량(kg)"
-                                value={survey.origin_ev_load_kg || ''}
-                                onChange={(e) => setSurvey({ ...survey, origin_ev_load_kg: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="text"
-                                placeholder="출발지 계단·회전각·동선 메모"
-                                value={survey.origin_stair_note || ''}
-                                onChange={(e) => setSurvey({ ...survey, origin_stair_note: e.target.value })}
-                                className="sm:col-span-2 px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
+                            <div>
+                                <label htmlFor="sv-o-load" className="block text-[10px] font-bold text-gray-600 mb-0.5">EV 적재중량(kg)</label>
+                                <input
+                                    id="sv-o-load"
+                                    type="number"
+                                    placeholder="kg"
+                                    value={survey.origin_ev_load_kg || ''}
+                                    onChange={(e) => setSurvey({ ...survey, origin_ev_load_kg: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div className="sm:col-span-2">
+                                <label htmlFor="sv-o-stair" className="block text-[10px] font-bold text-gray-600 mb-0.5">출발지 계단·회전각·동선 메모</label>
+                                <input
+                                    id="sv-o-stair"
+                                    type="text"
+                                    placeholder="계단 폭, 코너 회전각 등"
+                                    value={survey.origin_stair_note || ''}
+                                    onChange={(e) => setSurvey({ ...survey, origin_stair_note: e.target.value })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
                         </div>
                     </div>
 
@@ -944,75 +1029,110 @@ export default function AdminLogisticsSurveyTab({
                             className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs"
                         />
                         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-[11px]">
-                            <input
-                                type="text"
-                                placeholder="층수"
-                                value={survey.dest_floor || ''}
-                                onChange={(e) => setSurvey({ ...survey, dest_floor: e.target.value })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                placeholder="EV폭cm"
-                                value={survey.dest_ev_width_cm || ''}
-                                onChange={(e) => setSurvey({ ...survey, dest_ev_width_cm: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                placeholder="EV깊이cm"
-                                value={survey.dest_ev_depth_cm || ''}
-                                onChange={(e) => setSurvey({ ...survey, dest_ev_depth_cm: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                placeholder="EV높이cm"
-                                value={survey.dest_ev_height_cm || ''}
-                                onChange={(e) => setSurvey({ ...survey, dest_ev_height_cm: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                placeholder="출입문cm"
-                                value={survey.dest_door_width_cm || ''}
-                                onChange={(e) => setSurvey({ ...survey, dest_door_width_cm: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <select
-                                value={survey.dest_wall_type || 'gypsum'}
-                                onChange={(e) => setSurvey({ ...survey, dest_wall_type: e.target.value as SurveyWallType })}
-                                aria-label="설치 벽면 재질"
-                                className="px-1.5 py-1.5 rounded-lg border border-gray-200 bg-white font-bold"
-                            >
-                                {Object.entries(WALL_TYPE_LABELS).map(([k, l]) => (
-                                    <option key={k} value={k}>{l}</option>
-                                ))}
-                            </select>
+                            <div>
+                                <label htmlFor="sv-d-floor" className="block text-[10px] font-bold text-gray-600 mb-0.5">층수</label>
+                                <input
+                                    id="sv-d-floor"
+                                    type="text"
+                                    placeholder="예: 2층"
+                                    value={survey.dest_floor || ''}
+                                    onChange={(e) => setSurvey({ ...survey, dest_floor: e.target.value })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sv-d-evw" className="block text-[10px] font-bold text-gray-600 mb-0.5">EV폭(cm)</label>
+                                <input
+                                    id="sv-d-evw"
+                                    type="number"
+                                    placeholder="cm"
+                                    value={survey.dest_ev_width_cm || ''}
+                                    onChange={(e) => setSurvey({ ...survey, dest_ev_width_cm: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sv-d-evd" className="block text-[10px] font-bold text-gray-600 mb-0.5">EV깊이(cm)</label>
+                                <input
+                                    id="sv-d-evd"
+                                    type="number"
+                                    placeholder="cm"
+                                    value={survey.dest_ev_depth_cm || ''}
+                                    onChange={(e) => setSurvey({ ...survey, dest_ev_depth_cm: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sv-d-evh" className="block text-[10px] font-bold text-gray-600 mb-0.5">EV높이(cm)</label>
+                                <input
+                                    id="sv-d-evh"
+                                    type="number"
+                                    placeholder="cm"
+                                    value={survey.dest_ev_height_cm || ''}
+                                    onChange={(e) => setSurvey({ ...survey, dest_ev_height_cm: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sv-d-door" className="block text-[10px] font-bold text-gray-600 mb-0.5">출입문(cm)</label>
+                                <input
+                                    id="sv-d-door"
+                                    type="number"
+                                    placeholder="cm"
+                                    value={survey.dest_door_width_cm || ''}
+                                    onChange={(e) => setSurvey({ ...survey, dest_door_width_cm: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sv-d-wall" className="block text-[10px] font-bold text-gray-600 mb-0.5">설치 벽면</label>
+                                <select
+                                    id="sv-d-wall"
+                                    value={survey.dest_wall_type || 'gypsum'}
+                                    onChange={(e) => setSurvey({ ...survey, dest_wall_type: e.target.value as SurveyWallType })}
+                                    className="w-full px-1.5 py-1.5 rounded-lg border border-gray-200 bg-white font-bold"
+                                >
+                                    {Object.entries(WALL_TYPE_LABELS).map(([k, l]) => (
+                                        <option key={k} value={k}>{l}</option>
+                                    ))}
+                                </select>
+                            </div>
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
-                            <input
-                                type="number"
-                                placeholder="EV적재중량(kg)"
-                                value={survey.dest_ev_load_kg || ''}
-                                onChange={(e) => setSurvey({ ...survey, dest_ev_load_kg: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                step="0.1"
-                                placeholder="도착 하역고m"
-                                value={survey.dest_dock_height_m || ''}
-                                onChange={(e) => setSurvey({ ...survey, dest_dock_height_m: Number(e.target.value) || undefined })}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="text"
-                                placeholder="도착지 계단·반입 동선 메모"
-                                value={survey.dest_stair_note || ''}
-                                onChange={(e) => setSurvey({ ...survey, dest_stair_note: e.target.value })}
-                                className="col-span-2 px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
+                            <div>
+                                <label htmlFor="sv-d-load" className="block text-[10px] font-bold text-gray-600 mb-0.5">EV 적재중량(kg)</label>
+                                <input
+                                    id="sv-d-load"
+                                    type="number"
+                                    placeholder="kg"
+                                    value={survey.dest_ev_load_kg || ''}
+                                    onChange={(e) => setSurvey({ ...survey, dest_ev_load_kg: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="sv-d-dock" className="block text-[10px] font-bold text-gray-600 mb-0.5">도착 하역고(m)</label>
+                                <input
+                                    id="sv-d-dock"
+                                    type="number"
+                                    step="0.1"
+                                    placeholder="m"
+                                    value={survey.dest_dock_height_m || ''}
+                                    onChange={(e) => setSurvey({ ...survey, dest_dock_height_m: Number(e.target.value) || undefined })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div className="col-span-2">
+                                <label htmlFor="sv-d-stair" className="block text-[10px] font-bold text-gray-600 mb-0.5">도착지 계단·반입 동선 메모</label>
+                                <input
+                                    id="sv-d-stair"
+                                    type="text"
+                                    placeholder="전시장 반입구, 레일 유무 등"
+                                    value={survey.dest_stair_note || ''}
+                                    onChange={(e) => setSurvey({ ...survey, dest_stair_note: e.target.value })}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1145,13 +1265,21 @@ export default function AdminLogisticsSurveyTab({
                             />
                             <select
                                 value={a.type}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                    const nextType = e.target.value as ArtworkItem['type'];
                                     setArtworks((prev) =>
-                                        prev.map((x, i) =>
-                                            i === idx ? { ...x, type: e.target.value as ArtworkItem['type'] } : x
-                                        )
-                                    )
-                                }
+                                        prev.map((x, i) => {
+                                            if (i !== idx) return x;
+                                            let nextFrame = x.frameMaterial;
+                                            if (nextType === 'glass_frame' && (!nextFrame || nextFrame === 'none')) {
+                                                nextFrame = 'glass';
+                                            } else if (nextType === 'sculpture' || nextType === 'installation') {
+                                                nextFrame = 'none';
+                                            }
+                                            return { ...x, type: nextType, frameMaterial: nextFrame };
+                                        })
+                                    );
+                                }}
                                 className="col-span-1 sm:col-span-2 px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
                             >
                                 <option value="painting">평면 회화</option>
@@ -1258,6 +1386,36 @@ export default function AdminLogisticsSurveyTab({
                         </div>
                     ))}
                 </div>
+
+                {selectedQuote?.site_photos && selectedQuote.site_photos.length > 0 && (
+                    <div className="space-y-2 pt-2 border-t border-gray-100">
+                        <p className="text-[11px] font-bold text-gray-600">
+                            기존 첨부된 고객·현장 사진 ({selectedQuote.site_photos.length}장)
+                        </p>
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                            {selectedQuote.site_photos.map((p, idx) => (
+                                <a
+                                    key={`existing-${p.url}-${idx}`}
+                                    href={p.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="relative rounded-xl overflow-hidden border border-gray-200 block group"
+                                    title={p.caption || '원본 보기'}
+                                >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                        src={p.url}
+                                        alt={p.caption || '기존 첨부 사진'}
+                                        className="w-full h-16 object-cover group-hover:scale-105 transition-transform"
+                                    />
+                                    <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-[9px] text-white truncate max-w-[90%]">
+                                        {p.caption || '기존 첨부'}
+                                    </span>
+                                </a>
+                            ))}
+                        </div>
+                    </div>
+                )}
 
                 {newPhotos.length > 0 && (
                     <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5 pt-2">

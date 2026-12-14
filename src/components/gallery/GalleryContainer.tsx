@@ -113,20 +113,25 @@ export default function GalleryContainer({
     const [page, setPage] = useState(() => Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1));
     const [limit, setLimit] = useState(() => (parseInt(searchParams.get('limit') || '20', 10) === 40 ? 40 : 20));
 
-    // 브라우저 뒤로가기/앞으로가기 시 URL 파라미터 재동기화 (렌더 단계 상태 동기화)
+    // 브라우저 뒤로가기/앞으로가기 시 URL 파라미터 재동기화 (직접 푸시한 URL 변경은 검색 입력을 덮어쓰지 않음)
+    const [lastInternalQs, setLastInternalQs] = useState<string | null>(null);
     const spKey = searchParams.toString();
     const [prevSpKey, setPrevSpKey] = useState(spKey);
     if (prevSpKey !== spKey) {
         setPrevSpKey(spKey);
-        const nextFilter = readFilterFromParams(searchParams);
-        const nextSearch = searchParams.get('search') || '';
-        const nextPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
-        const nextLimit = parseInt(searchParams.get('limit') || '20', 10) === 40 ? 40 : 20;
-        setFilter((prev) => (JSON.stringify(prev) === JSON.stringify(nextFilter) ? prev : nextFilter));
-        setSearch((prev) => (prev === nextSearch ? prev : nextSearch));
-        setDebouncedSearch((prev) => (prev === nextSearch ? prev : nextSearch));
-        setPage((prev) => (prev === nextPage ? prev : nextPage));
-        setLimit((prev) => (prev === nextLimit ? prev : nextLimit));
+        if (lastInternalQs === spKey) {
+            setLastInternalQs(null);
+        } else {
+            const nextFilter = readFilterFromParams(searchParams);
+            const nextSearch = searchParams.get('search') || '';
+            const nextPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+            const nextLimit = parseInt(searchParams.get('limit') || '20', 10) === 40 ? 40 : 20;
+            setFilter((prev) => (JSON.stringify(prev) === JSON.stringify(nextFilter) ? prev : nextFilter));
+            setSearch((prev) => (prev === nextSearch ? prev : nextSearch));
+            setDebouncedSearch((prev) => (prev === nextSearch ? prev : nextSearch));
+            setPage((prev) => (prev === nextPage ? prev : nextPage));
+            setLimit((prev) => (prev === nextLimit ? prev : nextLimit));
+        }
     }
 
     // 검색어 디바운스 후 URL 동기화
@@ -136,6 +141,7 @@ export default function GalleryContainer({
                 setDebouncedSearch(search);
                 setPage(1);
                 const qs = buildQueryString(filter, search, 1, limit);
+                setLastInternalQs(qs);
                 router.replace(qs ? `/gallery?${qs}` : '/gallery', { scroll: false });
             }
         }, 380);
@@ -183,6 +189,7 @@ export default function GalleryContainer({
     const syncUrl = useCallback(
         (nextFilter: IGalleryFilter, nextSearch: string, nextPage: number, nextLimit: number, scroll = false) => {
             const qs = buildQueryString(nextFilter, nextSearch, nextPage, nextLimit);
+            setLastInternalQs(qs);
             const target = qs ? `/gallery?${qs}` : '/gallery';
             if (scroll) {
                 router.push(target, { scroll: true });

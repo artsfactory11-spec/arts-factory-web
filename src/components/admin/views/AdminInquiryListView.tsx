@@ -9,6 +9,7 @@ import { useToast, useConfirm } from '@/components/common/UIProvider';
 
 interface InquiryItem {
     _id: string;
+    user_id?: string | null;
     name: string;
     email: string;
     phone: string;
@@ -306,6 +307,15 @@ const AdminInquiryListView = () => {
                                             </span>
                                             <span className={`px-3 py-1 rounded-full text-xs font-black ${typeBadge.cls}`}>
                                                 {typeBadge.label}
+                                            </span>
+                                            <span
+                                                className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                                                    inquiry.user_id
+                                                        ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                                        : 'bg-gray-50 text-gray-600 border-gray-200'
+                                                }`}
+                                            >
+                                                {inquiry.user_id ? '회원 (알림 연동)' : '비회원 (유선/이메일 응대)'}
                                             </span>
                                             {inquiry.admin_reply && (
                                                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">

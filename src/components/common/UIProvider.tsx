@@ -55,7 +55,12 @@ export function UIProvider({ children }: { children: React.ReactNode }) {
     const confirm = useCallback((input: ConfirmOptions | string) => {
         const options: ConfirmOptions = typeof input === 'string' ? { message: input } : input;
         return new Promise<boolean>((resolve) => {
-            setConfirmState({ options, resolve });
+            setConfirmState((prev) => {
+                if (prev) {
+                    prev.resolve(false);
+                }
+                return { options, resolve };
+            });
         });
     }, []);
 

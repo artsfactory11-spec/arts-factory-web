@@ -64,6 +64,8 @@ export async function createInquiry(data: {
         if (!conn) return { success: false, error: "데이터베이스 연결에 실패했습니다." };
 
         const session = await getServerSession(authOptions);
+        const validUserId =
+            session?.user?.id && isValidObjectId(session.user.id) ? session.user.id : undefined;
         let resolvedArtistId = explicitArtistId;
         if (!resolvedArtistId && artworkId) {
             const art = await Artwork.findById(artworkId)
@@ -82,7 +84,7 @@ export async function createInquiry(data: {
             type,
             artwork_id: artworkId,
             artist_id: resolvedArtistId,
-            user_id: session?.user?.id,
+            user_id: validUserId,
             message,
             status: 'pending'
         });
@@ -243,7 +245,7 @@ export async function replyToInquiry(
                     type: 'inquiry',
                     title: '1:1 문의에 관리자 답변이 등록되었습니다.',
                     message: replyText.length > 60 ? `${replyText.slice(0, 60)}...` : replyText,
-                    link: '/mypage',
+                    link: '/mypage#inquiries',
                 });
             }
         }

@@ -10,7 +10,7 @@ interface SignaturePadProps {
 
 export default function SignaturePad({ onSign, disabled = false }: SignaturePadProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
-    const [isDrawing, setIsDrawing] = useState(false);
+    const isDrawingRef = useRef(false);
     const [isEmpty, setIsEmpty] = useState(true);
     const isEmptyRef = useRef(true);
 
@@ -75,13 +75,13 @@ export default function SignaturePad({ onSign, disabled = false }: SignaturePadP
         if (!coords) return;
         const ctx = canvasRef.current?.getContext('2d');
         if (!ctx) return;
-        setIsDrawing(true);
+        isDrawingRef.current = true;
         ctx.beginPath();
         ctx.moveTo(coords.x, coords.y);
     };
 
     const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-        if (!isDrawing || disabled) return;
+        if (!isDrawingRef.current || disabled) return;
         const coords = getCoords(e);
         if (!coords) return;
         const ctx = canvasRef.current?.getContext('2d');
@@ -95,8 +95,8 @@ export default function SignaturePad({ onSign, disabled = false }: SignaturePadP
     };
 
     const handlePointerUp = () => {
-        if (!isDrawing) return;
-        setIsDrawing(false);
+        if (!isDrawingRef.current) return;
+        isDrawingRef.current = false;
         const canvas = canvasRef.current;
         const ctx = canvas?.getContext('2d');
         ctx?.closePath();

@@ -19,6 +19,7 @@ import {
 } from "@/lib/auth-guards";
 import { notifyAdmins } from "@/lib/notifications";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { deleteObjectByTarget } from "@/lib/s3";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -98,7 +99,9 @@ export async function applyForPartner(userId: string, data: {
             return { success: false, error: "전문 분야, 활동 지역, 작가 소개를 모두 입력해 주세요." };
         }
 
-        const user = await User.findById(targetId).select('role status name').lean<{ role: string; status?: string; name: string } | null>();
+        const user = await User.findById(targetId)
+            .select('role status name avatar_url')
+            .lean<{ role: string; status?: string; name: string; avatar_url?: string } | null>();
         if (!user) return { success: false, error: "사용자를 찾을 수 없습니다." };
         if (user.role === 'partner') return { success: false, error: "이미 파트너 권한을 가지고 있습니다." };
         if (user.status === 'pending') return { success: false, error: "이미 파트너 입점 신청이 접수되어 심사 진행 중입니다." };
@@ -139,6 +142,15 @@ export async function applyForPartner(userId: string, data: {
             { $set: updateFields },
             { runValidators: true }
         );
+
+        // 기존 아바타 이미지가 변경/삭제되었으면 서버에서 안전하게 MinIO 정리
+        if (
+            data.avatar_url !== undefined &&
+            user.avatar_url &&
+            user.avatar_url !== updateFields.avatar_url
+        ) {
+            await deleteObjectByTarget(user.avatar_url);
+        }
 
         await notifyAdmins({
             type: 'system',
@@ -239,7 +251,7 @@ export async function updateArtistProfile(userId: string, data: {
     };
 }) {
     try {
-        const auth = await requireSession();
+        const auth = await requirePartnerOrAdmin();
         if (!auth.ok) return { success: false, error: auth.error };
 
         if (!isValidObjectId(userId)) {
@@ -249,22 +261,30 @@ export async function updateArtistProfile(userId: string, data: {
             return { success: false, error: "본인의 프로필만 수정할 수 있습니다." };
         }
 
+        const prevUser = await User.findById(userId)
+            .select('avatar_url signature_url')
+            .lean<{ avatar_url?: string; signature_url?: string } | null>();
+        if (!prevUser) return { success: false, error: "사용자를 찾을 수 없습니다." };
+
         const allowedUpdate: Record<string, unknown> = {};
 
         const cleanName = asCleanString(data.name, 100);
         if (cleanName !== undefined && cleanName.length > 0) allowedUpdate.name = cleanName;
 
-        const rawEmail = asCleanString(data.email, 200);
-        if (rawEmail !== undefined && rawEmail.length > 0) {
-            if (!EMAIL_REGEX.test(rawEmail)) {
-                return { success: false, error: "올바른 이메일 형식이 아닙니다." };
+        // 보안: 이메일 무인증 임의 변경으로 인한 계정/이력 충돌을 방지하기 위해 관리자만 이메일 변경 허용
+        if (auth.user.role === 'admin') {
+            const rawEmail = asCleanString(data.email, 200);
+            if (rawEmail !== undefined && rawEmail.length > 0) {
+                if (!EMAIL_REGEX.test(rawEmail)) {
+                    return { success: false, error: "올바른 이메일 형식이 아닙니다." };
+                }
+                const normalizedEmail = rawEmail.toLowerCase();
+                const dup = await User.findOne({ email: normalizedEmail, _id: { $ne: userId } })
+                    .select('_id')
+                    .lean();
+                if (dup) return { success: false, error: "이미 사용 중인 이메일입니다." };
+                allowedUpdate.email = normalizedEmail;
             }
-            const normalizedEmail = rawEmail.toLowerCase();
-            const dup = await User.findOne({ email: normalizedEmail, _id: { $ne: userId } })
-                .select('_id')
-                .lean();
-            if (dup) return { success: false, error: "이미 사용 중인 이메일입니다." };
-            allowedUpdate.email = normalizedEmail;
         }
 
         const textFields = [
@@ -330,6 +350,22 @@ export async function updateArtistProfile(userId: string, data: {
 
         if (!updatedUser) {
             return { success: false, error: "사용자를 찾을 수 없습니다." };
+        }
+
+        // 교체·제거된 기존 프로필/서명 MinIO 파일 서버 측 안전 정리
+        if (
+            data.avatar_url !== undefined &&
+            prevUser.avatar_url &&
+            prevUser.avatar_url !== allowedUpdate.avatar_url
+        ) {
+            await deleteObjectByTarget(prevUser.avatar_url);
+        }
+        if (
+            data.signature_url !== undefined &&
+            prevUser.signature_url &&
+            prevUser.signature_url !== allowedUpdate.signature_url
+        ) {
+            await deleteObjectByTarget(prevUser.signature_url);
         }
 
         revalidatePath('/partner');
@@ -555,6 +591,8 @@ export async function deleteMyAccount(password: string) {
             }
         }
 
+        const prevAvatar = user.avatar_url;
+        const prevSignature = user.signature_url;
         const anonymizedEmail = `deleted_${auth.user.id}_${Date.now()}@deleted.local`;
         await User.findByIdAndUpdate(auth.user.id, {
             $set: {
@@ -566,10 +604,27 @@ export async function deleteMyAccount(password: string) {
                 address: '',
                 detailAddress: '',
                 zipCode: '',
+                avatar_url: '',
+                signature_url: '',
+                artist_bio: '',
+                instagram_url: '',
+                youtube_url: '',
+                blog_url: '',
+                tiktok_url: '',
+                settlement_bank: {
+                    bankName: '',
+                    accountNumber: '',
+                    accountHolder: '',
+                    taxType: 'individual_33',
+                    businessNumber: '',
+                },
                 wishlist: [],
                 status: 'none',
             },
         });
+
+        if (prevAvatar) await deleteObjectByTarget(prevAvatar);
+        if (prevSignature) await deleteObjectByTarget(prevSignature);
 
         // 파트너인 경우 보유 작품 비노출 처리
         await Artwork.updateMany(

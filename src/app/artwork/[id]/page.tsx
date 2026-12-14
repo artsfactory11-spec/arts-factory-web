@@ -153,7 +153,7 @@ export default async function ArtworkPage({ params }: Props) {
     const statusInfo: Record<string, { banner: string; button: string; cls: string }> = {
         rented: {
             banner: '현재 렌탈 중인 작품입니다',
-            button: '렌탈 중 (상담 문의 가능)',
+            button: '현재 렌탈 중',
             cls: 'bg-red-50 text-red-700 border border-red-100',
         },
         sold: {

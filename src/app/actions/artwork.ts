@@ -7,6 +7,7 @@ import Subscription from "@/models/Subscription";
 import Order from "@/models/Order";
 import { revalidatePath } from "next/cache";
 import { notifyAdmins } from "@/lib/notifications";
+import { deleteObjectByTarget } from "@/lib/s3";
 import {
     requirePartnerOrAdmin,
     requireSession,
@@ -295,7 +296,7 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
         if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작품 ID입니다." };
 
         const existing = await Artwork.findById(id)
-            .select('artist_id status rental_status title ho width height size')
+            .select('artist_id status rental_status title ho width height size firebase_storage_path firebase_image_url')
             .lean<{
                 artist_id?: { toString(): string };
                 status?: string;
@@ -305,6 +306,8 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
                 width?: number;
                 height?: number;
                 size?: string;
+                firebase_storage_path?: string;
+                firebase_image_url?: string;
             } | null>();
         if (!existing) return { success: false, error: "작품을 찾을 수 없습니다." };
 
@@ -407,6 +410,14 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
             { new: true, runValidators: true }
         ).lean();
 
+        // 이미지가 교체된 경우 이전 소유 파일을 서버 측에서 안전하게 정리
+        const prevTarget = existing.firebase_storage_path || existing.firebase_image_url;
+        const nextPath = typeof updateData.firebase_storage_path === 'string' ? updateData.firebase_storage_path : '';
+        const nextUrl = typeof updateData.firebase_image_url === 'string' ? updateData.firebase_image_url : '';
+        if (prevTarget && (nextPath || nextUrl) && prevTarget !== nextPath && prevTarget !== nextUrl) {
+            await deleteObjectByTarget(prevTarget);
+        }
+
         if (auth.user.role !== 'admin' && existing.status === 'rejected') {
             await notifyAdmins({
                 type: 'system',
@@ -437,13 +448,28 @@ export async function deleteArtwork(id: string) {
         if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작품 ID입니다." };
 
         const existing = await Artwork.findById(id)
-            .select('artist_id firebase_storage_path')
-            .lean<{ artist_id?: { toString(): string }; firebase_storage_path?: string } | null>();
+            .select('artist_id rental_status firebase_storage_path firebase_image_url')
+            .lean<{
+                artist_id?: { toString(): string };
+                rental_status?: string;
+                firebase_storage_path?: string;
+                firebase_image_url?: string;
+            } | null>();
         if (!existing) return { success: false, error: "작품을 찾을 수 없습니다." };
 
         const isOwner = existing.artist_id?.toString() === auth.user.id;
         if (auth.user.role !== 'admin' && !isOwner) {
             return { success: false, error: "본인의 작품만 삭제할 수 있습니다." };
+        }
+        if (
+            auth.user.role !== 'admin' &&
+            existing.rental_status &&
+            ['sold', 'rented', 'processing'].includes(existing.rental_status)
+        ) {
+            return {
+                success: false,
+                error: "판매 완료·렌탈 중·예약 진행 중인 작품(오프라인 포함)은 삭제할 수 없습니다. 관리자에게 문의해 주세요.",
+            };
         }
 
         // 활성/연체/승인대기 렌탈 구독 또는 거래·정산 이력이 있는 작품은 삭제 불가
@@ -489,12 +515,18 @@ export async function deleteArtwork(id: string) {
         await Artwork.findByIdAndDelete(id);
         await User.updateMany({ wishlist: id }, { $pull: { wishlist: id } });
 
+        // 소유권 검증이 끝난 작품의 MinIO 파일은 서버에서 직접 안전 삭제
+        const storageTarget = existing.firebase_storage_path || existing.firebase_image_url || '';
+        if (storageTarget) {
+            await deleteObjectByTarget(storageTarget);
+        }
+
         revalidatePath('/');
         revalidatePath('/gallery');
         revalidatePath('/admin');
         revalidatePath('/partner');
 
-        return { success: true, storagePath: existing.firebase_storage_path || '' };
+        return { success: true, storagePath: '', deletedFromStorage: Boolean(storageTarget) };
     } catch (error: unknown) {
         console.error("Error deleting artwork:", error);
         return { success: false, error: getErrorMessage(error) };

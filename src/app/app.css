@@ -163,6 +163,15 @@
     display: none !important;
   }
 
+  /* 포털 인쇄 모달(#quote-modal-root)이 열려 있을 때 배경 레이아웃(AdminDashboard min-h-screen 등)을 완전 숨겨 1페이지 공백 방지 */
+  body:has(#quote-modal-root) > :not(#quote-modal-root) {
+    display: none !important;
+  }
+
+  .min-h-screen {
+    min-height: 0 !important;
+  }
+
   main:not(:has(#printable-quote)):not(:has(#printable-workorder)):not(:has(#printable-settlement)) {
     display: none !important;
   }

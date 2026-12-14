@@ -668,7 +668,17 @@ export default function AdminLogisticsConfigTab({ onSaved }: AdminLogisticsConfi
                                     <button
                                         type="button"
                                         aria-label="협력 용차 삭제"
-                                        onClick={() => setPartnerVehicles((prev) => prev.filter((x) => x.id !== pv.id))}
+                                        onClick={async () => {
+                                            const ok = await confirm({
+                                                title: '협력 용차 삭제',
+                                                message: `'${pv.companyName || '미입력 협력사'}' 항목을 목록에서 삭제할까요?`,
+                                                confirmText: '삭제',
+                                                danger: true,
+                                            });
+                                            if (ok) {
+                                                setPartnerVehicles((prev) => prev.filter((x) => x.id !== pv.id));
+                                            }
+                                        }}
                                         className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50"
                                     >
                                         <Trash2 className="w-4 h-4" />
@@ -678,6 +688,18 @@ export default function AdminLogisticsConfigTab({ onSaved }: AdminLogisticsConfi
                         ))}
                     </div>
                 )}
+            </div>
+
+            {/* 하단 저장 액션 바 */}
+            <div className="flex justify-end pt-2">
+                <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex items-center gap-2 px-7 py-3.5 rounded-2xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs sm:text-sm font-black transition-colors disabled:opacity-50 shadow-sm"
+                >
+                    <Save className="w-4 h-4" />
+                    {saving ? 'DB 저장 중...' : '전체 단가표 · 고정비 · 협력 용차 DB 저장'}
+                </button>
             </div>
         </form>
     );

@@ -53,6 +53,7 @@ import {
     B2G_DOC_LABELS,
     CUSTOMER_SEGMENT_LABELS,
     ELEVATOR_LABELS,
+    FRAME_MATERIAL_LABELS,
     INSTALLATION_LABELS,
     INTAKE_TYPE_LABELS,
     PACKAGING_LABELS,
@@ -60,6 +61,7 @@ import {
     REGION_LABELS,
     SERVICE_PACKAGE_LABELS,
     TRIP_TYPE_LABELS,
+    WALL_TYPE_LABELS,
 } from '@/lib/logistics-pricing';
 import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
 import {
@@ -300,10 +302,10 @@ export default function AdminLogisticsDetailPanel({
     const [partnerDriverPhone, setPartnerDriverPhone] = useState(quote.dispatch?.partner_driver_phone || '');
 
     const [confirmedDate, setConfirmedDate] = useState(
-        quote.dispatch?.confirmed_date || quote.desired_schedule_date || ''
+        quote.dispatch?.confirmed_date || ''
     );
     const [returnDate, setReturnDate] = useState(
-        quote.dispatch?.return_date || quote.desired_return_date || ''
+        quote.dispatch?.return_date || ''
     );
     const [originDetailAddress, setOriginDetailAddress] = useState(
         quote.dispatch?.origin_detail_address || ''
@@ -403,6 +405,9 @@ export default function AdminLogisticsDetailPanel({
         quote.estimated_quote.totalWithVat,
     ]);
 
+    const savedSupply = quote.final_quote?.subtotal ?? quote.estimated_quote.subtotal;
+    const isQuoteDirtyForSettlement = liveTotals.subtotal !== savedSupply;
+
     const liveSettlement = useMemo(() => {
         const totalDirect =
             (Number(costLabor) || 0) +
@@ -411,9 +416,10 @@ export default function AdminLogisticsDetailPanel({
             (Number(costMaterial) || 0) +
             (Number(costPartnerVeh) || 0) +
             (Number(costMisc) || 0);
-        const netProfit = liveTotals.subtotal - totalDirect;
-        return { totalDirect, netProfit };
-    }, [costLabor, costFuel, costLodging, costMaterial, costPartnerVeh, costMisc, liveTotals.subtotal]);
+        const netProfit = savedSupply - totalDirect;
+        const draftNetProfit = liveTotals.subtotal - totalDirect;
+        return { totalDirect, netProfit, draftNetProfit };
+    }, [costLabor, costFuel, costLodging, costMaterial, costPartnerVeh, costMisc, savedSupply, liveTotals.subtotal]);
 
     const handleSaveMeta = async () => {
         setSavingMeta(true);
@@ -457,6 +463,22 @@ export default function AdminLogisticsDetailPanel({
 
     const handleStatusChange = async (nextStatus: LogisticsQuoteStatus) => {
         if (nextStatus === quote.status) return;
+        if (nextStatus === 'cancelled' || nextStatus === 'completed') {
+            const ok = await confirm({
+                title:
+                    nextStatus === 'cancelled'
+                        ? '견적을 취소 상태로 변경할까요?'
+                        : '작업을 완료 상태로 전환할까요?',
+                message:
+                    nextStatus === 'cancelled'
+                        ? '취소로 변경하면 고객 전자서명 링크가 비활성화되며 취소 건으로 집계됩니다.'
+                        : '작업 완료로 전환하면 매출 및 원가 정산 집계 대상에 확정 반영됩니다.',
+                confirmText: nextStatus === 'cancelled' ? '취소 처리' : '완료 처리',
+                cancelText: '돌아가기',
+                danger: nextStatus === 'cancelled',
+            });
+            if (!ok) return;
+        }
         setSavingStatus(true);
         const res = await updateLogisticsQuoteStatus(quote._id, nextStatus);
         setSavingStatus(false);
@@ -743,7 +765,7 @@ ${companyName} 아트물류 전담팀입니다.
                             )}
                             {quote.site_photos && quote.site_photos.length > 0 && (
                                 <a
-                                    href="#customer-attached-photos"
+                                    href="#admin-photo-manager"
                                     className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#F4F1EE] text-[#121212] border border-[#C5A059]/40 hover:bg-[#C5A059]/20 transition-colors"
                                 >
                                     <Camera className="w-3.5 h-3.5 text-[#C5A059]" />
@@ -851,6 +873,24 @@ ${companyName} 아트물류 전담팀입니다.
                         );
                     })}
                 </div>
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-gray-100 text-[11px]">
+                    <span className="font-bold text-gray-500">섹션 바로가기:</span>
+                    <a href="#admin-photo-manager" className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-black hover:text-white font-bold text-gray-700 transition-colors">
+                        첨부 사진 ({quote.site_photos?.length || 0})
+                    </a>
+                    <a href="#section-manifest-table" className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-black hover:text-white font-bold text-gray-700 transition-colors">
+                        실측·작품명세
+                    </a>
+                    <a href="#section-quote-dispatch" className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-black hover:text-white font-bold text-gray-700 transition-colors">
+                        확정견적·배차
+                    </a>
+                    <a href="#section-cost-settlement" className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-black hover:text-white font-bold text-gray-700 transition-colors">
+                        원가정산
+                    </a>
+                    <a href="#section-admin-reply" className="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-black hover:text-white font-bold text-gray-700 transition-colors">
+                        고객답변·이력
+                    </a>
+                </div>
             </div>
 
             {/* Client & Route Summary (상담 파악 최우선 영역) */}
@@ -957,30 +997,97 @@ ${companyName} 아트물류 전담팀입니다.
                 </div>
             </div>
 
-            {/* 고객 · 현장 첨부 사진 즉시 확인 영역 (상담 파악 동선 최상단 통합) */}
-            {quote.site_photos && quote.site_photos.length > 0 && (
-                <div
-                    id="customer-attached-photos"
-                    className="bg-white p-6 rounded-3xl border border-[#C5A059]/30 shadow-sm space-y-4"
-                >
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
-                        <div>
-                            <h3 className="text-sm font-black text-black flex items-center gap-2">
-                                <Camera className="w-4 h-4 text-[#C5A059]" />
-                                고객 · 현장 첨부 사진 ({quote.site_photos.length}장)
-                            </h3>
-                            <p className="text-[11px] text-gray-600 mt-0.5">
-                                사진을 클릭하면 페이지 이탈 없이 크게 확대해 작품 상태·액자 재질·현장 동선을 바로 확인할 수 있습니다.
-                            </p>
-                        </div>
-                        <a
-                            href="#admin-photo-manager"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gray-100 hover:bg-black hover:text-white text-gray-800 text-xs font-bold transition-colors"
-                        >
-                            <ImagePlus className="w-3.5 h-3.5" />
-                            현장 사진 추가 등록
-                        </a>
+            {/* 고객 · 현장 첨부 사진 통합 관리 영역 (상담 파악 동선 상단 단일화) */}
+            <div
+                id="admin-photo-manager"
+                className="bg-white p-6 rounded-3xl border border-[#C5A059]/30 shadow-sm space-y-4"
+            >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
+                    <div>
+                        <h3 className="text-sm font-black text-black flex items-center gap-2">
+                            <Camera className="w-4 h-4 text-[#C5A059]" />
+                            고객 · 현장 첨부 사진 관리 ({quote.site_photos?.length || 0}장)
+                        </h3>
+                        <p className="text-[11px] text-gray-600 mt-0.5">
+                            사진을 클릭하면 크게 확대해 확인할 수 있으며, 추가 업로드 시 WebP 경량 압축 후 작업지시서에도 자동 반영됩니다.
+                        </p>
                     </div>
+                </div>
+
+                <div className="flex flex-wrap items-end gap-3 p-3.5 rounded-2xl bg-gray-50 border border-gray-200">
+                    <div>
+                        <label htmlFor="photo-cat" className="text-[11px] font-bold text-gray-700 block mb-1">
+                            사진 구분
+                        </label>
+                        <select
+                            id="photo-cat"
+                            value={photoCategory}
+                            onChange={(e) => setPhotoCategory(e.target.value as LogisticsPhotoCategory)}
+                            className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs font-bold text-gray-800"
+                        >
+                            {Object.entries(PHOTO_CATEGORY_LABELS).map(([k, label]) => (
+                                <option key={k} value={k}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="flex-1 min-w-[200px]">
+                        <label htmlFor="photo-caption" className="text-[11px] font-bold text-gray-700 block mb-1">
+                            사진 설명 (선택)
+                        </label>
+                        <input
+                            id="photo-caption"
+                            type="text"
+                            value={photoCaption}
+                            onChange={(e) => setPhotoCaption(e.target.value)}
+                            placeholder="예: 2층 승강기 문폭 95cm 실측 / 상차 전 프레임 모서리 확인"
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs focus:outline-none focus:ring-1 focus:ring-black"
+                        />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <label
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold cursor-pointer transition-colors ${
+                                uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
+                            }`}
+                            title="모바일에서 후면 카메라를 즉시 실행해 촬영하며 WebP로 자동 압축됩니다"
+                        >
+                            <Camera className="w-4 h-4 text-[#C5A059]" />
+                            {uploadingPhotos ? photoProgressText || 'WebP 압축 중...' : '사진 촬영'}
+                            <input
+                                type="file"
+                                accept="image/*"
+                                capture="environment"
+                                disabled={uploadingPhotos}
+                                onChange={(e) => handlePhotoUpload(e, 'camera')}
+                                className="hidden"
+                            />
+                        </label>
+                        <label
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-300 hover:border-black text-black text-xs font-bold cursor-pointer transition-colors ${
+                                uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
+                            }`}
+                            title="앨범 또는 폴더에서 여러 장을 선택해 WebP로 자동 압축 업로드합니다"
+                        >
+                            <ImagePlus className="w-4 h-4 text-[#C5A059]" />
+                            파일 선택 (WebP)
+                            <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                disabled={uploadingPhotos}
+                                onChange={(e) => handlePhotoUpload(e, 'file')}
+                                className="hidden"
+                            />
+                        </label>
+                    </div>
+                </div>
+
+                {!quote.site_photos || quote.site_photos.length === 0 ? (
+                    <p className="text-xs text-gray-500 text-center py-4">
+                        등록된 고객 또는 현장 실사 사진이 없습니다.
+                    </p>
+                ) : (
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
                         {quote.site_photos.map((photo, idx) => (
                             <div
@@ -1035,11 +1142,96 @@ ${companyName} 아트물류 전담팀입니다.
                             </div>
                         ))}
                     </div>
-                </div>
-            )}
+                )}
+            </div>
+
+            {/* 현장 동선 실측 데이터 카드 (저장된 실측치가 있는 경우 즉시 표시) */}
+            {quote.site_survey &&
+                (quote.site_survey.origin_floor ||
+                    quote.site_survey.origin_ev_width_cm ||
+                    quote.site_survey.origin_door_width_cm ||
+                    quote.site_survey.dest_floor ||
+                    quote.site_survey.dest_ev_width_cm ||
+                    quote.site_survey.dest_door_width_cm ||
+                    quote.site_survey.dest_wall_type ||
+                    quote.site_survey.survey_memo) && (
+                    <div
+                        id="section-manifest"
+                        className="bg-white p-6 rounded-3xl border border-amber-200 shadow-sm space-y-4"
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                            <h3 className="text-sm font-black text-black flex items-center gap-2">
+                                <Ruler className="w-4 h-4 text-[#C5A059]" />
+                                현장 동선 실측 데이터 (E/V · 출입문 · 벽면)
+                            </h3>
+                            <span className="text-xs text-gray-500">
+                                {quote.site_survey.surveyed_at ? `실사일: ${quote.site_survey.surveyed_at}` : ''}
+                                {quote.site_survey.surveyed_by ? ` · 담당: ${quote.site_survey.surveyed_by}` : ''}
+                            </span>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+                            <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-1.5">
+                                <p className="font-black text-black">출발지 실측</p>
+                                <p className="text-gray-700">
+                                    층수: <strong>{quote.site_survey.origin_floor || '-'}</strong> · E/V(폭×깊이×높이):{' '}
+                                    <strong>
+                                        {quote.site_survey.origin_ev_width_cm || '-'}×
+                                        {quote.site_survey.origin_ev_depth_cm || '-'}×
+                                        {quote.site_survey.origin_ev_height_cm || '-'}cm
+                                    </strong>
+                                </p>
+                                <p className="text-gray-700">
+                                    적재중량: <strong>{quote.site_survey.origin_ev_load_kg ? `${quote.site_survey.origin_ev_load_kg}kg` : '-'}</strong> ·
+                                    출입문 폭: <strong>{quote.site_survey.origin_door_width_cm ? `${quote.site_survey.origin_door_width_cm}cm` : '-'}</strong> ·
+                                    하역고: <strong>{quote.site_survey.origin_dock_height_m ? `${quote.site_survey.origin_dock_height_m}m` : '-'}</strong>
+                                </p>
+                                {quote.site_survey.origin_stair_note && (
+                                    <p className="text-gray-600">동선 메모: {quote.site_survey.origin_stair_note}</p>
+                                )}
+                            </div>
+                            <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-1.5">
+                                <p className="font-black text-black">도착지 실측</p>
+                                <p className="text-gray-700">
+                                    층수: <strong>{quote.site_survey.dest_floor || '-'}</strong> · E/V(폭×깊이×높이):{' '}
+                                    <strong>
+                                        {quote.site_survey.dest_ev_width_cm || '-'}×
+                                        {quote.site_survey.dest_ev_depth_cm || '-'}×
+                                        {quote.site_survey.dest_ev_height_cm || '-'}cm
+                                    </strong>
+                                </p>
+                                <p className="text-gray-700">
+                                    적재중량: <strong>{quote.site_survey.dest_ev_load_kg ? `${quote.site_survey.dest_ev_load_kg}kg` : '-'}</strong> ·
+                                    출입문 폭: <strong>{quote.site_survey.dest_door_width_cm ? `${quote.site_survey.dest_door_width_cm}cm` : '-'}</strong> ·
+                                    설치 벽면: <strong>{quote.site_survey.dest_wall_type ? WALL_TYPE_LABELS[quote.site_survey.dest_wall_type] : '-'}</strong>
+                                </p>
+                                {quote.site_survey.dest_stair_note && (
+                                    <p className="text-gray-600">동선 메모: {quote.site_survey.dest_stair_note}</p>
+                                )}
+                            </div>
+                        </div>
+                        {(quote.site_survey.night_or_weekend || quote.site_survey.overnight_trip || quote.site_survey.survey_memo) && (
+                            <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-amber-950 space-y-1">
+                                <div className="flex flex-wrap gap-2">
+                                    {quote.site_survey.night_or_weekend && (
+                                        <span className="px-2 py-0.5 rounded-full bg-amber-200/80 font-bold">야간·주말 작업</span>
+                                    )}
+                                    {quote.site_survey.overnight_trip && (
+                                        <span className="px-2 py-0.5 rounded-full bg-amber-200/80 font-bold">1박 2일 출장</span>
+                                    )}
+                                    {quote.site_survey.partner_vehicle_needed && (
+                                        <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold">협력 용차 필요</span>
+                                    )}
+                                </div>
+                                {quote.site_survey.survey_memo && (
+                                    <p className="whitespace-pre-wrap">{quote.site_survey.survey_memo}</p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
 
             {/* Artwork Manifest Table (or Quick Consult Survey Prompt) */}
-            <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <div id="section-manifest-table" className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-black text-black">
                         운송 대상 작품 명세 ({quote.artworks.length}개 품목 · 총 {quote.total_pieces}점)
@@ -1116,7 +1308,14 @@ ${companyName} 아트물류 전담팀입니다.
                                                 </div>
                                             )}
                                         </td>
-                                        <td className="p-3 text-gray-700">{ART_TYPE_LABELS[a.type] || a.type}</td>
+                                        <td className="p-3 text-gray-700">
+                                            <span className="block">{ART_TYPE_LABELS[a.type] || a.type}</span>
+                                            {a.frameMaterial && a.frameMaterial !== 'none' && (
+                                                <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                                    {FRAME_MATERIAL_LABELS[a.frameMaterial]}
+                                                </span>
+                                            )}
+                                        </td>
                                         <td className="p-3 font-mono text-gray-700">
                                             {a.type === 'painting'
                                                 ? `${a.sizeTier}호 (${a.width || '-'}×${a.height || '-'}${a.depth ? `×${a.depth}` : ''}cm)`
@@ -1142,6 +1341,7 @@ ${companyName} 아트물류 전담팀입니다.
 
             {/* Final Quote Adjustment + Dispatch Form */}
             <form
+                id="section-quote-dispatch"
                 onSubmit={handleSaveFinalQuote}
                 className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6"
             >
@@ -1454,6 +1654,15 @@ ${companyName} 아트물류 전담팀입니다.
                                 onChange={(e) => setConfirmedDate(e.target.value)}
                                 className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
                             />
+                            {quote.desired_schedule_date && confirmedDate !== quote.desired_schedule_date && (
+                                <button
+                                    type="button"
+                                    onClick={() => setConfirmedDate(quote.desired_schedule_date || '')}
+                                    className="mt-1 text-[11px] font-bold text-[#9e7c38] hover:underline"
+                                >
+                                    고객 희망일({quote.desired_schedule_date}) 적용
+                                </button>
+                            )}
                         </div>
                         <div>
                             <label htmlFor="dp-return-date" className="text-xs font-bold text-gray-700 block mb-1">
@@ -1466,6 +1675,15 @@ ${companyName} 아트물류 전담팀입니다.
                                 onChange={(e) => setReturnDate(e.target.value)}
                                 className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-1 focus:ring-black"
                             />
+                            {quote.desired_return_date && returnDate !== quote.desired_return_date && (
+                                <button
+                                    type="button"
+                                    onClick={() => setReturnDate(quote.desired_return_date || '')}
+                                    className="mt-1 text-[11px] font-bold text-[#9e7c38] hover:underline"
+                                >
+                                    고객 희망일({quote.desired_return_date}) 적용
+                                </button>
+                            )}
                         </div>
                         <div>
                             <label htmlFor="dp-vehicle" className="text-xs font-bold text-gray-700 block mb-1">
@@ -1675,6 +1893,7 @@ ${companyName} 아트물류 전담팀입니다.
 
             {/* Direct Execution Cost Settlement (건별 실비 정산 & 법인 귀속 순수익) */}
             <form
+                id="section-cost-settlement"
                 onSubmit={handleSaveCostSettlement}
                 className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5"
             >
@@ -1689,7 +1908,9 @@ ${companyName} 아트물류 전담팀입니다.
                         </p>
                     </div>
                     <div className="text-right font-mono">
-                        <span className="text-xs text-gray-500 block">건별 법인 귀속 순수익 (공급가 − 직접원가)</span>
+                        <span className="text-xs text-gray-500 block">
+                            저장된 공급가(₩{savedSupply.toLocaleString()}) − 직접원가
+                        </span>
                         <span
                             className={`text-xl font-black ${
                                 liveSettlement.netProfit >= 0 ? 'text-emerald-700' : 'text-red-600'
@@ -1697,6 +1918,11 @@ ${companyName} 아트물류 전담팀입니다.
                         >
                             ₩{liveSettlement.netProfit.toLocaleString()}
                         </span>
+                        {isQuoteDirtyForSettlement && (
+                            <span className="block text-[11px] font-sans font-bold text-amber-700 mt-0.5">
+                                ※ 상단 견적 수정본 미저장 (저장 시 순수익 ₩{liveSettlement.draftNetProfit.toLocaleString()})
+                            </span>
+                        )}
                     </div>
                 </div>
 
@@ -1789,6 +2015,7 @@ ${companyName} 아트물류 전담팀입니다.
 
             {/* Admin Reply & Internal Note */}
             <form
+                id="section-admin-reply"
                 onSubmit={handleSaveReply}
                 className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5"
             >
@@ -1936,152 +2163,6 @@ ${companyName} 아트물류 전담팀입니다.
                 </div>
             )}
 
-            {/* Site Survey & Condition Report Photos (WebP Auto Compression) */}
-            <div
-                id="admin-photo-manager"
-                className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5"
-            >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
-                    <div>
-                        <h3 className="text-base font-black text-black flex items-center gap-2">
-                            <Camera className="w-5 h-5 text-[#C5A059]" />
-                            관리자 현장 실사 · 컨디션 사진 추가 등록 및 관리 ({quote.site_photos?.length || 0}장)
-                        </h3>
-                        <p className="text-xs text-gray-600 mt-1">
-                            업로드 시 브라우저에서 자동으로 WebP 경량 압축 후 자체 이미지 서버와 MongoDB에 저장되며, 상단 첨부 사진 및 현장 작업지시서에도 자동 연동됩니다.
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex flex-wrap items-end gap-3 p-4 rounded-2xl bg-gray-50 border border-gray-200">
-                    <div>
-                        <label htmlFor="photo-cat" className="text-xs font-bold text-gray-700 block mb-1">
-                            사진 구분
-                        </label>
-                        <select
-                            id="photo-cat"
-                            value={photoCategory}
-                            onChange={(e) => setPhotoCategory(e.target.value as LogisticsPhotoCategory)}
-                            className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs font-bold text-gray-800"
-                        >
-                            {Object.entries(PHOTO_CATEGORY_LABELS).map(([k, label]) => (
-                                <option key={k} value={k}>
-                                    {label}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                    <div className="flex-1 min-w-[200px]">
-                        <label htmlFor="photo-caption" className="text-xs font-bold text-gray-700 block mb-1">
-                            사진 설명 (선택)
-                        </label>
-                        <input
-                            id="photo-caption"
-                            type="text"
-                            value={photoCaption}
-                            onChange={(e) => setPhotoCaption(e.target.value)}
-                            placeholder="예: 2층 승강기 문폭 95cm 실측 / 상차 전 프레임 모서리 확인"
-                            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs focus:outline-none focus:ring-1 focus:ring-black"
-                        />
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <label
-                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold cursor-pointer transition-colors ${
-                                uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
-                            }`}
-                            title="모바일에서 후면 카메라를 즉시 실행해 촬영하며 WebP로 자동 압축됩니다"
-                        >
-                            <Camera className="w-4 h-4 text-[#C5A059]" />
-                            {uploadingPhotos ? photoProgressText || 'WebP 압축 중...' : '사진 촬영'}
-                            <input
-                                type="file"
-                                accept="image/*"
-                                capture="environment"
-                                disabled={uploadingPhotos}
-                                onChange={(e) => handlePhotoUpload(e, 'camera')}
-                                className="hidden"
-                            />
-                        </label>
-                        <label
-                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-gray-300 hover:border-black text-black text-xs font-bold cursor-pointer transition-colors ${
-                                uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
-                            }`}
-                            title="앨범 또는 폴더에서 여러 장을 선택해 WebP로 자동 압축 업로드합니다"
-                        >
-                            <ImagePlus className="w-4 h-4 text-[#C5A059]" />
-                            파일 선택 (WebP)
-                            <input
-                                type="file"
-                                accept="image/*"
-                                multiple
-                                disabled={uploadingPhotos}
-                                onChange={(e) => handlePhotoUpload(e, 'file')}
-                                className="hidden"
-                            />
-                        </label>
-                    </div>
-                </div>
-
-                {!quote.site_photos || quote.site_photos.length === 0 ? (
-                    <p className="text-xs text-gray-500 text-center py-6">
-                        등록된 현장 실사 또는 작품 상태 사진이 없습니다.
-                    </p>
-                ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                        {quote.site_photos.map((photo, idx) => (
-                            <div
-                                key={`${photo.url}-${idx}`}
-                                className="rounded-2xl border border-gray-200 overflow-hidden bg-white group"
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setPreviewPhoto({
-                                            url: photo.url,
-                                            caption: photo.caption,
-                                            categoryLabel: PHOTO_CATEGORY_LABELS[photo.category],
-                                            uploadedBy: photo.uploadedBy,
-                                            uploadedAt: photo.uploadedAt,
-                                        })
-                                    }
-                                    className="block w-full text-left focus:outline-none"
-                                    title="클릭하여 크게 보기"
-                                >
-                                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                                    <img
-                                        src={photo.url}
-                                        alt={photo.caption || PHOTO_CATEGORY_LABELS[photo.category]}
-                                        className="w-full h-36 object-cover group-hover:scale-105 transition-transform duration-300"
-                                    />
-                                </button>
-                                <div className="p-3 space-y-1">
-                                    <div className="flex items-center justify-between gap-1">
-                                        <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[10px] font-bold">
-                                            {PHOTO_CATEGORY_LABELS[photo.category]}
-                                        </span>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleDeletePhoto(photo.url)}
-                                            aria-label="사진 삭제"
-                                            className="p-1 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                                        >
-                                            <Trash2 className="w-3.5 h-3.5" />
-                                        </button>
-                                    </div>
-                                    {photo.caption && (
-                                        <p className="text-xs font-medium text-gray-800 line-clamp-2">{photo.caption}</p>
-                                    )}
-                                    <p className="text-[10px] text-gray-500">
-                                        {photo.uploadedBy || '담당자'} ·{' '}
-                                        {new Date(photo.uploadedAt).toLocaleDateString('ko-KR')}
-                                    </p>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-
             {/* Status & Audit History */}
             <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
                 <h3 className="text-sm font-black text-black flex items-center gap-2">
@@ -2194,6 +2275,7 @@ ${companyName} 아트물류 전담팀입니다.
                                         totalValueKRW: quote.total_value_krw,
                                         artworks: quote.artworks,
                                         sitePhotos: quote.site_photos,
+                                        siteSurvey: quote.site_survey,
                                     }}
                                 />
                             ) : (

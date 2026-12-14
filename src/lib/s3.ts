@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 export const ALLOWED_STORAGE_FOLDERS = new Set([
     "artworks",
@@ -214,4 +214,26 @@ export function getClientIp(request: Request): string {
     const realIp = request.headers.get("x-real-ip")?.trim();
     if (realIp) return realIp;
     return "unknown";
+}
+
+/**
+ * 서버 전용 MinIO 객체 안전 삭제 헬퍼 (소유권 검증이 완료된 서버 액션에서만 호출)
+ */
+export async function deleteObjectByTarget(target?: string | null): Promise<boolean> {
+    if (!target || typeof target !== "string") return false;
+    try {
+        const { client, config } = getS3Client();
+        const key = extractStorageKey(target, config);
+        if (!key) return false;
+        await client.send(
+            new DeleteObjectCommand({
+                Bucket: config.bucket,
+                Key: key,
+            })
+        );
+        return true;
+    } catch (err) {
+        console.warn("Server S3 delete warning:", err);
+        return false;
+    }
 }

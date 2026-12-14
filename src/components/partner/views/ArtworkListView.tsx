@@ -215,7 +215,96 @@ const ArtworkListView = ({
                         )}
                     </div>
                 ) : (
-                    <div className="overflow-x-auto">
+                    <>
+                    {/* 모바일 카드 리스트 */}
+                    <div className="md:hidden divide-y divide-gray-100">
+                        {filteredArtworks.map((art) => {
+                            const isLocked =
+                                art.rental_status === 'sold' ||
+                                art.rental_status === 'rented' ||
+                                art.rental_status === 'processing';
+                            return (
+                                <div key={`m-${art._id}`} className="p-4 space-y-3">
+                                    <div className="flex items-start gap-3">
+                                        <div className="relative w-16 h-16 rounded-xl overflow-hidden bg-gray-100 shrink-0 border border-gray-100">
+                                            <Image
+                                                src={art.firebase_image_url}
+                                                alt={art.title}
+                                                fill
+                                                sizes="64px"
+                                                className="object-cover"
+                                            />
+                                        </div>
+                                        <div className="flex-1 min-w-0 space-y-1">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                                    art.status === 'approved'
+                                                        ? 'bg-green-50 text-green-600'
+                                                        : art.status === 'pending'
+                                                        ? 'bg-orange-50 text-orange-600'
+                                                        : art.status === 'rejected'
+                                                        ? 'bg-red-50 text-red-600'
+                                                        : 'bg-gray-100 text-gray-600'
+                                                }`}>
+                                                    {art.status === 'approved'
+                                                        ? '노출 중'
+                                                        : art.status === 'pending'
+                                                        ? '심사 대기'
+                                                        : art.status === 'rejected'
+                                                        ? '보완 요청(반려)'
+                                                        : art.status}
+                                                </span>
+                                                {art.rental_status && RENTAL_STATUS_BADGE[art.rental_status] && (
+                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${RENTAL_STATUS_BADGE[art.rental_status].cls}`}>
+                                                        {RENTAL_STATUS_BADGE[art.rental_status].label}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <h4 className="font-bold text-sm text-gray-900 truncate">{art.title}</h4>
+                                            <p className="text-xs text-gray-600">
+                                                {(art.price || 0) > 0 ? `${art.price.toLocaleString()}원` : '별도 문의'} · 대여 {(art.rental_price || 0) > 0 ? `${art.rental_price?.toLocaleString()}원` : '별도 문의'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    {art.status === 'rejected' && (
+                                        <div className="p-2.5 rounded-xl bg-red-50/80 border border-red-100 text-[11px] text-red-800">
+                                            <strong>보완 사유:</strong> {art.rejection_reason || '작품 정보 또는 이미지를 보완해 다시 제출해 주세요.'}
+                                        </div>
+                                    )}
+                                    <div className="flex items-center justify-end gap-2 pt-1">
+                                        <Link
+                                            href={`/artwork/${art._id}`}
+                                            target="_blank"
+                                            className="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-xs font-bold"
+                                        >
+                                            미리보기
+                                        </Link>
+                                        {onEdit && (
+                                            <button
+                                                type="button"
+                                                disabled={isLocked}
+                                                onClick={() => onEdit(art)}
+                                                className="px-3 py-1.5 rounded-lg bg-black text-white text-xs font-bold disabled:opacity-35"
+                                            >
+                                                수정
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            disabled={deletingId === art._id || isLocked}
+                                            onClick={() => handleDelete(art)}
+                                            className="px-3 py-1.5 rounded-lg bg-red-50 text-red-600 text-xs font-bold disabled:opacity-35"
+                                        >
+                                            삭제
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    {/* 데스크톱 테이블 */}
+                    <div className="hidden md:block overflow-x-auto">
                         <table className="w-full text-left">
                             <thead>
                                 <tr className="bg-gray-50/50 border-b border-gray-100">
@@ -253,9 +342,17 @@ const ArtworkListView = ({
                                                         ? 'bg-green-50 text-green-600'
                                                         : art.status === 'pending'
                                                         ? 'bg-orange-50 text-orange-600'
-                                                        : 'bg-red-50 text-red-600'
+                                                        : art.status === 'rejected'
+                                                        ? 'bg-red-50 text-red-600'
+                                                        : 'bg-gray-100 text-gray-600'
                                                 }`}>
-                                                    {art.status === 'approved' ? '노출 중' : art.status === 'pending' ? '심사 대기' : '보완 요청(반려)'}
+                                                    {art.status === 'approved'
+                                                        ? '노출 중'
+                                                        : art.status === 'pending'
+                                                        ? '심사 대기'
+                                                        : art.status === 'rejected'
+                                                        ? '보완 요청(반려)'
+                                                        : art.status}
                                                 </span>
                                                 {art.rental_status && RENTAL_STATUS_BADGE[art.rental_status] && (
                                                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${RENTAL_STATUS_BADGE[art.rental_status].cls}`}>
@@ -308,42 +405,50 @@ const ArtworkListView = ({
                                                 >
                                                     <Eye className="w-4 h-4" />
                                                 </Link>
-                                                {onEdit && (() => {
+                                                {(() => {
                                                     const isLocked =
                                                         art.rental_status === 'sold' ||
                                                         art.rental_status === 'rented' ||
                                                         art.rental_status === 'processing';
                                                     return (
-                                                        <button
-                                                            type="button"
-                                                            disabled={isLocked}
-                                                            onClick={() => onEdit(art)}
-                                                            title={
-                                                                isLocked
-                                                                    ? '판매 완료·렌탈·예약 진행 중인 작품은 수정할 수 없습니다'
-                                                                    : '작품 수정'
-                                                            }
-                                                            aria-label="작품 수정"
-                                                            className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-accent transition-all disabled:opacity-35 disabled:cursor-not-allowed"
-                                                        >
-                                                            <Edit2 className="w-4 h-4" />
-                                                        </button>
+                                                        <>
+                                                            {onEdit && (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isLocked}
+                                                                    onClick={() => onEdit(art)}
+                                                                    title={
+                                                                        isLocked
+                                                                            ? '판매 완료·렌탈·예약 진행 중인 작품은 수정할 수 없습니다'
+                                                                            : '작품 수정'
+                                                                    }
+                                                                    aria-label="작품 수정"
+                                                                    className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-accent transition-all disabled:opacity-35 disabled:cursor-not-allowed"
+                                                                >
+                                                                    <Edit2 className="w-4 h-4" />
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDelete(art)}
+                                                                disabled={deletingId === art._id || isLocked}
+                                                                title={
+                                                                    isLocked
+                                                                        ? '판매 완료·렌탈·예약 진행 중인 작품은 삭제할 수 없습니다'
+                                                                        : '작품 삭제'
+                                                                }
+                                                                aria-label="작품 삭제"
+                                                                className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-red-500 transition-all disabled:opacity-35 disabled:cursor-not-allowed"
+                                                            >
+                                                                {deletingId === art._id ? (
+                                                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                                                ) : (
+                                                                    <Trash2 className="w-4 h-4" />
+                                                                )}
+                                                            </button>
+                                                        </>
                                                     );
                                                 })()}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleDelete(art)}
-                                                    disabled={deletingId === art._id}
-                                                    title="작품 삭제"
-                                                    aria-label="작품 삭제"
-                                                    className="p-2 hover:bg-white hover:shadow-sm rounded-lg text-gray-600 hover:text-red-500 transition-all disabled:opacity-40"
-                                                >
-                                                    {deletingId === art._id ? (
-                                                        <Loader2 className="w-4 h-4 animate-spin" />
-                                                    ) : (
-                                                        <Trash2 className="w-4 h-4" />
-                                                    )}
-                                                </button>
                                             </div>
                                         </td>
                                     </tr>
@@ -367,6 +472,7 @@ const ArtworkListView = ({
                             </div>
                         )}
                     </div>
+                    </>
                 )}
             </div>
         </div>

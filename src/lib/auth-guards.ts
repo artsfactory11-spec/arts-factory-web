@@ -104,7 +104,7 @@ export function sanitizeSafeUrl(value: unknown): string | undefined {
     if (typeof value !== "string") return undefined;
     const trimmed = value.trim();
     if (!trimmed) return "";
-    if (trimmed.startsWith("/")) return trimmed;
+    if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
     const candidate =
         !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed) &&
         /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+([/?#].*)?$/.test(trimmed)

@@ -58,19 +58,37 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
 
         setUploading(true);
         try {
-            const uploadPromises = Array.from(files).map(file => uploadImageAsWebP(file, 'notices'));
-            const results = await Promise.all(uploadPromises);
+            const settled = await Promise.allSettled(
+                Array.from(files).map(file => uploadImageAsWebP(file, 'notices'))
+            );
 
-            const addedImages = results.map(r => ({ url: r.downloadURL, path: r.storagePath }));
-            setNewlyUploadedTargets(prev => [...prev, ...addedImages.map(img => img.path || img.url)]);
-            setFormData(prev => ({
-                ...prev,
-                images: [...prev.images, ...addedImages]
-            }));
-        } catch {
-            toast.error('이미지 업로드에 실패했습니다.');
+            const addedImages: { url: string; path: string }[] = [];
+            let failedCount = 0;
+            for (const item of settled) {
+                if (item.status === 'fulfilled') {
+                    addedImages.push({ url: item.value.downloadURL, path: item.value.storagePath });
+                } else {
+                    failedCount += 1;
+                }
+            }
+
+            if (addedImages.length > 0) {
+                setNewlyUploadedTargets(prev => [...prev, ...addedImages.map(img => img.path || img.url)]);
+                setFormData(prev => ({
+                    ...prev,
+                    images: [...prev.images, ...addedImages]
+                }));
+            }
+            if (failedCount > 0) {
+                toast.error(
+                    addedImages.length > 0
+                        ? `${addedImages.length}장 업로드 완료, ${failedCount}장 실패했습니다.`
+                        : '이미지 업로드에 실패했습니다.'
+                );
+            }
         } finally {
             setUploading(false);
+            e.target.value = '';
         }
     };
 

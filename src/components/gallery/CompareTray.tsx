@@ -31,7 +31,7 @@ export default function CompareTray() {
                     initial={{ y: 100, opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
                     exit={{ y: 100, opacity: 0 }}
-                    className="fixed bottom-4 sm:bottom-8 left-1/2 -translate-x-1/2 z-[100] w-full max-w-4xl px-4 sm:px-6"
+                    className="fixed bottom-4 sm:bottom-8 left-1/2 -translate-x-1/2 z-40 w-full max-w-4xl px-4 sm:px-6"
                 >
                     <div className="bg-black/95 text-white rounded-[28px] sm:rounded-[40px] shadow-2xl overflow-hidden border border-white/10 backdrop-blur-xl">
                         <div className="px-4 sm:px-8 py-4 sm:py-5 flex items-center justify-between gap-3 sm:gap-6">
@@ -99,9 +99,10 @@ export default function CompareTray() {
                                     <button
                                         type="button"
                                         disabled
-                                        className="flex items-center gap-2 px-4 sm:px-7 py-3 sm:py-3.5 rounded-full text-xs font-black tracking-wider bg-white/10 text-white/50 cursor-not-allowed"
+                                        title="작품 2점 이상을 선택하면 비교 화면으로 이동할 수 있습니다"
+                                        className="flex items-center gap-2 px-4 sm:px-6 py-3 sm:py-3.5 rounded-full text-xs font-black tracking-wider bg-white/10 text-white/60 cursor-not-allowed"
                                     >
-                                        1개 더 선택
+                                        2점 이상 선택 시 비교
                                     </button>
                                 )}
                             </div>

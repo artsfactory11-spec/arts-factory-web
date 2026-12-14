@@ -23,6 +23,8 @@ import {
     updateArtworkStatus,
     updateArtworkRentalStatus,
     toggleArtworkCurated,
+    bulkUpdateArtworkStatus,
+    bulkToggleArtworkCurated,
 } from '@/app/actions/admin';
 import { deleteArtwork } from '@/app/actions/artwork';
 import { deleteStorageFileByUrl } from '@/lib/upload';
@@ -99,6 +101,17 @@ const AdminArtworkListView = ({
     const [loadingId, setLoadingId] = useState<string | null>(null);
     const [rejectTarget, setRejectTarget] = useState<IAdminArtwork | null>(null);
     const [rejectReason, setRejectReason] = useState('');
+    const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    const [bulkBusy, setBulkBusy] = useState(false);
+
+    useEffect(() => {
+        if (!rejectTarget) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setRejectTarget(null);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [rejectTarget]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -189,7 +202,22 @@ const AdminArtworkListView = ({
         id: string,
         rental_status: 'available' | 'processing' | 'rented' | 'unavailable' | 'sold'
     ) => {
-        const previous = artworks.find((a) => a._id === id)?.rental_status;
+        const currentArt = artworks.find((a) => a._id === id);
+        const previous = currentArt?.rental_status || 'available';
+        if (previous === rental_status) return;
+        const RENTAL_LABELS: Record<string, string> = {
+            available: '대여·구매 가능',
+            processing: '예약·상담중',
+            rented: '렌탈중',
+            sold: '판매 완료',
+            unavailable: '이용 불가',
+        };
+        const ok = await confirm({
+            title: '거래/렌탈 상태 변경',
+            message: `"${currentArt?.title || '작품'}"의 거래 상태를 '${RENTAL_LABELS[previous] || previous}' → '${RENTAL_LABELS[rental_status] || rental_status}'(으)로 변경할까요?`,
+            confirmText: '변경',
+        });
+        if (!ok) return;
         setArtworks((prev) => prev.map((art) => (art._id === id ? { ...art, rental_status } : art)));
 
         try {
@@ -330,8 +358,106 @@ const AdminArtworkListView = ({
         }
     };
 
+    const handleToggleSelectAll = () => {
+        if (selectedIds.length === artworks.length && artworks.length > 0) {
+            setSelectedIds([]);
+        } else {
+            setSelectedIds(artworks.map((a) => a._id));
+        }
+    };
+
+    const handleToggleSelectOne = (id: string) => {
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    };
+
+    const handleBulkApprove = async () => {
+        if (selectedIds.length === 0) return;
+        const ok = await confirm({
+            title: '선택 작품 일괄 승인',
+            message: `선택한 ${selectedIds.length}점의 작품을 모두 '승인됨' 상태로 변경하여 갤러리에 공개할까요?`,
+            confirmText: '일괄 승인',
+        });
+        if (!ok) return;
+        setBulkBusy(true);
+        const res = await bulkUpdateArtworkStatus(selectedIds, 'approved');
+        setBulkBusy(false);
+        if (res.success) {
+            setArtworks((prev) =>
+                prev.map((a) => (selectedIds.includes(a._id) ? { ...a, status: 'approved', rejection_reason: '' } : a))
+            );
+            setSelectedIds([]);
+            toast.success(`${res.count || selectedIds.length}점의 작품이 일괄 승인되었습니다.`);
+            router.refresh();
+        } else {
+            toast.error(res.error || '일괄 승인에 실패했습니다.');
+        }
+    };
+
+    const handleBulkCurate = async (isCurated: boolean) => {
+        if (selectedIds.length === 0) return;
+        setBulkBusy(true);
+        const res = await bulkToggleArtworkCurated(selectedIds, isCurated);
+        setBulkBusy(false);
+        if (res.success) {
+            setArtworks((prev) =>
+                prev.map((a) => (selectedIds.includes(a._id) ? { ...a, isCurated } : a))
+            );
+            setSelectedIds([]);
+            toast.success(
+                isCurated
+                    ? `${res.count || selectedIds.length}점을 큐레이션 추천으로 지정했습니다.`
+                    : `${res.count || selectedIds.length}점의 추천을 해제했습니다.`
+            );
+            router.refresh();
+        } else {
+            toast.error(res.error || '일괄 변경에 실패했습니다.');
+        }
+    };
+
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
+            {/* 일괄 처리 액션 바 */}
+            {selectedIds.length > 0 && (
+                <div className="bg-black text-white px-5 py-3.5 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-lg">
+                    <span className="text-xs font-black">
+                        {selectedIds.length}점 선택됨
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            disabled={bulkBusy}
+                            onClick={handleBulkApprove}
+                            className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black disabled:opacity-50"
+                        >
+                            일괄 승인
+                        </button>
+                        <button
+                            type="button"
+                            disabled={bulkBusy}
+                            onClick={() => handleBulkCurate(true)}
+                            className="px-3.5 py-1.5 rounded-xl bg-[#C5A059] hover:bg-[#d4b26a] text-black text-xs font-black disabled:opacity-50"
+                        >
+                            일괄 추천 지정
+                        </button>
+                        <button
+                            type="button"
+                            disabled={bulkBusy}
+                            onClick={() => handleBulkCurate(false)}
+                            className="px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold disabled:opacity-50"
+                        >
+                            추천 해제
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setSelectedIds([])}
+                            className="px-3 py-1.5 rounded-xl text-gray-300 hover:text-white text-xs font-bold"
+                        >
+                            선택 해제
+                        </button>
+                    </div>
+                </div>
+            )}
+
             {/* Control Bar */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-3 flex-1">
@@ -402,7 +528,16 @@ const AdminArtworkListView = ({
                     <table className="w-full text-left min-w-[960px]">
                         <thead>
                             <tr className="bg-gray-50/70 border-b border-gray-100">
-                                <th className="px-6 py-4 text-xs font-black text-gray-600 uppercase tracking-widest">작품 정보</th>
+                                <th className="pl-5 pr-2 py-4 w-10">
+                                    <input
+                                        type="checkbox"
+                                        aria-label="현재 페이지 전체 선택"
+                                        checked={artworks.length > 0 && selectedIds.length === artworks.length}
+                                        onChange={handleToggleSelectAll}
+                                        className="w-4 h-4 rounded border-gray-300"
+                                    />
+                                </th>
+                                <th className="px-4 py-4 text-xs font-black text-gray-600 uppercase tracking-widest">작품 정보</th>
                                 <th className="px-5 py-4 text-xs font-black text-gray-600 uppercase tracking-widest">작가</th>
                                 <th className="px-5 py-4 text-xs font-black text-gray-600 uppercase tracking-widest">가격 정보 (판매/렌탈)</th>
                                 <th className="px-5 py-4 text-xs font-black text-gray-600 uppercase tracking-widest text-center">거래 상태</th>
@@ -414,7 +549,7 @@ const AdminArtworkListView = ({
                         <tbody className="divide-y divide-gray-50">
                             {isFetching ? (
                                 <tr>
-                                    <td colSpan={7} className="py-20 text-center text-gray-500 text-sm">
+                                    <td colSpan={8} className="py-20 text-center text-gray-500 text-sm">
                                         <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
                                         작품 목록을 조회하는 중입니다...
                                     </td>
@@ -422,7 +557,16 @@ const AdminArtworkListView = ({
                             ) : (
                                 artworks.map((art) => (
                                     <tr key={art._id} className="hover:bg-gray-50/40 transition-colors group">
-                                        <td className="px-6 py-4">
+                                        <td className="pl-5 pr-2 py-4">
+                                            <input
+                                                type="checkbox"
+                                                aria-label={`${art.title} 선택`}
+                                                checked={selectedIds.includes(art._id)}
+                                                onChange={() => handleToggleSelectOne(art._id)}
+                                                className="w-4 h-4 rounded border-gray-300"
+                                            />
+                                        </td>
+                                        <td className="px-4 py-4">
                                             <div className="flex items-center gap-4">
                                                 <div className="w-14 h-14 rounded-xl overflow-hidden shadow-sm flex-shrink-0 bg-gray-50 border border-gray-100 relative">
                                                     <Image src={art.firebase_image_url} alt={art.title} fill className="object-cover" sizes="56px" />
@@ -526,7 +670,7 @@ const AdminArtworkListView = ({
                                                             setRejectTarget(art);
                                                             setRejectReason(art.rejection_reason || '');
                                                         }}
-                                                        className="p-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-600 hover:text-white transition-all shadow-sm"
+                                                        className="p-2 bg-amber-50 text-amber-700 rounded-lg hover:bg-amber-600 hover:text-white transition-all shadow-sm"
                                                         title="반려(보완 요청)"
                                                         aria-label="반려"
                                                     >
@@ -584,20 +728,40 @@ const AdminArtworkListView = ({
                         <span>
                             {page} / {totalPages} 페이지 (총 {totalCount.toLocaleString()}점)
                         </span>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                             <button
                                 type="button"
                                 disabled={page <= 1 || isFetching}
                                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-gray-200 hover:border-black disabled:opacity-40"
+                                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-gray-200 hover:border-black disabled:opacity-40"
                             >
                                 <ChevronLeft className="w-4 h-4" /> 이전
                             </button>
+                            {Array.from({ length: Math.min(totalPages, 7) }, (_, idx) => {
+                                const start = Math.max(1, Math.min(page - 3, totalPages - 6));
+                                const pNum = start + idx;
+                                if (pNum > totalPages) return null;
+                                return (
+                                    <button
+                                        key={pNum}
+                                        type="button"
+                                        disabled={isFetching}
+                                        onClick={() => setPage(pNum)}
+                                        className={`w-9 h-9 rounded-xl border text-xs font-bold transition-colors ${
+                                            pNum === page
+                                                ? 'bg-black text-white border-black'
+                                                : 'border-gray-200 hover:border-black text-gray-700'
+                                        }`}
+                                    >
+                                        {pNum}
+                                    </button>
+                                );
+                            })}
                             <button
                                 type="button"
                                 disabled={page >= totalPages || isFetching}
                                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl border border-gray-200 hover:border-black disabled:opacity-40"
+                                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-gray-200 hover:border-black disabled:opacity-40"
                             >
                                 다음 <ChevronRight className="w-4 h-4" />
                             </button>
@@ -608,8 +772,17 @@ const AdminArtworkListView = ({
 
             {/* 작품 반려 사유 입력 모달 */}
             {rejectTarget && (
-                <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5">
+                <div
+                    className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+                    onClick={() => setRejectTarget(null)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="작품 보완 요청 사유 입력"
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5"
+                    >
                         <div className="flex items-start justify-between gap-3">
                             <div>
                                 <h3 className="text-lg font-bold text-gray-900">작품 보완 요청 (반려) 사유 입력</h3>

@@ -1,6 +1,8 @@
 'use server';
 
+import crypto from "crypto";
 import mongoose from "mongoose";
+import { headers } from "next/headers";
 import dbConnect from "@/lib/mongodb";
 import Order from "@/models/Order";
 import Artwork from "@/models/Artwork";
@@ -57,16 +59,48 @@ function addDaysSafe(baseDate: Date, days: number): Date {
     return result;
 }
 
+function getKstYmdCompact(date = new Date()): string {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Seoul',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    })
+        .format(date)
+        .replace(/-/g, '');
+}
+
+async function getActionClientIp(): Promise<string> {
+    try {
+        const h = await headers();
+        const forwarded = h.get('x-forwarded-for');
+        if (forwarded) return forwarded.split(',')[0]?.trim() || 'unknown';
+        return h.get('x-real-ip')?.trim() || 'unknown';
+    } catch {
+        return 'unknown';
+    }
+}
+
 export async function createOrder(params: CreateOrderParams) {
     try {
         const conn = await dbConnect();
         if (!conn) return { success: false, error: "데이터베이스 연결에 실패했습니다." };
 
         const session = await getServerSession(authOptions);
-        const sessionUserId = session?.user?.id || null;
+        const sessionUserId =
+            session?.user?.id && isValidObjectId(session.user.id) ? session.user.id : null;
 
         if (!Array.isArray(params.items) || params.items.length === 0) {
             return { success: false, error: "주문할 작품이 없습니다." };
+        }
+        const maxItemsPerOrder = sessionUserId ? 20 : 5;
+        if (params.items.length > maxItemsPerOrder) {
+            return {
+                success: false,
+                error: sessionUserId
+                    ? `1회 주문 시 최대 ${maxItemsPerOrder}점까지 신청할 수 있습니다.`
+                    : `비회원 주문은 1회 최대 ${maxItemsPerOrder}점까지 신청할 수 있습니다. 대량 주문은 로그인 또는 1:1 문의를 이용해 주세요.`,
+            };
         }
 
         const depositorName = asCleanString(params.depositor_name, 100);
@@ -86,10 +120,28 @@ export async function createOrder(params: CreateOrderParams) {
             return { success: false, error: "올바른 연락처를 입력해 주세요." };
         }
 
+        const clientIp = await getActionClientIp();
+        const rlIp = checkRateLimit(`order:ip:${clientIp}`, sessionUserId ? 10 : 4, 15 * 60 * 1000);
         const rlKey = sessionUserId ? `order:user:${sessionUserId}` : `order:guest:${phoneDigits}`;
-        const rl = checkRateLimit(rlKey, 6, 10 * 60 * 1000);
-        if (!rl.allowed) {
-            return { success: false, error: `주문 요청이 너무 많습니다. ${rl.retryAfterSec}초 후 다시 시도해 주세요.` };
+        const rlUser = checkRateLimit(rlKey, sessionUserId ? 6 : 3, 15 * 60 * 1000);
+        if (!rlIp.allowed || !rlUser.allowed) {
+            const wait = Math.max(rlIp.retryAfterSec || 0, rlUser.retryAfterSec || 0);
+            return { success: false, error: `주문 요청이 너무 많습니다. ${wait}초 후 다시 시도해 주세요.` };
+        }
+
+        // 비회원 미입금 주문 남용(갤러리 품절 마비) 방지: 동일 연락처 미입금 대기 주문 최대 2건 제한
+        if (!sessionUserId) {
+            const pendingCount = await Order.countDocuments({
+                is_guest: true,
+                status: 'pending_deposit',
+                'shipping_address.phone': phone,
+            });
+            if (pendingCount >= 2) {
+                return {
+                    success: false,
+                    error: "입금 대기 중인 비회원 주문이 이미 2건 있습니다. 기존 주문을 입금 완료하거나 취소한 뒤 다시 신청해 주세요.",
+                };
+            }
         }
 
         // 중복 작품 ID 차단 및 유효성 검증
@@ -166,7 +218,7 @@ export async function createOrder(params: CreateOrderParams) {
         }
 
         const bankInfo = await resolveBankInfo();
-        const orderNumber = `AF-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+        const orderNumber = `AF-${getKstYmdCompact()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
         const artworkIds = verifiedItems.map((i) => i.artwork_id);
         const reservedIds: string[] = [];
@@ -488,10 +540,31 @@ export async function updateOrderStatus(
             .select('status user_id order_number')
             .lean<{ status: string; user_id?: { toString(): string } | null; order_number?: string } | null>();
         if (!existing) return { success: false, error: "주문을 찾을 수 없습니다." };
-        if (existing.status === 'cancelled' && status !== 'cancelled') {
+        if (existing.status === status) return { success: true };
+
+        const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+            pending_deposit: ['cancelled'],
+            paid: ['shipping', 'completed', 'cancelled'],
+            shipping: ['completed', 'cancelled'],
+            completed: ['cancelled'],
+            cancelled: [],
+        };
+        if (!(ALLOWED_TRANSITIONS[existing.status] || []).includes(status)) {
+            if (existing.status === 'pending_deposit') {
+                return {
+                    success: false,
+                    error: "입금 대기 주문은 상태 드롭다운 대신 [입금 확인] 버튼으로 처리해 주세요. (렌탈 구독·작품 상태 자동 반영)",
+                };
+            }
+            if (existing.status === 'cancelled') {
+                return {
+                    success: false,
+                    error: "이미 취소되어 작품 예약이 해제된 주문은 다시 활성화할 수 없습니다. 신규 주문으로 진행해 주세요.",
+                };
+            }
             return {
                 success: false,
-                error: "이미 취소되어 작품 예약이 해제된 주문은 다시 활성화할 수 없습니다. 신규 주문으로 진행해 주세요.",
+                error: "이전 단계로 주문 상태를 되돌릴 수 없습니다.",
             };
         }
 
@@ -512,21 +585,41 @@ export async function updateOrderStatus(
                 type: 'order',
                 title: status === 'shipping' ? '작품 배송이 시작되었습니다.' : '작품 배송·설치가 완료되었습니다.',
                 message: `주문(${existing.order_number || orderId.slice(-6)})의 진행 상태가 업데이트되었습니다.`,
-                link: '/mypage',
+                link: '/mypage#orders',
             });
         }
 
-        // 주문 취소 시 선점되었던 작품 상태 복구
+        // 주문 취소 시 다른 활성 주문/구독이 점유하지 않은 작품만 안전하게 available로 복구
         const orderArtworkIds = (order.items || []).map((item: { artwork_id: unknown }) => item.artwork_id);
         if (status === 'cancelled') {
-            await Artwork.updateMany(
-                { _id: { $in: orderArtworkIds }, rental_status: { $in: ['processing', 'rented', 'sold'] } },
-                { $set: { rental_status: 'available' } }
-            );
             await Subscription.updateMany(
                 { order_id: order._id, status: { $in: ['active', 'overdue', 'pending_approve'] } },
                 { $set: { status: 'cancelled' } }
             );
+            for (const aid of orderArtworkIds) {
+                const [otherOrder, otherSub] = await Promise.all([
+                    Order.findOne({
+                        _id: { $ne: order._id },
+                        'items.artwork_id': aid,
+                        status: { $in: ['pending_deposit', 'paid', 'shipping'] },
+                    })
+                        .select('_id')
+                        .lean(),
+                    Subscription.findOne({
+                        order_id: { $ne: order._id },
+                        artwork_id: aid,
+                        status: { $in: ['active', 'overdue'] },
+                    })
+                        .select('_id')
+                        .lean(),
+                ]);
+                if (!otherOrder && !otherSub) {
+                    await Artwork.updateOne(
+                        { _id: aid, rental_status: { $in: ['processing', 'rented', 'sold'] } },
+                        { $set: { rental_status: 'available' } }
+                    );
+                }
+            }
         }
 
         revalidatePath('/');
@@ -621,9 +714,13 @@ export async function lookupGuestOrder(orderNumber: string, phone: string) {
             return { success: false, error: "연락처를 정확히 입력해 주세요." };
         }
 
-        const rl = checkRateLimit(`order_lookup:${cleanOrderNo}`, 10, 5 * 60 * 1000);
-        if (!rl.allowed) {
-            return { success: false, error: `조회 요청이 너무 많습니다. ${rl.retryAfterSec}초 후 다시 시도해 주세요.` };
+        const clientIp = await getActionClientIp();
+        const rlIp = checkRateLimit(`order_lookup:ip:${clientIp}`, 15, 5 * 60 * 1000);
+        const rlNo = checkRateLimit(`order_lookup:${cleanOrderNo}`, 10, 5 * 60 * 1000);
+        const rlPhone = checkRateLimit(`order_lookup:phone:${inputDigits}`, 15, 5 * 60 * 1000);
+        if (!rlIp.allowed || !rlNo.allowed || !rlPhone.allowed) {
+            const wait = Math.max(rlIp.retryAfterSec || 0, rlNo.retryAfterSec || 0, rlPhone.retryAfterSec || 0);
+            return { success: false, error: `조회 요청이 너무 많습니다. ${wait}초 후 다시 시도해 주세요.` };
         }
 
         const conn = await dbConnect();
@@ -671,9 +768,22 @@ export async function lookupGuestOrder(orderNumber: string, phone: string) {
             return { success: false, error: "일치하는 주문을 찾을 수 없습니다. 주문번호와 연락처를 다시 확인해 주세요." };
         }
 
+        // 공개 조회 개인정보 보호: 상세 주소·연락처 마스킹 후 반환
+        const serializedOrder = JSON.parse(JSON.stringify(order));
+        if (serializedOrder.shipping_address) {
+            serializedOrder.shipping_address = {
+                ...serializedOrder.shipping_address,
+                phone:
+                    storedDigits.length >= 8
+                        ? `${storedDigits.slice(0, 3)}-****-${storedDigits.slice(-4)}`
+                        : '****',
+                detailAddress: serializedOrder.shipping_address.detailAddress ? '*** (상세주소 비공개)' : '',
+            };
+        }
+
         return {
             success: true,
-            order: JSON.parse(JSON.stringify(order)),
+            order: serializedOrder,
         };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error, "주문 조회 중 오류가 발생했습니다.") };
@@ -692,25 +802,33 @@ export async function cancelGuestPendingOrder(orderNumber: string, phone: string
         }
 
         const inputDigits = cleanPhone.replace(/\D/g, '');
+        const clientIp = await getActionClientIp();
+        const rlIp = checkRateLimit(`order_cancel:ip:${clientIp}`, 10, 5 * 60 * 1000);
         const rl = checkRateLimit(`order_cancel:${cleanOrderNo}`, 5, 5 * 60 * 1000);
-        if (!rl.allowed) {
-            return { success: false, error: `요청이 너무 많습니다. ${rl.retryAfterSec}초 후 다시 시도해 주세요.` };
+        if (!rlIp.allowed || !rl.allowed) {
+            const wait = Math.max(rlIp.retryAfterSec || 0, rl.retryAfterSec || 0);
+            return { success: false, error: `요청이 너무 많습니다. ${wait}초 후 다시 시도해 주세요.` };
         }
 
         const conn = await dbConnect();
         if (!conn) return { success: false, error: "데이터베이스 연결에 실패했습니다." };
 
-        const existing = await Order.findOne({ order_number: cleanOrderNo, status: 'pending_deposit' })
+        // 보안: 비회원 주문(is_guest: true)만 비인증 취소 허용 (회원 주문은 로그인 후 마이페이지에서 취소)
+        const existing = await Order.findOne({
+            order_number: cleanOrderNo,
+            status: 'pending_deposit',
+            is_guest: true,
+        })
             .select('shipping_address.phone items')
             .lean<{ shipping_address?: { phone?: string }; items: { artwork_id: unknown }[] } | null>();
 
         const storedDigits = (existing?.shipping_address?.phone || '').replace(/\D/g, '');
         if (!existing || !storedDigits || storedDigits !== inputDigits) {
-            return { success: false, error: "입금 대기 상태의 일치하는 주문을 찾을 수 없습니다." };
+            return { success: false, error: "입금 대기 상태의 일치하는 비회원 주문을 찾을 수 없습니다. 회원 주문은 로그인 후 마이페이지에서 취소해 주세요." };
         }
 
         const updated = await Order.findOneAndUpdate(
-            { order_number: cleanOrderNo, status: 'pending_deposit' },
+            { order_number: cleanOrderNo, status: 'pending_deposit', is_guest: true },
             { $set: { status: 'cancelled', cancellation_reason: '비회원 고객 직접 취소 (입금 전)' } },
             { new: true }
         );

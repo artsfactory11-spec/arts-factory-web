@@ -17,7 +17,7 @@ export async function getAdminSubscriptions() {
         if (!auth.ok) return { success: false, error: auth.error, subscriptions: [] };
 
         const subscriptions = await Subscription.find({})
-            .populate('user_id', 'name email')
+            .populate('user_id', 'name email phone')
             .populate('artwork_id', 'title')
             .sort({ createdAt: -1 })
             .limit(300)
@@ -59,6 +59,12 @@ export async function updateSubscriptionStatus(
             status: string;
         } | null>();
         if (!currentSub) return { success: false, error: "구독 정보를 찾을 수 없습니다." };
+        if (currentSub.status === 'cancelled' && status !== 'cancelled') {
+            return {
+                success: false,
+                error: "이미 해지된 구독은 다시 활성화할 수 없습니다. 신규 렌탈 주문으로 진행해 주세요.",
+            };
+        }
 
         if ((status === 'active' || status === 'overdue') && currentSub.status !== 'active' && currentSub.status !== 'overdue' && currentSub.artwork_id) {
             const [artworkDoc, conflictSub] = await Promise.all([
@@ -260,7 +266,10 @@ export async function extendSubscriptionPeriod(subscriptionId: string, months: n
             }
         }
         sub.end_date = addDaysSafe(baseEnd, safeMonths * 30);
-        if (wasEnded) sub.status = 'active';
+        if (wasEnded) {
+            sub.status = 'active';
+            sub.next_payment_due = addDaysSafe(now, 30);
+        }
         await sub.save();
 
         if (wasEnded && sub.artwork_id) {

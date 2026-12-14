@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { signOut } from 'next-auth/react';
+import { signOut, useSession } from 'next-auth/react';
 import { updateMyProfile, changePassword, deleteMyAccount } from '@/app/actions/user';
 import AddressSearchButton from '@/components/common/AddressSearchButton';
 import { User, Lock, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
@@ -21,6 +21,7 @@ interface MyAccountControlsProps {
 
 export default function MyAccountControls({ initialTab = 'profile', initialProfile }: MyAccountControlsProps) {
     const router = useRouter();
+    const { update: updateSession } = useSession();
     const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'withdraw'>(initialTab);
 
     // Profile state
@@ -52,6 +53,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
         const res = await updateMyProfile(profileForm);
         if (res.success) {
             setProfileMessage({ type: 'ok', text: '회원 정보가 저장되었습니다.' });
+            await updateSession().catch(() => {});
             router.refresh();
         } else {
             setProfileMessage({ type: 'err', text: res.error || '정보 수정에 실패했습니다.' });

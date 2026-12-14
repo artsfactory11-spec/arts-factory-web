@@ -69,6 +69,17 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
     const [loadingId, setLoadingId] = useState<string | null>(null);
+    const [rejectTarget, setRejectTarget] = useState<IArtist | null>(null);
+    const [rejectReason, setRejectReason] = useState('');
+
+    useEffect(() => {
+        if (!rejectTarget) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setRejectTarget(null);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [rejectTarget]);
 
     const statusCounts = useMemo(
         () => ({
@@ -91,19 +102,18 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
         );
     });
 
-    const handleUpdateStatus = async (id: string, status: 'approved' | 'rejected') => {
-        if (status === 'rejected') {
-            const ok = await confirm({
-                title: '파트너 신청 반려',
-                message: '해당 파트너를 반려 상태로 변경하시겠습니까? 반려 시 일반 회원 권한으로 전환되며 재신청이 가능합니다.',
-                confirmText: '반려 처리',
-                danger: true,
-            });
-            if (!ok) return;
+    const handleUpdateStatus = async (id: string, status: 'approved' | 'rejected', reason?: string) => {
+        if (status === 'rejected' && reason === undefined) {
+            const target = users.find((u) => u._id === id) || null;
+            if (target) {
+                setRejectTarget(target);
+                setRejectReason('');
+                return;
+            }
         }
         setLoadingId(id);
         try {
-            const res = await updatePartnerStatus(id, status);
+            const res = await updatePartnerStatus(id, status, reason);
             if (res.success) {
                 setUsers((prev) =>
                     prev.map((u) => {
@@ -118,7 +128,7 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                         return u;
                     })
                 );
-                toast.success(status === 'approved' ? '파트너 작가가 승인되었습니다.' : '파트너 신청이 반려되었습니다.');
+                toast.success(status === 'approved' ? '파트너 작가가 승인되었습니다.' : '파트너 신청이 보완 요청(반려)되었습니다.');
                 router.refresh();
             } else {
                 toast.error(res.error || '상태 변경에 실패했습니다.');
@@ -126,6 +136,16 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
         } finally {
             setLoadingId(null);
         }
+    };
+
+    const handleConfirmRejectPartner = async () => {
+        if (!rejectTarget) return;
+        const targetId = rejectTarget._id;
+        const finalReason =
+            rejectReason.trim() || '작가 소개 또는 포트폴리오 정보를 보완하여 다시 신청해 주세요.';
+        setRejectTarget(null);
+        setRejectReason('');
+        await handleUpdateStatus(targetId, 'rejected', finalReason);
     };
 
     const handleDelete = async (user: IArtist) => {
@@ -394,6 +414,62 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
             {filteredUsers.length === 0 && (
                 <div className="py-32 text-center text-gray-500 font-medium">
                     등록된 작가가 없습니다.
+                </div>
+            )}
+
+            {/* 파트너 반려 사유 입력 모달 */}
+            {rejectTarget && (
+                <div
+                    className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+                    onClick={() => setRejectTarget(null)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="파트너 신청 반려 사유 입력"
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5"
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div>
+                                <h3 className="text-lg font-bold text-gray-900">파트너 입점 보완 요청(반려) 사유</h3>
+                                <p className="text-xs text-gray-600 mt-0.5">
+                                    {rejectTarget.name} 작가님께 전달할 보완 사유를 입력해 주세요. (파트너 포털 및 알림에 표시됩니다)
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setRejectTarget(null)}
+                                aria-label="닫기"
+                                className="p-1.5 text-gray-400 hover:text-black rounded-lg"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+                        <textarea
+                            rows={3}
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            placeholder="예: 포트폴리오 링크 또는 대표 작품 이미지를 보완하여 다시 신청해 주세요."
+                            className="w-full p-3 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-black"
+                        />
+                        <div className="flex justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setRejectTarget(null)}
+                                className="px-5 py-2.5 bg-gray-100 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-200"
+                            >
+                                취소
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleConfirmRejectPartner}
+                                className="px-5 py-2.5 bg-amber-600 text-white rounded-xl text-xs font-bold hover:bg-amber-700"
+                            >
+                                보완 요청(반려) 전달
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
         </div>

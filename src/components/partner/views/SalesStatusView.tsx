@@ -216,16 +216,16 @@ const SalesStatusView = ({
                         </span>
                     </div>
                     <p className="text-sm font-medium text-gray-600">
-                        {periodStats.isIndividual ? '세금 공제 참고액 (3.3%)' : '부가세·수수료 별도 정산'}
+                        {periodStats.isIndividual ? '예상 정산 금액 (3.3% 차감 참고)' : '부가세·수수료 별도 정산'}
                     </p>
                     <h3 className="text-2xl font-bold text-gray-900 mt-1">
                         {periodStats.isIndividual
-                            ? `-${periodStats.estimatedWithholding.toLocaleString()}원`
+                            ? `${periodStats.estimatedAfterTax.toLocaleString()}원`
                             : '계약 기준 적용'}
                     </h3>
                     <p className="text-xs text-gray-500 mt-1.5">
                         {periodStats.isIndividual
-                            ? `참고 차감 후 ${periodStats.estimatedAfterTax.toLocaleString()}원 (계약 수수료율 별도)`
+                            ? `원천징수 3.3% 참고 차감 -${periodStats.estimatedWithholding.toLocaleString()}원 (계약 수수료율 별도)`
                             : '최종 지급액은 개별 작가 계약 기준에 따릅니다'}
                     </p>
                 </div>

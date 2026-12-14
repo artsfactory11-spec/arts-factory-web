@@ -91,9 +91,14 @@ function PartnerLoginForm() {
                 {error && (
                     <div className="p-4 bg-red-50 text-red-700 text-xs sm:text-sm font-semibold rounded-2xl border border-red-100 space-y-2">
                         <p>{error}</p>
-                        {error.includes('일반 회원') && (
+                        {(error.includes('일반 회원') || error.includes('반려')) && (
                             <Link href="/partner/join" className="inline-block underline font-black text-charcoal">
                                 작가 입점 신청하러 가기 →
+                            </Link>
+                        )}
+                        {error.includes('심사 대기') && (
+                            <Link href="/mypage" className="inline-block underline font-black text-charcoal">
+                                마이페이지에서 진행 상태 확인 →
                             </Link>
                         )}
                     </div>

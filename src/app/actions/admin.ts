@@ -20,6 +20,7 @@ import {
     SAFE_USER_PROJECTION,
     getErrorMessage,
 } from "@/lib/auth-guards";
+import { getKstDayStartUtc, getKstMonthStartUtc, getKstYmd } from "@/lib/kst";
 
 /**
  * 작품 상태 업데이트 (승인/거절/대기)
@@ -212,8 +213,7 @@ export async function getAdminStats() {
         const auth = await requireAdmin();
         if (!auth.ok) return { success: false, error: auth.error };
 
-        const now = new Date();
-        const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+        const startOfMonth = getKstMonthStartUtc();
 
         const [totalArtworks, pendingArtworks, totalArtists, pendingArtists, pendingLogistics, revenueAgg] = await Promise.all([
             Artwork.countDocuments({}),
@@ -331,7 +331,11 @@ export async function createArtist(data: Partial<IUser>) {
 /**
  * 파트너 신청 승인/거절
  */
-export async function updatePartnerStatus(id: string, status: 'approved' | 'rejected') {
+export async function updatePartnerStatus(
+    id: string,
+    status: 'approved' | 'rejected',
+    rejectionReason?: string
+) {
     try {
         const auth = await requireAdmin();
         if (!auth.ok) return { success: false, error: auth.error };
@@ -347,10 +351,15 @@ export async function updatePartnerStatus(id: string, status: 'approved' | 'reje
             return { success: false, error: '관리자 계정의 파트너 상태는 변경할 수 없습니다.' };
         }
 
+        const cleanReason = asCleanString(rejectionReason, 500);
         const updateData: Record<string, unknown> = {
             status,
             isApproved: status === 'approved',
             role: status === 'approved' ? 'partner' : 'user',
+            partner_rejection_reason:
+                status === 'rejected'
+                    ? cleanReason || '작가 소개 또는 포트폴리오 정보를 보완하여 다시 신청해 주세요.'
+                    : '',
         };
 
         await User.findByIdAndUpdate(id, updateData, { new: true, runValidators: true });
@@ -358,17 +367,68 @@ export async function updatePartnerStatus(id: string, status: 'approved' | 'reje
         await createNotificationInternal({
             recipient_id: id,
             type: status === 'approved' ? 'partner_approval' : 'partner_rejection',
-            title: status === 'approved' ? '파트너 승인이 완료되었습니다!' : '파트너 신청이 반려되었습니다.',
+            title: status === 'approved' ? '파트너 승인이 완료되었습니다!' : '파트너 신청이 보완 요청(반려)되었습니다.',
             message: status === 'approved'
                 ? '이제 아티스트 대시보드에서 작품을 등록하실 수 있습니다.'
-                : '신청 내용을 보완하여 다시 신청해 주시기 바랍니다.',
+                : `보완 요청 사유: ${updateData.partner_rejection_reason}`,
             link: status === 'approved' ? '/partner' : '/partner/join'
         });
 
         revalidatePath('/admin');
         revalidatePath('/artists');
         revalidatePath('/mypage');
+        revalidatePath('/partner');
         return { success: true };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+/**
+ * 관리자 작품 일괄 상태 변경 (승인/대기)
+ */
+export async function bulkUpdateArtworkStatus(
+    ids: string[],
+    status: 'approved' | 'pending'
+) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+        if (!['approved', 'pending'].includes(status)) {
+            return { success: false, error: '유효하지 않은 상태 값입니다.' };
+        }
+        const validIds = Array.from(new Set((ids || []).filter((id) => isValidObjectId(id)))).slice(0, 100);
+        if (validIds.length === 0) return { success: false, error: '선택된 작품이 없습니다.' };
+
+        await Artwork.updateMany(
+            { _id: { $in: validIds } },
+            { $set: { status, rejection_reason: '', rejected_at: null } }
+        );
+
+        revalidatePath('/admin');
+        revalidatePath('/gallery');
+        revalidatePath('/');
+        return { success: true, count: validIds.length };
+    } catch (error: unknown) {
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+/**
+ * 관리자 작품 일괄 추천 토글
+ */
+export async function bulkToggleArtworkCurated(ids: string[], isCurated: boolean) {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error };
+        const validIds = Array.from(new Set((ids || []).filter((id) => isValidObjectId(id)))).slice(0, 100);
+        if (validIds.length === 0) return { success: false, error: '선택된 작품이 없습니다.' };
+
+        await Artwork.updateMany({ _id: { $in: validIds } }, { $set: { isCurated: Boolean(isCurated) } });
+
+        revalidatePath('/admin');
+        revalidatePath('/');
+        return { success: true, count: validIds.length };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };
     }
@@ -560,12 +620,11 @@ export async function getAdminAnalytics() {
         if (!auth.ok) return { success: false, error: auth.error };
 
         const now = new Date();
-        const sevenDaysAgo = new Date(now);
-        sevenDaysAgo.setDate(now.getDate() - 6);
-        sevenDaysAgo.setHours(0, 0, 0, 0);
+        const sevenDaysAgo = getKstDayStartUtc(6, now);
 
-        const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const thisMonthStart = getKstMonthStartUtc(now);
+        const prevMonthRef = new Date(thisMonthStart.getTime() - 24 * 60 * 60 * 1000);
+        const lastMonthStart = getKstMonthStartUtc(prevMonthRef);
 
         const [recentInquiries, recentLogistics, recentArtworks, recentPartners, thisMonthArtworks, lastMonthArtworks] =
             await Promise.all([
@@ -603,28 +662,29 @@ export async function getAdminAnalytics() {
         const dailyMap = new Map<string, { name: string; inquiries: number; artworks: number }>();
 
         for (let i = 6; i >= 0; i--) {
-            const d = new Date(now);
-            d.setDate(now.getDate() - i);
-            const key = d.toISOString().slice(0, 10);
+            const dUtc = getKstDayStartUtc(i, now);
+            const key = getKstYmd(dUtc);
+            const [y, m, day] = key.split('-').map(Number);
+            const dow = new Date(Date.UTC(y, m - 1, day)).getUTCDay();
             dailyMap.set(key, {
-                name: `${d.getMonth() + 1}/${d.getDate()}(${dayLabels[d.getDay()]})`,
+                name: `${m}/${day}(${dayLabels[dow]})`,
                 inquiries: 0,
                 artworks: 0,
             });
         }
 
         for (const inq of recentInquiries) {
-            const key = new Date(inq.createdAt).toISOString().slice(0, 10);
+            const key = getKstYmd(new Date(inq.createdAt));
             const bucket = dailyMap.get(key);
             if (bucket) bucket.inquiries += 1;
         }
         for (const logi of recentLogistics) {
-            const key = new Date(logi.createdAt).toISOString().slice(0, 10);
+            const key = getKstYmd(new Date(logi.createdAt));
             const bucket = dailyMap.get(key);
             if (bucket) bucket.inquiries += 1;
         }
         for (const art of recentArtworks) {
-            const key = new Date(art.createdAt).toISOString().slice(0, 10);
+            const key = getKstYmd(new Date(art.createdAt));
             const bucket = dailyMap.get(key);
             if (bucket) bucket.artworks += 1;
         }

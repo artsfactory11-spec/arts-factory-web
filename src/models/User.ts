@@ -19,6 +19,7 @@ export interface IUser extends Document {
     isApproved: boolean;
     isSpotlight: boolean;
     status: 'pending' | 'approved' | 'rejected' | 'none';
+    partner_rejection_reason?: string;
     wishlist: mongoose.Types.ObjectId[];
     // Extended Profile for Commerce
     phone?: string;
@@ -58,6 +59,7 @@ const UserSchema: Schema = new Schema({
     isApproved: { type: Boolean, default: false },
     isSpotlight: { type: Boolean, default: false },
     status: { type: String, enum: ['pending', 'approved', 'rejected', 'none'], default: 'none' },
+    partner_rejection_reason: { type: String },
     wishlist: [{ type: Schema.Types.ObjectId, ref: 'Artwork' }],
     // Commerce Fields
     phone: { type: String },

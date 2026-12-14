@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
-import { useToast } from '@/components/common/UIProvider';
+import { useConfirm, useToast } from '@/components/common/UIProvider';
 import {
     Mail,
     Phone,
@@ -42,6 +42,7 @@ function normalizeUrlInput(raw: string, platform?: 'instagram' | 'youtube' | 'ti
 const ProfileView = ({ artistId }: { artistId: string }) => {
     const router = useRouter();
     const toast = useToast();
+    const confirm = useConfirm();
     const [initialLoading, setInitialLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [uploadingType, setUploadingType] = useState<'avatar' | 'signature' | null>(null);
@@ -181,6 +182,14 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
     const handleRemoveImage = async (type: 'avatar' | 'signature') => {
         const prevUrl = type === 'avatar' ? avatarPreview : signaturePreview;
         if (!prevUrl) return;
+        const ok = await confirm({
+            title: type === 'avatar' ? '프로필 사진을 제거할까요?' : '작가 서명 이미지를 제거할까요?',
+            message: '제거된 이미지는 즉시 공개 작가 프로필에서 내려갑니다.',
+            confirmText: '제거',
+            cancelText: '취소',
+            danger: true,
+        });
+        if (!ok) return;
         setUploadingType(type);
         setError('');
         try {
@@ -323,6 +332,7 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                 title="프로필 이미지 업로드"
                                 className="hidden"
                                 accept="image/*"
+                                onClick={(e) => e.stopPropagation()}
                                 onChange={(e) => handleImageUpload(e, 'avatar')}
                             />
                         </div>
@@ -380,6 +390,7 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                     title="작가 시그니처 업로드"
                                     className="hidden"
                                     accept="image/*"
+                                    onClick={(e) => e.stopPropagation()}
                                     onChange={(e) => handleImageUpload(e, 'signature')}
                                 />
                             </div>
@@ -500,12 +511,12 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                                         id="profile-email"
                                         name="email"
                                         value={profile.email}
-                                        onChange={handleInputChange}
-                                        className="w-full pl-12 pr-5 py-4 bg-gray-50 border-2 border-transparent rounded-2xl focus:bg-white focus:border-black text-gray-900 font-medium transition-all outline-none shadow-sm"
+                                        readOnly
+                                        className="w-full pl-12 pr-5 py-4 bg-gray-100 border-2 border-transparent rounded-2xl text-gray-600 font-medium outline-none cursor-not-allowed"
                                     />
                                 </div>
                                 <p className="text-[11px] text-gray-500 ml-1">
-                                    로그인 아이디로 사용되는 이메일입니다. 변경 시 다음 로그인부터 새 이메일을 사용해 주세요.
+                                    로그인 아이디로 사용되는 이메일입니다. 변경이 필요하시면 고객센터·관리자에게 문의해 주세요.
                                 </p>
                             </div>
 

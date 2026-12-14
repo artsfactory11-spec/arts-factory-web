@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { applyForPartner, getArtistProfileById } from '@/app/actions/user';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
@@ -33,6 +33,16 @@ export default function PartnerJoinPage() {
     });
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
+    const newlyUploadedAvatarsRef = useRef<string[]>([]);
+    const submittedRef = useRef(false);
+
+    useEffect(() => {
+        return () => {
+            if (!submittedRef.current && newlyUploadedAvatarsRef.current.length > 0) {
+                Promise.allSettled(newlyUploadedAvatarsRef.current.map((url) => deleteStorageFileByUrl(url)));
+            }
+        };
+    }, []);
 
     const isAlreadyApproved =
         authStatus === 'authenticated' &&
@@ -54,17 +64,17 @@ export default function PartnerJoinPage() {
         getArtistProfileById(session.user.id).then((res) => {
             if (!active || !res.success || !res.artist) return;
             const a = res.artist;
-            setPrefill({
-                specialty: a.artist_specialty || '',
-                region: a.activity_region || '',
-                material: a.activity_material || '',
-                instagram_url: a.instagram_url || '',
-                blog_url: a.blog_url || '',
-                bio: a.artist_bio || '',
-            });
+            setPrefill((prev) => ({
+                specialty: prev.specialty || a.artist_specialty || '',
+                region: prev.region || a.activity_region || '',
+                material: prev.material || a.activity_material || '',
+                instagram_url: prev.instagram_url || a.instagram_url || '',
+                blog_url: prev.blog_url || a.blog_url || '',
+                bio: prev.bio || a.artist_bio || '',
+            }));
             if (a.avatar_url) {
-                setAvatarUrl(a.avatar_url);
-                setInitialAvatarUrl(a.avatar_url);
+                setAvatarUrl((prev) => prev || a.avatar_url || '');
+                setInitialAvatarUrl((prev) => prev || a.avatar_url || '');
             }
         });
         return () => {
@@ -82,6 +92,12 @@ export default function PartnerJoinPage() {
                 maxSizeMB: 0.8,
                 maxWidthOrHeight: 1200,
             });
+            // 이전 임시 업로드본이 있다면 정리
+            if (avatarUrl && avatarUrl !== initialAvatarUrl) {
+                deleteStorageFileByUrl(avatarUrl).catch(() => {});
+                newlyUploadedAvatarsRef.current = newlyUploadedAvatarsRef.current.filter((u) => u !== avatarUrl);
+            }
+            newlyUploadedAvatarsRef.current.push(res.downloadURL);
             setAvatarUrl(res.downloadURL);
         } catch (err) {
             setError(err instanceof Error ? err.message : '이미지 업로드에 실패했습니다.');
@@ -111,6 +127,12 @@ export default function PartnerJoinPage() {
 
         const res = await applyForPartner(session.user.id, data);
         if (res.success) {
+            submittedRef.current = true;
+            newlyUploadedAvatarsRef.current = newlyUploadedAvatarsRef.current.filter((u) => u !== avatarUrl);
+            if (newlyUploadedAvatarsRef.current.length > 0) {
+                Promise.allSettled(newlyUploadedAvatarsRef.current.map((u) => deleteStorageFileByUrl(u)));
+                newlyUploadedAvatarsRef.current = [];
+            }
             if (initialAvatarUrl && initialAvatarUrl !== avatarUrl) {
                 deleteStorageFileByUrl(initialAvatarUrl).catch(() => {});
             }

@@ -218,7 +218,7 @@ export const WALL_TYPE_LABELS: Record<SurveyWallType, string> = {
 };
 
 export const B2G_DOC_LABELS: Record<keyof LogisticsB2GDocs, string> = {
-    comparison_quote: '공식 비교견적서',
+    comparison_quote: '제출용 비교견적서',
     business_license: '사업자등록증 사본',
     bank_copy: '법인 통장사본',
     insurance_cert: '적하특약보험 증권',
@@ -414,52 +414,74 @@ export function calculateLogisticsQuote(
         totalPieces > 12 ||
         largePieceCount >= 3 ||
         hasInstallation;
-    const recommendedTruck = is2_5Ton
+
+    const isInterRegion = originRegion !== destRegion;
+    const hasStairs = originElevator === 'stairs' || destElevator === 'stairs';
+    const consolidationApplied = tripType === 'consolidation' && isInterRegion && !is2_5Ton && !hasInstallation;
+    const isSmallShuttle =
+        consolidationApplied && !isDpRequested && totalPieces <= 5 && totalSizePoints <= 120;
+
+    const recommendedTruck = isSmallShuttle
+        ? '지방 정기 혼적 셔틀 (1톤 미술품 전용 탑차)'
+        : is2_5Ton
         ? '2.5톤 무진동 특수탑차 (협력 용차 연계)'
         : '1톤 미술품 전용 탑차';
 
-    let handlersCount = 2;
-    const hasStairs = originElevator === 'stairs' || destElevator === 'stairs';
-    if (is2_5Ton || largePieceCount >= 2 || hasStairs || hasInstallation) {
-        handlersCount = 3;
-    }
-    if (isDpRequested) {
-        handlersCount = Math.max(cfg.dpMinHandlers || 3, handlersCount);
-    }
-    if (is2_5Ton && hasStairs && (largePieceCount >= 3 || hasInstallation)) {
-        handlersCount = Math.max(4, handlersCount);
+    let handlersCount = isSmallShuttle ? (hasStairs ? 2 : 1) : 2;
+    if (!isSmallShuttle) {
+        if (is2_5Ton || largePieceCount >= 2 || hasStairs || hasInstallation) {
+            handlersCount = 3;
+        }
+        if (isDpRequested) {
+            handlersCount = Math.max(cfg.dpMinHandlers || 3, handlersCount);
+        }
+        if (is2_5Ton && hasStairs && (largePieceCount >= 3 || hasInstallation)) {
+            handlersCount = Math.max(4, handlersCount);
+        }
     }
 
-    const isInterRegion = originRegion !== destRegion;
+    // 인접 권역 쌍 정의 (수도권↔충청, 충청↔전라, 충청↔경상, 전라↔경상 = 인접 / 수도권↔전라·경상 = 장거리 / 강원·도서 = 특수)
+    const NEAR_REGION_PAIRS = new Set([
+        'capital:chungcheong',
+        'chungcheong:capital',
+        'chungcheong:jeolla',
+        'jeolla:chungcheong',
+        'chungcheong:gyeongsang',
+        'gyeongsang:chungcheong',
+        'jeolla:gyeongsang',
+        'gyeongsang:jeolla',
+    ]);
+
     let baseVehicleCost = is2_5Ton ? cfg.local2_5Ton : cfg.local1Ton;
-    if (isInterRegion) {
+    if (isSmallShuttle) {
+        const shuttleUnit = cfg.shuttlePricePerPerson || 250000;
+        const extraPieces = Math.max(0, totalPieces - 1);
+        baseVehicleCost = shuttleUnit + extraPieces * Math.round(shuttleUnit * 0.25);
+    } else if (isInterRegion) {
         if (originRegion === 'gangwon_jeju' || destRegion === 'gangwon_jeju') {
             baseVehicleCost = is2_5Ton ? cfg.interIsland2_5Ton : cfg.interIsland1Ton;
-        } else if (
-            originRegion === 'gyeongsang' ||
-            destRegion === 'gyeongsang' ||
-            originRegion === 'jeolla' ||
-            destRegion === 'jeolla'
-        ) {
-            baseVehicleCost = is2_5Ton ? cfg.interFar2_5Ton : cfg.interFar1Ton;
-        } else {
+        } else if (NEAR_REGION_PAIRS.has(`${originRegion}:${destRegion}`)) {
             baseVehicleCost = is2_5Ton ? cfg.interNear2_5Ton : cfg.interNear1Ton;
+        } else {
+            baseVehicleCost = is2_5Ton ? cfg.interFar2_5Ton : cfg.interFar1Ton;
         }
     } else if (originRegion === 'gangwon_jeju') {
         baseVehicleCost = is2_5Ton ? cfg.localGangwonJeju2_5Ton : cfg.localGangwonJeju1Ton;
     }
 
-    const consolidationApplied = tripType === 'consolidation' && isInterRegion;
     if (tripType === 'round_trip') {
         baseVehicleCost = Math.round(baseVehicleCost * 2 * (1 - cfg.roundTripDiscountRate));
-    } else if (consolidationApplied) {
+    } else if (consolidationApplied && !isSmallShuttle) {
         baseVehicleCost = Math.round(baseVehicleCost * (1 - cfg.consolidationDiscountRate));
     }
 
+    const tripMultiplier = tripType === 'round_trip' ? 2 : 1;
     const baseLaborPerPerson =
         tripType === 'round_trip' ? cfg.laborRoundTripPerPerson : cfg.laborOneWayPerPerson;
-    let laborCost = handlersCount * baseLaborPerPerson;
-    if (hasStairs) laborCost += handlersCount * cfg.stairSurchargePerPerson;
+    let laborCost = isSmallShuttle ? 0 : handlersCount * baseLaborPerPerson;
+    if (hasStairs) {
+        laborCost += handlersCount * cfg.stairSurchargePerPerson * tripMultiplier;
+    }
 
     let packagingCost = frameSurcharge;
     if (packaging === 'museum') packagingCost += totalPieces * cfg.packagingMuseumPerPiece;
@@ -469,7 +491,7 @@ export function calculateLogisticsQuote(
     if (effectiveInstallation === 'basic') installCost = totalPieces * cfg.installBasicPerPiece;
     else if (effectiveInstallation === 'laser') installCost = totalPieces * cfg.installLaserPerPiece;
 
-    const ladderCost = ladderTruck ? cfg.ladderTruckFee : 0;
+    const ladderCost = ladderTruck ? cfg.ladderTruckFee * tripMultiplier : 0;
 
     let insuranceCost = 0;
     if (insuranceEnabled && totalValueKRW > 0) {

@@ -10,17 +10,25 @@ import { useSession, signOut } from 'next-auth/react';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 
-function UserActions() {
+function UserActions({ onSignOut }: { onSignOut: () => void }) {
     const { data: session } = useSession();
 
-    if (!session) {
+    if (!session?.user?.id) {
         return (
-            <Link
-                href="/login"
-                className="text-sm font-bold text-gray-700 hover:text-charcoal transition-colors tracking-tight"
-            >
-                로그인
-            </Link>
+            <div className="flex items-center gap-3.5">
+                <Link
+                    href="/orders/track"
+                    className="text-xs font-bold text-gray-600 hover:text-charcoal transition-colors tracking-tight"
+                >
+                    주문조회
+                </Link>
+                <Link
+                    href="/login"
+                    className="text-sm font-bold text-gray-700 hover:text-charcoal transition-colors tracking-tight"
+                >
+                    로그인
+                </Link>
+            </div>
         );
     }
 
@@ -56,7 +64,7 @@ function UserActions() {
             </Link>
             <button
                 type="button"
-                onClick={() => signOut({ callbackUrl: '/' })}
+                onClick={onSignOut}
                 className="text-gray-600 hover:text-red-600 transition-colors"
                 title="로그아웃"
                 aria-label="로그아웃"
@@ -83,19 +91,30 @@ function isItemActive(pathname: string | null, prefixes: string[]) {
 export default function Navbar() {
     const pathname = usePathname();
     const { data: session } = useSession();
-    const { items: cartItems } = useCart();
+    const isAuthenticated = Boolean(session?.user?.id);
+    const { items: cartItems, clearCart } = useCart();
     const cartCount = cartItems.length;
     const { count: wishlistBadgeCount } = useWishlist();
     const [scrolled, setScrolled] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+    const handleSignOut = () => {
+        clearCart();
+        signOut({ callbackUrl: '/' });
+    };
+
     useEffect(() => {
         if (!mobileMenuOpen) return;
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') setMobileMenuOpen(false);
         };
         window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            window.removeEventListener('keydown', onKeyDown);
+        };
     }, [mobileMenuOpen]);
 
     useEffect(() => {
@@ -174,7 +193,7 @@ export default function Navbar() {
                         >
                             <Search className="w-5 h-5" />
                         </Link>
-                        <UserActions />
+                        <UserActions onSignOut={handleSignOut} />
                         <Link
                             href="/cart"
                             className="relative text-gray-600 hover:text-charcoal transition-colors"
@@ -267,7 +286,7 @@ export default function Navbar() {
                             exit={{ opacity: 0 }}
                             onClick={() => setMobileMenuOpen(false)}
                             aria-hidden="true"
-                            className="fixed inset-0 top-full bg-black/30 backdrop-blur-[1px] md:hidden z-40"
+                            className="fixed inset-x-0 top-20 bottom-0 bg-black/40 backdrop-blur-[1px] md:hidden z-40"
                         />
                         <motion.div
                             initial={{ opacity: 0, y: -20 }}
@@ -314,10 +333,10 @@ export default function Navbar() {
 
                         {/* Mobile Auth & Account Section */}
                         <div className="py-5 border-b border-gray-100 flex flex-col gap-3">
-                            {session ? (
+                            {isAuthenticated ? (
                                 <>
                                     <div className="text-xs font-bold text-gray-500">
-                                        {session.user?.name} ({session.user?.email})
+                                        {session?.user?.name} ({session?.user?.email})
                                     </div>
                                     <div className="flex flex-wrap gap-2">
                                         <Link
@@ -326,7 +345,7 @@ export default function Navbar() {
                                         >
                                             마이페이지
                                         </Link>
-                                        {session.user?.role === 'partner' && session.user?.status === 'approved' && (
+                                        {session?.user?.role === 'partner' && session?.user?.status === 'approved' && (
                                             <Link
                                                 href="/partner"
                                                 className="flex-1 py-2.5 px-4 bg-accent text-charcoal text-center font-bold text-sm rounded-xl"
@@ -334,7 +353,7 @@ export default function Navbar() {
                                                 파트너 대시보드
                                             </Link>
                                         )}
-                                        {session.user?.role === 'admin' && (
+                                        {session?.user?.role === 'admin' && (
                                             <Link
                                                 href="/admin"
                                                 className="flex-1 py-2.5 px-4 bg-black text-white text-center font-bold text-sm rounded-xl"
@@ -344,7 +363,7 @@ export default function Navbar() {
                                         )}
                                         <button
                                             type="button"
-                                            onClick={() => signOut({ callbackUrl: '/' })}
+                                            onClick={handleSignOut}
                                             className="py-2.5 px-4 bg-red-50 text-red-600 font-bold text-sm rounded-xl flex items-center justify-center gap-1.5"
                                         >
                                             <LogOut className="w-4 h-4" />

@@ -113,6 +113,7 @@ export async function POST(request: Request) {
             Bucket: config.bucket,
             Key: storagePath,
             ContentType: contentType,
+            ContentLength: fileSize,
             CacheControl: STORAGE_CACHE_CONTROL,
         });
 
@@ -121,7 +122,12 @@ export async function POST(request: Request) {
         });
 
         const downloadURL = `${config.publicBaseUrl}/${storagePath}`;
-        const deleteToken = isPublicFolder ? createDeleteToken(storagePath) : undefined;
+        // 미저장 임시 업로드 롤백용 서명 토큰(DB 저장 후에는 delete API가 참조 여부로 자동 차단)
+        const shouldIssueDeleteToken =
+            isPublicFolder ||
+            SESSION_ONLY_FOLDERS.has(cleanFolder) ||
+            PARTNER_OR_ADMIN_FOLDERS.has(cleanFolder);
+        const deleteToken = shouldIssueDeleteToken ? createDeleteToken(storagePath) : undefined;
 
         return NextResponse.json({
             uploadUrl,

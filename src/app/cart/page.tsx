@@ -69,11 +69,15 @@ export default function CartPage() {
         if (ok) clearCart();
     };
 
-    const totalAmount = items.reduce((sum, item) => {
-        const unit = item.type === 'purchase' ? item.price : item.rentalPrice;
-        return sum + (Number(unit) || 0);
-    }, 0);
+    const purchaseSubtotal = items
+        .filter((item) => item.type === 'purchase')
+        .reduce((sum, item) => sum + (Number(item.price) || 0), 0);
+    const rentalSubtotal = items
+        .filter((item) => item.type === 'rental')
+        .reduce((sum, item) => sum + (Number(item.rentalPrice) || 0), 0);
+    const totalAmount = purchaseSubtotal + rentalSubtotal;
 
+    const hasPurchase = items.some((item) => item.type === 'purchase');
     const hasRental = items.some((item) => item.type === 'rental');
     const hasUnavailable = items.some((item) => unavailableIds.has(item.artworkId));
     const hasInvalidPrice = items.some((item) => {
@@ -272,6 +276,22 @@ export default function CartPage() {
                                             ₩ {totalAmount.toLocaleString()}
                                         </span>
                                     </div>
+                                    {(hasPurchase && hasRental) && (
+                                        <div className="mt-3 pt-3 border-t border-white/10 space-y-1.5 text-xs">
+                                            <div className="flex justify-between text-gray-300">
+                                                <span>구매 작품 소계</span>
+                                                <span className="font-mono font-bold">₩ {purchaseSubtotal.toLocaleString()}</span>
+                                            </div>
+                                            <div className="flex justify-between text-gray-300">
+                                                <span>렌탈 첫 달 선납 소계</span>
+                                                <span className="font-mono font-bold">₩ {rentalSubtotal.toLocaleString()}</span>
+                                            </div>
+                                            <div className="flex justify-between text-accent font-bold">
+                                                <span>2개월차~ 월 정기 렌탈료</span>
+                                                <span className="font-mono">월 ₩ {rentalSubtotal.toLocaleString()}</span>
+                                            </div>
+                                        </div>
+                                    )}
                                     <p className="text-xs text-gray-400 mt-3 leading-relaxed">
                                         무통장 입금 · 세금계산서 발행 지원.{' '}
                                         {hasRental

@@ -181,6 +181,13 @@ function OrderTrackContent() {
                             회원이신가요? 마이페이지 로그인
                         </Link>
                     </div>
+                    <p className="text-[11px] text-gray-500 bg-gray-50 rounded-xl p-3 leading-relaxed">
+                        주문번호를 분실하셨나요? 고객센터(<strong>062-224-0801</strong>) 또는{' '}
+                        <Link href="/inquiry" className="underline font-bold text-charcoal">
+                            1:1 문의
+                        </Link>
+                        로 주문자 성함과 연락처를 알려주시면 신속히 확인해 드립니다.
+                    </p>
                 </form>
 
                 {order && (

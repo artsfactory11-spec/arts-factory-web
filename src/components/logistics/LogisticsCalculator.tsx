@@ -6,6 +6,7 @@ import { Plus, Truck, Users, Printer, FileSpreadsheet, Building, AlertCircle } f
 import { AnimatePresence } from 'framer-motion';
 import LogisticsQuoteModal from './LogisticsQuoteModal';
 import ArtworkItemCard from './ArtworkItemCard';
+import { deleteStorageFileByUrl } from '@/lib/upload';
 import {
     ArtworkItem,
     CustomerSegment,
@@ -133,6 +134,10 @@ export default function LogisticsCalculator({ pricingConfig, consultPhone }: Log
 
     const handleRemoveArtwork = (id: string) => {
         if (artworks.length <= 1) return;
+        const target = artworks.find((a) => a.id === id);
+        if (target?.photos && target.photos.length > 0) {
+            Promise.allSettled(target.photos.map((url) => deleteStorageFileByUrl(url)));
+        }
         setArtworks((prev) => prev.filter((a) => a.id !== id));
     };
 
@@ -326,7 +331,7 @@ export default function LogisticsCalculator({ pricingConfig, consultPhone }: Log
                                     </span>
                                     <span className="text-xs font-bold uppercase tracking-wider block opacity-70">Consolidation</span>
                                     <p className="text-base font-bold mt-1">지방 정기 혼적</p>
-                                    <p className={`text-xs mt-1 ${tripType === 'consolidation' ? 'text-gray-300' : 'text-gray-600'}`}>타 권역 장거리 월 2회 운행</p>
+                                    <p className={`text-xs mt-1 ${tripType === 'consolidation' ? 'text-gray-300' : 'text-gray-600'}`}>작품 1점 소량부터 · 타 권역 월 2회</p>
                                 </button>
                             </div>
                         </div>

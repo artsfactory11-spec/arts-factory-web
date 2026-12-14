@@ -234,6 +234,14 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
                 return Number.isFinite(n) ? n : 0;
             };
 
+            const parseDecimalFromText = (val: unknown) => {
+                if (val === undefined || val === null || val === '') return 0;
+                const match = String(val).replace(/,/g, '').match(/[0-9]+(?:\.[0-9]+)?/);
+                if (!match) return 0;
+                const n = Number.parseFloat(match[0]);
+                return Number.isFinite(n) ? n : 0;
+            };
+
             const mappedItems: BulkItem[] = data.map((row, idx) => {
                 const price = parseNum(row['판매가(₩)']) || parseNum(row['판매가']);
                 const rental_price_excel = parseNum(row['월렌탈료(₩)']) || parseNum(row['렌탈료']);
@@ -253,7 +261,7 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
                     rental_price: rental_price,
                     width: parseNum(row['가로(cm)']),
                     height: parseNum(row['세로(cm)']),
-                    ho: parseNum(row['호수(호)']) || Number(String(row['호수'] || '').replace(/[^0-9]/g, '')) || 0,
+                    ho: parseDecimalFromText(row['호수(호)']) || parseDecimalFromText(row['호수']),
                     year: String(row['제작연도'] || '').trim(),
                     material: String(row['재질/기법'] || row['재료'] || '').trim(),
                     description: String(row['작품설명'] || '').trim(),

@@ -302,9 +302,46 @@ export default function WishlistContainer({
                                         className="w-full py-4 bg-white text-black rounded-full font-black text-sm flex items-center justify-center gap-2.5 hover:bg-accent hover:text-charcoal transition-all duration-300 group"
                                     >
                                         <ShoppingBag className="w-4 h-4" />
-                                        <span>선택 작품 {wishlist.length}점 일괄 상담 문의</span>
+                                        <span>찜한 작품 {wishlist.length}점 일괄 상담 문의</span>
                                         <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                                     </Link>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const eligible = wishlist.filter(
+                                                (art) =>
+                                                    (!art.rental_status || art.rental_status === 'available') &&
+                                                    ((art.price || 0) > 0 || (art.rental_price || 0) > 0)
+                                            );
+                                            if (eligible.length === 0) {
+                                                toast.info('바로 주문 가능한 작품이 없습니다. 일괄 상담 문의를 이용해 주세요.');
+                                                return;
+                                            }
+                                            let addedCount = 0;
+                                            for (const art of eligible) {
+                                                const mode: 'purchase' | 'rental' = (art.rental_price || 0) > 0 ? 'rental' : 'purchase';
+                                                const isNew = addItem({
+                                                    artworkId: art._id,
+                                                    title: art.title,
+                                                    artistName: art.artist_id?.name || '작가 미상',
+                                                    imageUrl: art.firebase_image_url,
+                                                    price: art.price || 0,
+                                                    rentalPrice: art.rental_price || 0,
+                                                    type: mode,
+                                                });
+                                                if (isNew) addedCount += 1;
+                                            }
+                                            toast.success(
+                                                addedCount > 0
+                                                    ? `주문 가능한 ${addedCount}점을 장바구니에 담았습니다.`
+                                                    : '주문 가능한 작품이 이미 장바구니에 담겨 있습니다.'
+                                            );
+                                        }}
+                                        className="w-full py-3.5 bg-[#C5A059] text-charcoal rounded-full font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-[#b58e44] transition-colors"
+                                    >
+                                        <Plus className="w-3.5 h-3.5" />
+                                        주문 가능 작품 전체 장바구니 담기
+                                    </button>
                                     <Link
                                         href="/cart"
                                         className="w-full py-3.5 bg-white/10 text-white rounded-full font-bold text-xs flex items-center justify-center gap-2 hover:bg-white/20 transition-colors"

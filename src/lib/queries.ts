@@ -12,6 +12,16 @@ import {
     DEFAULT_LOGISTICS_CONSULT_PHONE,
     LogisticsPricingConfig,
 } from "@/lib/logistics-pricing";
+import { getKstMonthStartUtc } from "@/lib/kst";
+
+const INTERNAL_FINANCE_CONFIG_KEYS = new Set<keyof LogisticsPricingConfig>([
+    'monthlyInsuranceFee',
+    'monthlyMaintenanceReserve',
+    'monthlyItMarketingFee',
+    'monthlyAdminReserve',
+    'licenseCapitalTarget',
+    'initialCapitalBalance',
+]);
 
 /**
  * Pure server-side data fetchers for Server Components.
@@ -51,12 +61,20 @@ export async function fetchLogisticsPageConfig(): Promise<{
         const merged: LogisticsPricingConfig = { ...DEFAULT_LOGISTICS_CONFIG };
         if (doc) {
             (Object.keys(DEFAULT_LOGISTICS_CONFIG) as (keyof LogisticsPricingConfig)[]).forEach((key) => {
+                if (INTERNAL_FINANCE_CONFIG_KEYS.has(key)) return;
                 const val = doc[key];
                 if (typeof val === "number" && Number.isFinite(val)) {
                     merged[key] = val;
                 }
             });
         }
+        // 공개 페이지 RSC 페이로드에는 법인 내부 고정비·기초 자본금 정보를 노출하지 않음
+        merged.monthlyInsuranceFee = 0;
+        merged.monthlyMaintenanceReserve = 0;
+        merged.monthlyItMarketingFee = 0;
+        merged.monthlyAdminReserve = 0;
+        merged.licenseCapitalTarget = 0;
+        merged.initialCapitalBalance = 0;
 
         const customPhone = typeof doc?.consultPhone === "string" ? doc.consultPhone.trim() : "";
         const fallbackPhone =
@@ -183,8 +201,7 @@ export async function fetchAdminDashboardInitialData() {
         };
     }
 
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfMonth = getKstMonthStartUtc();
 
     const [
         totalArtworks,

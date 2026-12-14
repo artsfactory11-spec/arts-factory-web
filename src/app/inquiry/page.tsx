@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Send, CheckCircle2, User, Phone, Mail, MessageSquare, ChevronDown, Building2, Clock } from 'lucide-react';
 import { createInquiry } from '@/app/actions/inquiry';
+import { getMyAccountInfo } from '@/app/actions/user';
 import { RevealSection } from '@/components/home/AnimatedHome';
 
 type InquiryUiType = 'purchase' | 'rental' | 'logistics' | 'general';
@@ -52,17 +53,26 @@ function InquiryFormContent() {
         };
     });
 
-    // 로그인 회원 이름·이메일 자동 채움 (렌더 단계 상태 동기화)
-    const sessionUserKey = `${session?.user?.name || ''}|${session?.user?.email || ''}`;
-    const [syncedUserKey, setSyncedUserKey] = useState('');
-    if (session?.user && syncedUserKey !== sessionUserKey) {
-        setSyncedUserKey(sessionUserKey);
-        setFormData((prev) => ({
-            ...prev,
-            name: prev.name || session.user?.name || '',
-            email: prev.email || session.user?.email || '',
-        }));
-    }
+    // 로그인 회원 저장된 연락처·성함·이메일 자동 채움
+    useEffect(() => {
+        if (!session?.user?.id) return;
+        let active = true;
+        getMyAccountInfo()
+            .then((res) => {
+                if (!active || !res.success || !res.user) return;
+                const u = res.user;
+                setFormData((prev) => ({
+                    ...prev,
+                    name: prev.name || u.name || '',
+                    email: prev.email || u.email || '',
+                    phone: prev.phone || u.phone || '',
+                }));
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, [session?.user?.id]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -128,12 +138,21 @@ function InquiryFormContent() {
                         영업일 기준 24시간 이내에 연락드리겠습니다.
                     </p>
                     <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                        <Link
-                            href="/"
-                            className="flex-1 py-3.5 bg-charcoal text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
-                        >
-                            홈으로 돌아가기
-                        </Link>
+                        {session?.user?.id ? (
+                            <Link
+                                href="/mypage#inquiries"
+                                className="flex-1 py-3.5 bg-charcoal text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
+                            >
+                                마이페이지 문의 내역 보기
+                            </Link>
+                        ) : (
+                            <Link
+                                href="/"
+                                className="flex-1 py-3.5 bg-charcoal text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
+                            >
+                                홈으로 돌아가기
+                            </Link>
+                        )}
                         <button
                             type="button"
                             onClick={handleNewInquiry}

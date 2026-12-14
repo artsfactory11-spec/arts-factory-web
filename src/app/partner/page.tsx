@@ -6,6 +6,9 @@ import PartnerDashboard from "@/components/partner/PartnerDashboard";
 import { getServerSession } from "next-auth";
 import { fetchPartnerDashboardStats } from "@/lib/queries";
 import { authOptions } from "@/lib/auth";
+import dbConnect from "@/lib/mongodb";
+import User from "@/models/User";
+import { isValidObjectId } from "@/lib/auth-guards";
 import { Palette, Upload, TrendingUp, Truck, Clock, ArrowRight, LogIn } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -33,6 +36,16 @@ export default async function PartnerPage() {
 
     const isPending = session?.user?.status === 'pending';
     const isRejected = session?.user?.status === 'rejected';
+    let rejectionReason = '';
+    if (isRejected && session?.user?.id && isValidObjectId(session.user.id)) {
+        const conn = await dbConnect();
+        if (conn) {
+            const u = await User.findById(session.user.id)
+                .select('partner_rejection_reason')
+                .lean<{ partner_rejection_reason?: string } | null>();
+            rejectionReason = u?.partner_rejection_reason || '';
+        }
+    }
 
     return (
         <main className="min-h-screen bg-surface pt-16 sm:pt-24 pb-24 px-6 lg:px-12">
@@ -82,7 +95,13 @@ export default async function PartnerPage() {
                                 이전 파트너 입점 신청이 보완 요청(반려)되었습니다.
                             </h2>
                             <p className="text-sm text-red-800 mt-1">
-                                작가 소개, 포트폴리오 링크 및 대표 이미지를 보완하여 다시 입점 신청하실 수 있습니다.
+                                {rejectionReason ? (
+                                    <>
+                                        <strong>보완 요청 사유:</strong> {rejectionReason}
+                                    </>
+                                ) : (
+                                    '작가 소개, 포트폴리오 링크 및 대표 이미지를 보완하여 다시 입점 신청하실 수 있습니다.'
+                                )}
                             </p>
                         </div>
                         <Link

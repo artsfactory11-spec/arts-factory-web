@@ -23,6 +23,7 @@ import type {
 } from '@/lib/logistics-pricing';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import PrintableQuoteDocument from './PrintableQuoteDocument';
+import { getKstYmd } from '@/lib/kst';
 
 interface LogisticsQuoteModalProps {
     isOpen: boolean;
@@ -106,7 +107,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
     >([]);
     const [uploadingPhotos, setUploadingPhotos] = useState(false);
     const [photoProgressText, setPhotoProgressText] = useState('');
-    const todayIso = new Date().toISOString().split('T')[0];
+    const todayIso = getKstYmd();
 
     useEffect(() => {
         if (authStatus !== 'authenticated') return;
@@ -150,7 +151,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
 
     if (!isOpen || !mounted) return null;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getKstYmd();
 
     const artworkPhotoCount = quoteData.artworks.reduce(
         (acc, item) => acc + (item.photos?.length || 0),
@@ -247,6 +248,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
             });
             if (res.success) {
                 setSavedQuoteNumber(res.quoteNumber ?? null);
+                setAttachedPhotos([]);
                 setStatus('success');
             } else {
                 setErrorMessage(res.error || '접수 중 일시적인 오류가 발생했습니다.');

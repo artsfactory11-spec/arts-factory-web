@@ -23,8 +23,10 @@ import {
     CreditCard
 } from 'lucide-react';
 import { getSettings, updateSettings } from '@/app/actions/settings';
+import { useToast } from '@/components/common/UIProvider';
 
 const SettingsView = () => {
+    const toast = useToast();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [success, setSuccess] = useState(false);
@@ -110,12 +112,16 @@ const SettingsView = () => {
                     }));
                 }
                 setSuccess(true);
+                toast.success('플랫폼 설정이 DB에 저장되었습니다.');
                 setTimeout(() => setSuccess(false), 3000);
             } else {
-                setError(res.error || "저장에 실패했습니다.");
+                const msg = res.error || "저장에 실패했습니다.";
+                setError(msg);
+                toast.error(msg);
             }
         } catch {
             setError("서버 통신 중 오류가 발생했습니다.");
+            toast.error("서버 통신 중 오류가 발생했습니다.");
         } finally {
             setSaving(false);
         }
@@ -446,6 +452,18 @@ const SettingsView = () => {
                         </div>
                     </div>
                 )}
+            </div>
+
+            <div className="flex justify-end">
+                <button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={saving}
+                    className="inline-flex items-center gap-2 px-7 py-3.5 bg-black hover:bg-gray-800 text-white rounded-2xl text-sm font-bold shadow-sm transition-colors disabled:opacity-50"
+                >
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    {saving ? '저장 중...' : '변경사항 저장하기'}
+                </button>
             </div>
         </div>
     );

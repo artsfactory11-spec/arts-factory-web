@@ -160,11 +160,20 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
             if (numHo > 0) sizeParts.push(`${numHo}호`);
             if (numWidth > 0 && numHeight > 0) sizeParts.push(`(${numWidth} x ${numHeight}cm)`);
 
-            const payload = {
+            const hadInitialNumericDims =
+                (Number(initialData?.ho) || 0) > 0 ||
+                (Number(initialData?.width) || 0) > 0 ||
+                (Number(initialData?.height) || 0) > 0;
+            const resolvedSize =
+                sizeParts.length > 0
+                    ? sizeParts.join(' ')
+                    : isEdit && !hadInitialNumericDims && initialData?.size
+                    ? initialData.size
+                    : '';
+
+            const basePayload = {
                 ...formData,
-                size: sizeParts.length > 0 ? sizeParts.join(' ') : '',
-                firebase_image_url: downloadURL as string,
-                firebase_storage_path: storagePath || '',
+                size: resolvedSize,
                 price: parsePriceInput(formData.price),
                 rental_price: parsePriceInput(formData.rental_price),
                 width: numWidth,
@@ -174,8 +183,21 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
 
             const prevStorageTarget = initialData?.firebase_storage_path || initialData?.firebase_image_url;
             const result = isEdit
-                ? await updateArtwork(initialData._id, payload)
-                : await createArtwork({ ...payload, status: 'approved' });
+                ? await updateArtwork(initialData._id, {
+                      ...basePayload,
+                      ...(file
+                          ? {
+                                firebase_image_url: downloadURL as string,
+                                firebase_storage_path: storagePath || '',
+                            }
+                          : {}),
+                  })
+                : await createArtwork({
+                      ...basePayload,
+                      firebase_image_url: downloadURL as string,
+                      firebase_storage_path: storagePath || '',
+                      status: 'approved',
+                  });
 
             if (result.success) {
                 if (isEdit && file && prevStorageTarget && prevStorageTarget !== storagePath && prevStorageTarget !== downloadURL) {
