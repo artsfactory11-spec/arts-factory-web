@@ -4,7 +4,14 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { createArtwork } from '@/app/actions/artwork';
-import { ARTWORK_CATEGORIES, formatPriceInput, parsePriceInput } from '@/lib/artwork-form';
+import {
+    ARTWORK_CATEGORIES,
+    ARTWORK_STYLES,
+    ARTWORK_SUBJECTS,
+    ARTWORK_SPACES,
+    formatPriceInput,
+    parsePriceInput,
+} from '@/lib/artwork-form';
 import { useToast } from '@/components/common/UIProvider';
 import { Upload, Trash2, CheckCircle2, AlertCircle, Loader2, Layers, ImageIcon } from 'lucide-react';
 
@@ -37,6 +44,9 @@ export default function PartnerBulkUploadView({
     const toast = useToast();
     const inputRef = useRef<HTMLInputElement>(null);
     const [rows, setRows] = useState<BulkRow[]>([]);
+    const [defaultStyle, setDefaultStyle] = useState('');
+    const [defaultSubject, setDefaultSubject] = useState('');
+    const [defaultSpace, setDefaultSpace] = useState('');
     const [isDragging, setIsDragging] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -141,9 +151,9 @@ export default function PartnerBulkUploadView({
                     description: '',
                     artist_id: artistId,
                     category: row.category || ARTWORK_CATEGORIES[0],
-                    style: '추상',
-                    subject: '풍경',
-                    space: '거실용',
+                    ...(defaultStyle ? { style: defaultStyle } : {}),
+                    ...(defaultSubject ? { subject: defaultSubject } : {}),
+                    ...(defaultSpace ? { space: defaultSpace } : {}),
                     ho: row.ho ? Number(row.ho) : undefined,
                     width: row.width ? Number(row.width) : undefined,
                     height: row.height ? Number(row.height) : undefined,
@@ -235,6 +245,61 @@ export default function PartnerBulkUploadView({
                                 : `${rows.length - doneCount}점 일괄 심사 신청`}
                         </button>
                     )}
+                </div>
+
+                {/* 공통 선택 태그 (미지정 시 태그를 붙이지 않음) */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-gray-50 p-4 rounded-2xl border border-gray-100">
+                    <div>
+                        <label htmlFor="bulk-default-style" className="text-[11px] font-bold text-gray-600 block mb-1">
+                            공통 스타일 (선택)
+                        </label>
+                        <select
+                            id="bulk-default-style"
+                            disabled={isSubmitting}
+                            value={defaultStyle}
+                            onChange={(e) => setDefaultStyle(e.target.value)}
+                            className="w-full px-3 py-2 text-xs font-medium bg-white border border-gray-200 rounded-xl"
+                        >
+                            <option value="">미지정</option>
+                            {ARTWORK_STYLES.map((s) => (
+                                <option key={s} value={s}>{s}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="bulk-default-subject" className="text-[11px] font-bold text-gray-600 block mb-1">
+                            공통 주제 (선택)
+                        </label>
+                        <select
+                            id="bulk-default-subject"
+                            disabled={isSubmitting}
+                            value={defaultSubject}
+                            onChange={(e) => setDefaultSubject(e.target.value)}
+                            className="w-full px-3 py-2 text-xs font-medium bg-white border border-gray-200 rounded-xl"
+                        >
+                            <option value="">미지정</option>
+                            {ARTWORK_SUBJECTS.map((s) => (
+                                <option key={s} value={s}>{s}</option>
+                            ))}
+                        </select>
+                    </div>
+                    <div>
+                        <label htmlFor="bulk-default-space" className="text-[11px] font-bold text-gray-600 block mb-1">
+                            추천 공간 (선택)
+                        </label>
+                        <select
+                            id="bulk-default-space"
+                            disabled={isSubmitting}
+                            value={defaultSpace}
+                            onChange={(e) => setDefaultSpace(e.target.value)}
+                            className="w-full px-3 py-2 text-xs font-medium bg-white border border-gray-200 rounded-xl"
+                        >
+                            <option value="">미지정</option>
+                            {ARTWORK_SPACES.map((s) => (
+                                <option key={s} value={s}>{s}</option>
+                            ))}
+                        </select>
+                    </div>
                 </div>
 
                 {/* 파일 드롭존 */}

@@ -623,7 +623,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                         </span>
                                     </label>
 
-                                    {status === 'error' && (
+                                    {(status === 'error' || Boolean(errorMessage)) && (
                                         <p role="alert" className="text-xs text-red-600 font-bold text-center">
                                             {errorMessage ||
                                                 `접수 중 일시적인 오류가 발생했습니다. 다시 시도해 주시거나 유선(${consultPhone || settings?.phone || '062-224-0801'})으로 문의해 주세요.`}
@@ -649,7 +649,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                         ) : (
                             <div className="space-y-4">
                                 {!savedQuoteNumber && (
-                                    <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium">
+                                    <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium print:hidden">
                                         사전 산출용 예상 견적서입니다. 실제 조회 가능한 견적번호는{' '}
                                         <strong>[예상 견적 상담 신청]</strong> 탭에서 접수 후 즉시 발급됩니다.
                                     </div>

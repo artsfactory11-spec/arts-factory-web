@@ -225,13 +225,18 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
                                 <AlertCircle className="w-4 h-4" />
                                 취소된 견적
                             </span>
-                        ) : (
+                        ) : canSign ? (
                             <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#C5A059]/20 border border-[#C5A059]/40 text-[#C5A059] text-xs font-bold">
                                 <FileSignature className="w-4 h-4" />
                                 서명 대기 중
                             </span>
+                        ) : (
+                            <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/10 border border-white/20 text-gray-200 text-xs font-bold">
+                                <AlertCircle className="w-4 h-4" />
+                                {isClosed ? '운송 진행·완료' : '견적 확정 대기'}
+                            </span>
                         )}
-                        {!isSigned && !isCancelled && (
+                        {canSign && (
                             <a
                                 href="#contract-sign-box"
                                 className="xl:hidden px-4 py-2 rounded-full bg-[#C5A059] text-[#121212] text-xs font-black transition-colors"

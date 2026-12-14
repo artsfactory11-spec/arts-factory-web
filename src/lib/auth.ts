@@ -68,10 +68,22 @@ export const authOptions: NextAuthOptions = {
         }),
     ],
     callbacks: {
-        async jwt({ token, user }) {
+        async jwt({ token, user, trigger }) {
             if (user) {
                 token.role = user.role;
                 token.id = user.id;
+            } else if (trigger === "update" && token.id) {
+                try {
+                    const conn = await dbConnect();
+                    if (conn) {
+                        const fresh = await User.findById(token.id)
+                            .select("role")
+                            .lean<{ role?: string } | null>();
+                        if (fresh?.role) token.role = fresh.role;
+                    }
+                } catch {
+                    // ignore transient DB error
+                }
             }
             return token;
         },

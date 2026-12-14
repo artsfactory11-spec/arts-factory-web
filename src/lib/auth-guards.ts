@@ -112,7 +112,10 @@ export function sanitizeSafeUrl(value: unknown): string | undefined {
             : trimmed;
     try {
         const parsed = new URL(candidate);
-        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        if (
+            (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+            (parsed.hostname === "localhost" || parsed.hostname.includes("."))
+        ) {
             return candidate;
         }
         return undefined;

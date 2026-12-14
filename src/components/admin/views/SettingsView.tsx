@@ -437,7 +437,7 @@ const SettingsView = () => {
                                     <input
                                         id="sns_kakaotalk"
                                         type="text" name="sns.kakaotalk" value={settings.snsLinks.kakaotalk} onChange={handleInputChange}
-                                        placeholder="카카오채널 주소"
+                                        placeholder="https://pf.kakao.com/..."
                                         className="w-full bg-transparent border-none p-0 text-sm font-bold text-black outline-none placeholder:text-gray-500"
                                         title="카카오톡 채널 링크"
                                     />

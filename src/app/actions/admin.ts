@@ -275,21 +275,42 @@ export async function createArtist(data: Partial<IUser>) {
             }
         }
 
+        const urlInputs: Array<[string, string, unknown]> = [
+            ['avatar_url', '프로필 이미지 URL', data.avatar_url],
+            ['signature_url', '서명 이미지 URL', data.signature_url],
+            ['instagram_url', '인스타그램 URL', data.instagram_url],
+            ['youtube_url', '유튜브 URL', data.youtube_url],
+            ['blog_url', '블로그/웹사이트 URL', data.blog_url],
+            ['tiktok_url', '틱톡 URL', data.tiktok_url],
+        ];
+        const sanitizedUrls: Record<string, string | undefined> = {};
+        for (const [key, label, raw] of urlInputs) {
+            if (raw !== undefined && raw !== null && String(raw).trim() !== '') {
+                const safe = sanitizeSafeUrl(raw);
+                if (safe === undefined) {
+                    return { success: false, error: `${label}은(는) 올바른 URL(https://...) 형식으로 입력해 주세요.` };
+                }
+                sanitizedUrls[key] = safe;
+            } else {
+                sanitizedUrls[key] = '';
+            }
+        }
+
         const newUser = await User.create({
             name,
             email: emailToUse,
             phone: asCleanString(data.phone, 40),
             artist_specialty: asCleanString(data.artist_specialty, 200),
             artist_bio: asCleanString(data.artist_bio, 5000),
-            avatar_url: sanitizeSafeUrl(data.avatar_url),
-            signature_url: sanitizeSafeUrl(data.signature_url),
+            avatar_url: sanitizedUrls.avatar_url,
+            signature_url: sanitizedUrls.signature_url,
             activity_region: asCleanString(data.activity_region, 200),
             activity_material: asCleanString(data.activity_material, 500),
             activity_exhibitions: asCleanString(data.activity_exhibitions, 5000),
-            instagram_url: sanitizeSafeUrl(data.instagram_url),
-            youtube_url: sanitizeSafeUrl(data.youtube_url),
-            blog_url: sanitizeSafeUrl(data.blog_url),
-            tiktok_url: sanitizeSafeUrl(data.tiktok_url),
+            instagram_url: sanitizedUrls.instagram_url,
+            youtube_url: sanitizedUrls.youtube_url,
+            blog_url: sanitizedUrls.blog_url,
+            tiktok_url: sanitizedUrls.tiktok_url,
             role: 'partner',
             status: 'approved',
             isApproved: true,
@@ -421,6 +442,14 @@ export async function updateArtist(id: string, data: Partial<IUser>) {
             if (val !== undefined) allowedUpdate[field] = val;
         }
 
+        const urlFieldLabels: Record<string, string> = {
+            avatar_url: '프로필 이미지 URL',
+            signature_url: '서명 이미지 URL',
+            instagram_url: '인스타그램 URL',
+            youtube_url: '유튜브 URL',
+            blog_url: '블로그/웹사이트 URL',
+            tiktok_url: '틱톡 URL',
+        };
         const urlFields: Array<keyof IUser> = [
             'avatar_url',
             'signature_url',
@@ -432,7 +461,13 @@ export async function updateArtist(id: string, data: Partial<IUser>) {
         for (const field of urlFields) {
             if (data[field] !== undefined) {
                 const safe = sanitizeSafeUrl(data[field]);
-                if (safe !== undefined) allowedUpdate[field] = safe;
+                if (safe === undefined) {
+                    return {
+                        success: false,
+                        error: `${urlFieldLabels[field] || field}은(는) 올바른 URL(https://...) 형식으로 입력해 주세요.`,
+                    };
+                }
+                allowedUpdate[field] = safe;
             }
         }
 
@@ -468,7 +503,9 @@ export async function deleteArtist(id: string) {
             return { success: false, error: "현재 로그인된 본인 계정은 삭제할 수 없습니다." };
         }
 
-        const targetUser = await User.findById(id).select('role').lean<{ role: string } | null>();
+        const targetUser = await User.findById(id)
+            .select('role avatar_url signature_url')
+            .lean<{ role: string; avatar_url?: string; signature_url?: string } | null>();
         if (!targetUser) {
             return { success: false, error: "사용자를 찾을 수 없습니다." };
         }
@@ -498,12 +535,16 @@ export async function deleteArtist(id: string) {
 
         await User.findByIdAndDelete(id);
 
+        const deletedUrls = [targetUser.avatar_url, targetUser.signature_url].filter(
+            (u): u is string => Boolean(u)
+        );
+
         revalidatePath('/admin');
         revalidatePath('/artists');
         revalidatePath('/gallery');
         revalidatePath('/');
 
-        return { success: true };
+        return { success: true, deletedUrls };
     } catch (error: unknown) {
         console.error("Error deleting artist:", error);
         return { success: false, error: getErrorMessage(error) };

@@ -183,6 +183,12 @@ export default function AdminLogisticsView() {
             setSummary({ pending, reviewing, confirmed, monthlyRevenue, total: nextList.length });
             return nextList;
         });
+        // 300건 이상 구간에서도 서버 전체 1억 누적 정산(cumulativeFinance)이 즉시 일치하도록 백그라운드 동기화
+        getAdminLogisticsQuotes().then((res) => {
+            if (res.success && res.cumulativeFinance) {
+                setCumulativeFinance(res.cumulativeFinance);
+            }
+        });
         router.refresh();
     };
 

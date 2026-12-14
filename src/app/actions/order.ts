@@ -340,9 +340,9 @@ export async function confirmDeposit(orderId: string) {
             confirmedOrderUserId = order.user_id ? order.user_id.toString() : null;
             confirmedOrderNumber = order.order_number || '';
             confirmedItems = (order.items || []).map(
-                (item: { artwork_id: unknown; type: string; snapshot?: { title?: string } }) => ({
+                (item: { artwork_id: unknown; type: string; artwork_snapshot?: { title?: string } }) => ({
                     artworkId: String(item.artwork_id),
-                    title: item.snapshot?.title || '작품',
+                    title: item.artwork_snapshot?.title || '',
                     type: item.type,
                 })
             );
@@ -434,18 +434,22 @@ export async function confirmDeposit(orderId: string) {
             })
                 .select('_id artist_id title')
                 .lean<Array<{ _id: { toString(): string }; artist_id?: { toString(): string }; title?: string }>>();
-            const artistByArtwork = new Map(
-                confirmedArtworkDocs.map((doc) => [doc._id.toString(), doc.artist_id?.toString() || ''])
+            const artworkInfoById = new Map(
+                confirmedArtworkDocs.map((doc) => [
+                    doc._id.toString(),
+                    { artistId: doc.artist_id?.toString() || '', title: doc.title || '' },
+                ])
             );
             for (const item of confirmedItems) {
-                const artistId = artistByArtwork.get(item.artworkId);
-                if (artistId) {
+                const info = artworkInfoById.get(item.artworkId);
+                if (info?.artistId) {
                     const kindLabel = item.type === 'rental' ? '렌탈' : '판매';
+                    const resolvedTitle = item.title || info.title || '작품';
                     await createNotificationInternal({
-                        recipient_id: artistId,
+                        recipient_id: info.artistId,
                         type: 'order',
                         title: `작품 ${kindLabel}이 확정되었습니다.`,
-                        message: `[${item.title}] 작품의 ${kindLabel} 주문(${confirmedOrderNumber || orderId.slice(-6)}) 입금이 확인되었습니다. 정산 내역에서 확인해 주세요.`,
+                        message: `[${resolvedTitle}] 작품의 ${kindLabel} 주문(${confirmedOrderNumber || orderId.slice(-6)}) 입금이 확인되었습니다. 정산 내역에서 확인해 주세요.`,
                         link: '/partner?tab=sales',
                     });
                 }

@@ -10,6 +10,11 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
     onClose?: () => void
 ) {
     const containerRef = useRef<T>(null);
+    const onCloseRef = useRef(onClose);
+
+    useEffect(() => {
+        onCloseRef.current = onClose;
+    }, [onClose]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -29,9 +34,9 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
         const timer = window.setTimeout(focusFirst, 20);
 
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && onClose) {
+            if (e.key === 'Escape' && onCloseRef.current) {
                 e.preventDefault();
-                onClose();
+                onCloseRef.current();
                 return;
             }
             if (e.key !== 'Tab' || !container) return;
@@ -67,7 +72,7 @@ export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
                 previousFocus.focus();
             }
         };
-    }, [isOpen, onClose]);
+    }, [isOpen]);
 
     return containerRef;
 }

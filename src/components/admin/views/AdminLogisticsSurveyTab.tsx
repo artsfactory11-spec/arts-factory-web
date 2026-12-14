@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
     Calculator,
     Camera,
@@ -49,6 +49,25 @@ import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { useToast } from '@/components/common/UIProvider';
 import CurrencyInput from '@/components/common/CurrencyInput';
 import type { SerializedLogisticsQuote } from './AdminLogisticsDetailPanel';
+
+function getKstTodayStr(): string {
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Seoul',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
+}
+
+function inferSizeTierFromDims(width?: number, height?: number): ArtworkItem['sizeTier'] {
+    const maxDim = Math.max(Number(width) || 0, Number(height) || 0);
+    if (maxDim <= 0) return '50';
+    if (maxDim <= 55) return '10';
+    if (maxDim <= 95) return '30';
+    if (maxDim <= 120) return '50';
+    if (maxDim <= 165) return '100';
+    return '120';
+}
 
 interface AdminLogisticsSurveyTabProps {
     quotes: SerializedLogisticsQuote[];
@@ -126,7 +145,7 @@ export default function AdminLogisticsSurveyTab({
     // Field survey measurements
     const [survey, setSurvey] = useState<LogisticsSiteSurvey>(
         initialQuote?.site_survey || {
-            surveyed_at: new Date().toISOString().slice(0, 10),
+            surveyed_at: getKstTodayStr(),
             dest_wall_type: 'gypsum',
             ladder_accessible: false,
             night_or_weekend: false,
@@ -191,6 +210,21 @@ export default function AdminLogisticsSurveyTab({
     );
 
     const [selectedPartnerVehicleId, setSelectedPartnerVehicleId] = useState('');
+    const newPhotosRef = useRef(newPhotos);
+    const savedResultRef = useRef(savedResult);
+    useEffect(() => {
+        newPhotosRef.current = newPhotos;
+    }, [newPhotos]);
+    useEffect(() => {
+        savedResultRef.current = savedResult;
+    }, [savedResult]);
+    useEffect(() => {
+        return () => {
+            if (!savedResultRef.current && newPhotosRef.current.length > 0) {
+                Promise.allSettled(newPhotosRef.current.map((p) => deleteStorageFileByUrl(p.url)));
+            }
+        };
+    }, []);
 
     const loadQuoteIntoForm = (quoteId: string) => {
         if (newPhotos.length > 0 && !savedResult) {
@@ -226,7 +260,7 @@ export default function AdminLogisticsSurveyTab({
             setMemo('');
             setB2gDocs({});
             setArtworks([DEFAULT_ARTWORK()]);
-            setSurvey({ surveyed_at: new Date().toISOString().slice(0, 10), dest_wall_type: 'gypsum' });
+            setSurvey({ surveyed_at: getKstTodayStr(), dest_wall_type: 'gypsum' });
             setRecommendedTruck('1톤 미술품 전용 탑차');
             setHandlersCount(3);
             setCustomItems([]);
@@ -1146,22 +1180,46 @@ export default function AdminLogisticsSurveyTab({
                                 type="number"
                                 placeholder="가로cm"
                                 value={a.width || ''}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                    const nextW = Number(e.target.value) || undefined;
                                     setArtworks((prev) =>
-                                        prev.map((x, i) => (i === idx ? { ...x, width: Number(e.target.value) || undefined } : x))
-                                    )
-                                }
+                                        prev.map((x, i) =>
+                                            i === idx
+                                                ? {
+                                                      ...x,
+                                                      width: nextW,
+                                                      sizeTier:
+                                                          nextW || x.height
+                                                              ? inferSizeTierFromDims(nextW, x.height)
+                                                              : x.sizeTier,
+                                                  }
+                                                : x
+                                        )
+                                    );
+                                }}
                                 className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
                             />
                             <input
                                 type="number"
                                 placeholder="세로cm"
                                 value={a.height || ''}
-                                onChange={(e) =>
+                                onChange={(e) => {
+                                    const nextH = Number(e.target.value) || undefined;
                                     setArtworks((prev) =>
-                                        prev.map((x, i) => (i === idx ? { ...x, height: Number(e.target.value) || undefined } : x))
-                                    )
-                                }
+                                        prev.map((x, i) =>
+                                            i === idx
+                                                ? {
+                                                      ...x,
+                                                      height: nextH,
+                                                      sizeTier:
+                                                          x.width || nextH
+                                                              ? inferSizeTierFromDims(x.width, nextH)
+                                                              : x.sizeTier,
+                                                  }
+                                                : x
+                                        )
+                                    );
+                                }}
                                 className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
                             />
                             <input

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
     Save,
     Image as ImageIcon,
@@ -43,7 +43,7 @@ const MAGAZINE_TEMPLATES: {
             '미술품 운송은 일반 화물과 달리 진동·습도·접촉 충격에 대한 세심한 사전 설계가 필수입니다.\n\n1. 반입 동선 사전 점검\n화물 엘리베이터 내경, 출입문 폭, 계단 회전 반경을 사전에 확인해 현장 리스크를 줄입니다.\n\n2. 작품 재질별 맞춤 포장\n캔버스 원화, 유리·아크릴 액자, 입체 조각품에 맞춰 무산지·완충재·전용 크레이트 포장을 적용합니다.\n\n3. 전시장 수평 설치(DP) 및 철수\n레이저 레벨기를 활용한 정밀 설치와 전시 종료 후 원상 철수까지 전문 팀이 안전하게 책임집니다.',
     },
 ];
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { createMagazine, updateMagazine } from '@/app/actions/magazine';
 import Image from 'next/image';
 import { useToast } from '@/components/common/UIProvider';
@@ -87,6 +87,17 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
         setFormData(prev => ({ ...prev, [name]: val }));
     };
 
+    const uploadedTempPathRef = useRef<string | null>(null);
+    const savedRef = useRef(false);
+
+    useEffect(() => {
+        return () => {
+            if (!savedRef.current && uploadedTempPathRef.current) {
+                deleteStorageFileByUrl(uploadedTempPathRef.current).catch(() => {});
+            }
+        };
+    }, []);
+
     const handleThumbnailUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -97,6 +108,11 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
                 maxSizeMB: 0.8,
                 maxWidthOrHeight: 1200
             });
+
+            if (uploadedTempPathRef.current && uploadedTempPathRef.current !== storagePath) {
+                deleteStorageFileByUrl(uploadedTempPathRef.current).catch(() => {});
+            }
+            uploadedTempPathRef.current = storagePath || downloadURL;
 
             setThumbnailPreview(downloadURL);
             setFormData(prev => ({
@@ -109,6 +125,7 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
             toast.error("이미지 업로드에 실패했습니다.");
         } finally {
             setLoading(false);
+            e.target.value = '';
         }
     };
 
@@ -126,6 +143,12 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
                 : await createMagazine(formData);
 
             if (res.success) {
+                savedRef.current = true;
+                const oldTarget = initialData?.thumbnail_storage_path || initialData?.thumbnail_url;
+                const newTarget = formData.thumbnail_storage_path || formData.thumbnail_url;
+                if (initialData?._id && oldTarget && oldTarget !== newTarget) {
+                    deleteStorageFileByUrl(oldTarget).catch(() => {});
+                }
                 setSuccess(true);
                 toast.success(initialData ? '매거진 기사가 수정되었습니다.' : '매거진 기사가 등록되었습니다.');
                 setTimeout(onSuccess, 1000);

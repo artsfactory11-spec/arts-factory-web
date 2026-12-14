@@ -172,6 +172,7 @@ export interface FilterParams {
     search?: string;
     artist_id?: string;
     limit?: number;
+    page?: number;
 }
 
 export async function getArtworks(params: FilterParams = {}) {
@@ -259,14 +260,26 @@ export async function getArtworks(params: FilterParams = {}) {
         if (params.sort === 'price_desc') sortOption = { price: -1 };
 
         const safeLimit = Math.min(Math.max(Number(params.limit) || 200, 1), 500);
+        const safePage = Math.max(1, Math.floor(Number(params.page) || 1));
+        const skip = (safePage - 1) * safeLimit;
 
-        const artworks = await Artwork.find(query)
-            .sort(sortOption)
-            .limit(safeLimit)
-            .populate('artist_id', 'name')
-            .lean();
+        const [artworks, totalCount] = await Promise.all([
+            Artwork.find(query)
+                .sort(sortOption)
+                .skip(skip)
+                .limit(safeLimit)
+                .populate('artist_id', 'name')
+                .lean(),
+            Artwork.countDocuments(query),
+        ]);
 
-        return { success: true, artworks: JSON.parse(JSON.stringify(artworks)) };
+        return {
+            success: true,
+            artworks: JSON.parse(JSON.stringify(artworks)),
+            totalCount,
+            page: safePage,
+            hasMore: skip + artworks.length < totalCount,
+        };
     } catch (error: unknown) {
         console.error("Error fetching artworks:", error);
         return { success: false, error: getErrorMessage(error) };
@@ -281,7 +294,7 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
         if (!isValidObjectId(id)) return { success: false, error: "유효하지 않은 작품 ID입니다." };
 
         const existing = await Artwork.findById(id)
-            .select('artist_id status rental_status title ho width height')
+            .select('artist_id status rental_status title ho width height size')
             .lean<{
                 artist_id?: { toString(): string };
                 status?: string;
@@ -290,6 +303,7 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
                 ho?: number;
                 width?: number;
                 height?: number;
+                size?: string;
             } | null>();
         if (!existing) return { success: false, error: "작품을 찾을 수 없습니다." };
 
@@ -313,8 +327,14 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
         for (const field of textFields) {
             if (data[field] !== undefined) {
                 const val = asCleanString(data[field], 5000);
-                if (val !== undefined) updateData[field] = val;
-                else if (field === 'size' && data[field] === '') updateData.size = '';
+                if (field === 'firebase_storage_path') {
+                    // 빈 문자열로 덮어써 required 스키마 검증에 걸리지 않도록 비어있지 않은 경로만 반영
+                    if (val) updateData[field] = val;
+                } else if (val !== undefined) {
+                    updateData[field] = val;
+                } else if (field === 'size' && data[field] === '') {
+                    updateData.size = '';
+                }
             }
         }
 
@@ -332,7 +352,7 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
             }
         }
 
-        // 치수(호수/가로/세로)가 수정되면 size 문자열 자동 재계산
+        // 치수(호수/가로/세로)가 수정되면 size 문자열 자동 재계산 (단, 기존 자유 텍스트 size 보존 지원)
         if (data.ho !== undefined || data.width !== undefined || data.height !== undefined) {
             const nextHo =
                 updateData.ho !== undefined ? Number(updateData.ho) : Number(existing.ho || 0);
@@ -345,7 +365,9 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
             if (nextWidth > 0 && nextHeight > 0) parts.push(`(${nextWidth} x ${nextHeight}cm)`);
             if (parts.length > 0) {
                 updateData.size = parts.join(' ');
-            } else if (data.size === '' || data.size === undefined) {
+            } else if (typeof updateData.size === 'string' && updateData.size.length > 0) {
+                // 전달된 자유 텍스트 size 유지
+            } else if (data.size === '') {
                 updateData.size = '';
             }
         }

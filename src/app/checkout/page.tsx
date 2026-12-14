@@ -222,6 +222,8 @@ function CheckoutContent() {
                             : isCartMode
                             ? checkoutItems.length === 0
                                 ? '장바구니에 담긴 작품이 없습니다. 갤러리에서 원하시는 작품을 먼저 담아 주세요.'
+                                : hasUnavailableCartItem
+                                ? '이미 예약·렌탈·판매 완료된 작품이 포함되어 있습니다. 장바구니에서 해당 작품을 제외하신 뒤 주문을 진행해 주세요.'
                                 : '가격 별도 문의 작품이 포함되어 있습니다. 장바구니에서 정리하신 뒤 주문을 진행해 주세요.'
                             : !artworkId || !singleType
                             ? '선택된 작품 정보가 없습니다. 갤러리에서 원하시는 작품을 먼저 선택해 주세요.'

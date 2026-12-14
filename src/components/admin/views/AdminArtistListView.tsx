@@ -20,6 +20,7 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 import { toggleArtistSpotlight, updatePartnerStatus, deleteArtist } from '@/app/actions/admin';
+import { deleteStorageFileByUrl } from '@/lib/upload';
 import { Check, X, Trash2 } from 'lucide-react';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
 
@@ -140,6 +141,9 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
         try {
             const res = await deleteArtist(user._id);
             if (res.success) {
+                if (res.deletedUrls && res.deletedUrls.length > 0) {
+                    Promise.allSettled(res.deletedUrls.map((u) => deleteStorageFileByUrl(u)));
+                }
                 setUsers(prev => prev.filter(u => u._id !== user._id));
                 toast.success('작가가 삭제되었습니다.');
                 router.refresh();
@@ -163,6 +167,7 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                     return u;
                 }));
                 toast.success(isSpotlight ? '스포트라이트 작가로 지정되었습니다.' : '스포트라이트 지정이 해제되었습니다.');
+                router.refresh();
             } else {
                 toast.error(res.error || '스포트라이트 변경에 실패했습니다.');
             }

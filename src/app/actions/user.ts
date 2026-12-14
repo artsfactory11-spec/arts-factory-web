@@ -110,13 +110,29 @@ export async function applyForPartner(userId: string, data: {
             status: 'pending',
         };
         const material = asCleanString(data.activity_material, 200);
-        if (material) updateFields.activity_material = material;
-        const safeInsta = sanitizeSafeUrl(data.instagram_url);
-        if (safeInsta) updateFields.instagram_url = safeInsta;
-        const safeBlog = sanitizeSafeUrl(data.blog_url);
-        if (safeBlog) updateFields.blog_url = safeBlog;
-        const safeAvatar = sanitizeSafeUrl(data.avatar_url);
-        if (safeAvatar) updateFields.avatar_url = safeAvatar;
+        if (material !== undefined) updateFields.activity_material = material;
+
+        if (data.instagram_url !== undefined) {
+            const safeInsta = sanitizeSafeUrl(data.instagram_url);
+            if (safeInsta === undefined) {
+                return { success: false, error: "인스타그램 링크는 올바른 URL(https://...) 형식으로 입력해 주세요." };
+            }
+            updateFields.instagram_url = safeInsta;
+        }
+        if (data.blog_url !== undefined) {
+            const safeBlog = sanitizeSafeUrl(data.blog_url);
+            if (safeBlog === undefined) {
+                return { success: false, error: "홈페이지/블로그 링크는 올바른 URL(https://...) 형식으로 입력해 주세요." };
+            }
+            updateFields.blog_url = safeBlog;
+        }
+        if (data.avatar_url !== undefined) {
+            const safeAvatar = sanitizeSafeUrl(data.avatar_url);
+            if (safeAvatar === undefined) {
+                return { success: false, error: "대표 이미지 URL 형식이 올바르지 않습니다." };
+            }
+            updateFields.avatar_url = safeAvatar;
+        }
 
         await User.findByIdAndUpdate(
             targetId,
@@ -266,6 +282,14 @@ export async function updateArtistProfile(userId: string, data: {
             }
         }
 
+        const urlFieldLabels: Record<string, string> = {
+            avatar_url: '프로필 이미지',
+            signature_url: '서명 이미지',
+            instagram_url: 'Instagram 링크',
+            youtube_url: 'YouTube 링크',
+            blog_url: 'Blog / Website 링크',
+            tiktok_url: 'TikTok 링크',
+        };
         const urlFields = [
             'avatar_url',
             'signature_url',
@@ -277,7 +301,13 @@ export async function updateArtistProfile(userId: string, data: {
         for (const field of urlFields) {
             if (data[field] !== undefined) {
                 const safe = sanitizeSafeUrl(data[field]);
-                if (safe !== undefined) allowedUpdate[field] = safe;
+                if (safe === undefined) {
+                    return {
+                        success: false,
+                        error: `${urlFieldLabels[field] || field}는 올바른 URL(https://...) 형식으로 입력해 주세요.`,
+                    };
+                }
+                allowedUpdate[field] = safe;
             }
         }
 

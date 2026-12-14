@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
@@ -52,9 +52,14 @@ const ArtworkListView = ({
     const toast = useToast();
     const confirm = useConfirm();
     const [artworks, setArtworks] = useState<IPartnerArtwork[]>([]);
+    const [totalCount, setTotalCount] = useState<number>(0);
+    const [page, setPage] = useState<number>(1);
+    const [hasMore, setHasMore] = useState<boolean>(false);
+    const [loadingMore, setLoadingMore] = useState<boolean>(false);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'rejected'>(initialStatusFilter);
     const [prevInitialStatus, setPrevInitialStatus] = useState(initialStatusFilter);
     if (prevInitialStatus !== initialStatusFilter) {
@@ -64,12 +69,27 @@ const ArtworkListView = ({
     const [deletingId, setDeletingId] = useState<string | null>(null);
 
     useEffect(() => {
+        const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
+
+    useEffect(() => {
         let active = true;
         const fetchArtworks = async () => {
-            const result = await getArtworks({ artist_id: artistId, status: 'all' });
+            const result = await getArtworks({
+                artist_id: artistId,
+                status: statusFilter,
+                search: debouncedSearch || undefined,
+                limit: 50,
+                page: 1,
+            });
             if (!active) return;
             if (result.success) {
-                setArtworks(result.artworks);
+                const items = (result.artworks || []) as IPartnerArtwork[];
+                setArtworks(items);
+                setTotalCount(result.totalCount ?? items.length);
+                setPage(1);
+                setHasMore(Boolean(result.hasMore));
                 setLoadError(null);
             } else {
                 setLoadError(result.error || '작품 목록을 불러오지 못했습니다.');
@@ -80,19 +100,31 @@ const ArtworkListView = ({
         return () => {
             active = false;
         };
-    }, [artistId]);
+    }, [artistId, statusFilter, debouncedSearch]);
 
-    const filteredArtworks = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        return artworks.filter((art) => {
-            const matchStatus = statusFilter === 'all' || art.status === statusFilter;
-            const matchQuery =
-                !q ||
-                art.title.toLowerCase().includes(q) ||
-                (art.category || '').toLowerCase().includes(q);
-            return matchStatus && matchQuery;
+    const handleLoadMore = async () => {
+        if (loadingMore || !hasMore) return;
+        setLoadingMore(true);
+        const nextPage = page + 1;
+        const result = await getArtworks({
+            artist_id: artistId,
+            status: statusFilter,
+            search: debouncedSearch || undefined,
+            limit: 50,
+            page: nextPage,
         });
-    }, [artworks, searchQuery, statusFilter]);
+        if (result.success) {
+            setArtworks((prev) => [...prev, ...(result.artworks || [])]);
+            setTotalCount(result.totalCount ?? totalCount);
+            setPage(nextPage);
+            setHasMore(Boolean(result.hasMore));
+        } else {
+            toast.error(result.error || '추가 작품을 불러오지 못했습니다.');
+        }
+        setLoadingMore(false);
+    };
+
+    const filteredArtworks = artworks;
 
     const handleDelete = async (art: IPartnerArtwork) => {
         const ok = await confirm({
@@ -316,6 +348,22 @@ const ArtworkListView = ({
                                 ))}
                             </tbody>
                         </table>
+                        {hasMore && (
+                            <div className="p-5 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-gray-50/40">
+                                <span className="text-xs font-bold text-gray-600">
+                                    현재 {artworks.length.toLocaleString()} / 전체 {totalCount.toLocaleString()}점 표시 중
+                                </span>
+                                <button
+                                    type="button"
+                                    disabled={loadingMore}
+                                    onClick={handleLoadMore}
+                                    className="px-6 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 disabled:opacity-50 inline-flex items-center gap-2 transition-colors"
+                                >
+                                    {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                    더 불러오기
+                                </button>
+                            </div>
+                        )}
                     </div>
                 )}
             </div>

@@ -130,16 +130,22 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
                                 </tr>
                             ) : (
                                 filteredNotices.map((n) => {
-                                    const now = new Date();
-                                    const start = new Date(n.startDate);
-                                    const end = new Date(n.endDate);
+                                    // 공개 공지(getActiveNotices)와 동일하게 KST 오늘 날짜 문자열(YYYY-MM-DD) 기준으로 비교
+                                    const todayKstYmd = new Intl.DateTimeFormat('en-CA', {
+                                        timeZone: 'Asia/Seoul',
+                                        year: 'numeric',
+                                        month: '2-digit',
+                                        day: '2-digit',
+                                    }).format(new Date());
+                                    const startYmd = new Date(n.startDate).toISOString().slice(0, 10);
+                                    const endYmd = new Date(n.endDate).toISOString().slice(0, 10);
                                     let status = { label: '대기', color: 'bg-blue-50 text-blue-600' };
 
                                     if (!n.isActive) {
                                         status = { label: '비활성', color: 'bg-gray-100 text-gray-600' };
-                                    } else if (now >= start && now <= end) {
+                                    } else if (todayKstYmd >= startYmd && todayKstYmd <= endYmd) {
                                         status = { label: '진행중', color: 'bg-green-50 text-green-600 animate-pulse' };
-                                    } else if (now > end) {
+                                    } else if (todayKstYmd > endYmd) {
                                         status = { label: '종료', color: 'bg-red-50 text-red-600' };
                                     }
 
@@ -162,9 +168,9 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
                                             </td>
                                             <td className="px-6 py-4">
                                                 <div className="flex flex-col gap-1">
-                                                    <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-gray-700">
+                                                    <div className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-gray-700 font-mono">
                                                         <Calendar className="w-3 h-3 text-gray-500" />
-                                                        {new Date(n.startDate).toLocaleDateString()} ~ {new Date(n.endDate).toLocaleDateString()}
+                                                        {startYmd} ~ {endYmd}
                                                     </div>
                                                 </div>
                                             </td>

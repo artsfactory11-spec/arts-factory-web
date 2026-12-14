@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Upload, X, Save, Calendar, AlertCircle } from 'lucide-react';
 import { upsertNotice } from '@/app/actions/notice';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
@@ -31,6 +31,21 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
     const [uploading, setUploading] = useState(false);
     const [pendingDeleteTargets, setPendingDeleteTargets] = useState<string[]>([]);
     const [newlyUploadedTargets, setNewlyUploadedTargets] = useState<string[]>([]);
+    const newlyUploadedRef = useRef<string[]>([]);
+    const savedRef = useRef(false);
+
+    useEffect(() => {
+        newlyUploadedRef.current = newlyUploadedTargets;
+    }, [newlyUploadedTargets]);
+
+    // 저장하지 않고 다른 사이드바 탭 등으로 언마운트 이탈 시 임시 업로드 파일 자동 정리
+    useEffect(() => {
+        return () => {
+            if (!savedRef.current && newlyUploadedRef.current.length > 0) {
+                Promise.allSettled(newlyUploadedRef.current.map((target) => deleteStorageFileByUrl(target)));
+            }
+        };
+    }, []);
 
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = e.target.files;
@@ -78,9 +93,6 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
     };
 
     const handleCancelBack = () => {
-        if (newlyUploadedTargets.length > 0) {
-            Promise.allSettled(newlyUploadedTargets.map(target => deleteStorageFileByUrl(target)));
-        }
         onBack();
     };
 
@@ -103,6 +115,7 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
             images: formData.images,
         });
         if (res.success) {
+            savedRef.current = true;
             if (pendingDeleteTargets.length > 0) {
                 Promise.allSettled(pendingDeleteTargets.map(target => deleteStorageFileByUrl(target)));
             }

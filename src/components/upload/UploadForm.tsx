@@ -189,14 +189,20 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
             const computedSizeParts: string[] = [];
             if (numHo > 0) computedSizeParts.push(`${numHo}호`);
             if (numWidth > 0 && numHeight > 0) computedSizeParts.push(`(${numWidth} x ${numHeight}cm)`);
-            const computedSize = computedSizeParts.length > 0 ? computedSizeParts.join(' ') : '';
+            const hadInitialNumericDims = Boolean(
+                Number(initialData?.ho) > 0 || Number(initialData?.width) > 0 || Number(initialData?.height) > 0
+            );
+            const computedSize =
+                computedSizeParts.length > 0
+                    ? computedSizeParts.join(' ')
+                    : isEdit && !hadInitialNumericDims && initialData?.size
+                    ? initialData.size
+                    : '';
 
-            const payload = {
+            const basePayload = {
                 ...formData,
                 size: computedSize,
                 artist_id: artistId,
-                firebase_image_url: downloadURL,
-                firebase_storage_path: storagePath,
                 price: parsePriceInput(formData.price),
                 rental_price: parsePriceInput(formData.rental_price),
                 width: numWidth,
@@ -206,8 +212,20 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
 
             const prevStorageTarget = initialData?.firebase_storage_path || initialData?.firebase_image_url;
             const result = isEdit && initialData?._id
-                ? await updateArtwork(initialData._id, payload)
-                : await createArtwork(payload);
+                ? await updateArtwork(initialData._id, {
+                      ...basePayload,
+                      ...(file
+                          ? {
+                                firebase_image_url: downloadURL,
+                                firebase_storage_path: storagePath,
+                            }
+                          : {}),
+                  })
+                : await createArtwork({
+                      ...basePayload,
+                      firebase_image_url: downloadURL,
+                      firebase_storage_path: storagePath,
+                  });
 
             if (result.success) {
                 if (isEdit && file && prevStorageTarget && prevStorageTarget !== storagePath && prevStorageTarget !== downloadURL) {

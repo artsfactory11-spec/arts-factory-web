@@ -22,36 +22,43 @@ interface WishlistContextValue {
 
 const WishlistContext = createContext<WishlistContextValue | null>(null);
 
+const EMPTY_SET = new Set<string>();
+
 export function WishlistProvider({ children }: { children: React.ReactNode }) {
     const { data: session, status } = useSession();
     const router = useRouter();
     const guestIds = useGuestWishlistIds();
-    const [memberIds, setMemberIds] = useState<Set<string>>(new Set());
-    const [memberReady, setMemberReady] = useState(false);
+    const [memberState, setMemberState] = useState<{ userId: string | null; ids: Set<string> }>({
+        userId: null,
+        ids: EMPTY_SET,
+    });
     const syncedUserIdRef = useRef<string | null>(null);
 
+    const currentUserId = status === 'authenticated' && session?.user?.id ? session.user.id : null;
+    const isAuthenticated = Boolean(currentUserId);
+    const memberReady = isAuthenticated && memberState.userId === currentUserId;
+    const memberIds = memberReady ? memberState.ids : EMPTY_SET;
+
     const refresh = useCallback(async () => {
-        if (status !== 'authenticated' || !session?.user?.id) {
-            setMemberIds(new Set());
-            setMemberReady(false);
+        if (!currentUserId) {
+            setMemberState({ userId: null, ids: EMPTY_SET });
             return;
         }
         const res = await getMyWishlistIds();
         if (res.success) {
-            setMemberIds(new Set(res.ids));
-            setMemberReady(true);
+            setMemberState({ userId: currentUserId, ids: new Set(res.ids) });
         }
-    }, [status, session?.user?.id]);
+    }, [currentUserId]);
 
     useEffect(() => {
         if (status === 'unauthenticated') {
             syncedUserIdRef.current = null;
             return;
         }
-        if (status !== 'authenticated' || !session?.user?.id) return;
-        if (syncedUserIdRef.current === session.user.id) return;
+        if (!currentUserId) return;
+        if (syncedUserIdRef.current === currentUserId) return;
 
-        syncedUserIdRef.current = session.user.id;
+        syncedUserIdRef.current = currentUserId;
         let cancelled = false;
 
         (async () => {
@@ -68,8 +75,7 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
                 }
                 const idsRes = await getMyWishlistIds();
                 if (!cancelled && idsRes.success) {
-                    setMemberIds(new Set(idsRes.ids));
-                    setMemberReady(true);
+                    setMemberState({ userId: currentUserId, ids: new Set(idsRes.ids) });
                 }
             } catch {
                 // ignore network error
@@ -79,9 +85,7 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
         return () => {
             cancelled = true;
         };
-    }, [status, session?.user?.id, router]);
-
-    const isAuthenticated = status === 'authenticated' && Boolean(session?.user?.id);
+    }, [status, currentUserId, router]);
 
     const isWished = useCallback(
         (artworkId: string, fallback?: boolean) => {
@@ -98,41 +102,43 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
 
     const toggle = useCallback(
         async (artworkId: string) => {
-            if (!isAuthenticated) {
+            if (!currentUserId) {
                 const added = toggleGuestWishlistId(artworkId);
                 return { success: true, isWished: added };
             }
 
             const prevHad = memberIds.has(artworkId);
-            setMemberIds((prev) => {
-                const next = new Set(prev);
+            setMemberState((prev) => {
+                const base = prev.userId === currentUserId ? prev.ids : EMPTY_SET;
+                const next = new Set(base);
                 if (prevHad) next.delete(artworkId);
                 else next.add(artworkId);
-                return next;
+                return { userId: currentUserId, ids: next };
             });
-            setMemberReady(true);
 
             const res = await toggleWishlist(artworkId);
             if (!res.success) {
-                setMemberIds((prev) => {
-                    const next = new Set(prev);
+                setMemberState((prev) => {
+                    const base = prev.userId === currentUserId ? prev.ids : EMPTY_SET;
+                    const next = new Set(base);
                     if (prevHad) next.add(artworkId);
                     else next.delete(artworkId);
-                    return next;
+                    return { userId: currentUserId, ids: next };
                 });
                 return { success: false, isWished: prevHad, error: res.error || '처리 실패' };
             }
 
             const authoritative = Boolean(res.isWished);
-            setMemberIds((prev) => {
-                const next = new Set(prev);
+            setMemberState((prev) => {
+                const base = prev.userId === currentUserId ? prev.ids : EMPTY_SET;
+                const next = new Set(base);
                 if (authoritative) next.add(artworkId);
                 else next.delete(artworkId);
-                return next;
+                return { userId: currentUserId, ids: next };
             });
             return { success: true, isWished: authoritative };
         },
-        [isAuthenticated, memberIds]
+        [currentUserId, memberIds]
     );
 
     const count = isAuthenticated ? memberIds.size : guestIds.length;

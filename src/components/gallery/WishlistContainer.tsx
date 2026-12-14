@@ -5,8 +5,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Trash2, ShoppingBag, Heart, ChevronRight, LogIn, Plus } from 'lucide-react';
-import { toggleWishlist, getArtworksByIds } from '@/app/actions/wishlist';
-import { removeGuestWishlistId, useGuestWishlistIds } from '@/lib/guest-wishlist';
+import { getArtworksByIds } from '@/app/actions/wishlist';
+import { useGuestWishlistIds } from '@/lib/guest-wishlist';
+import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
 import { useToast } from '@/components/common/UIProvider';
 
@@ -33,10 +34,18 @@ export default function WishlistContainer({
 }) {
     const toast = useToast();
     const { addItem, isInCart } = useCart();
+    const { toggle: toggleWish } = useWishlist();
     const guestIds = useGuestWishlistIds();
     const [wishlist, setWishlist] = useState<WishlistItem[]>(initialWishlist);
+    const [prevInitialWishlist, setPrevInitialWishlist] = useState<WishlistItem[]>(initialWishlist);
     const [guestLoading, setGuestLoading] = useState<boolean>(isGuest);
     const [isRemoving, setIsRemoving] = useState<string | null>(null);
+
+    // 로그인 직후 비회원 위시리스트 병합(router.refresh)으로 도착한 최신 SSR 목록 동기화
+    if (!isGuest && prevInitialWishlist !== initialWishlist) {
+        setPrevInitialWishlist(initialWishlist);
+        setWishlist(initialWishlist);
+    }
 
     const guestIdsKey = guestIds.join(',');
 
@@ -80,15 +89,14 @@ export default function WishlistContainer({
 
     const handleRemove = async (id: string) => {
         setIsRemoving(id);
-        if (isGuest) {
-            removeGuestWishlistId(id);
-            setWishlist((prev) => prev.filter((item) => item._id !== id));
-            setIsRemoving(null);
-            return;
-        }
-        const res = await toggleWishlist(id);
-        if (res.success && !res.isWished) {
-            setWishlist((prev) => prev.filter((item) => item._id !== id));
+        const res = await toggleWish(id);
+        if (res.success) {
+            if (!res.isWished) {
+                setWishlist((prev) => prev.filter((item) => item._id !== id));
+                toast.success('위시리스트에서 제외했습니다.');
+            }
+        } else {
+            toast.error(res.error || '위시리스트 삭제에 실패했습니다.');
         }
         setIsRemoving(null);
     };

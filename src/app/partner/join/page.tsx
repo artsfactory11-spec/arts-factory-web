@@ -18,10 +18,11 @@ function normalizeUrl(raw: string): string {
 
 export default function PartnerJoinPage() {
     const router = useRouter();
-    const { data: session, status: authStatus } = useSession();
+    const { data: session, status: authStatus, update: updateSession } = useSession();
     const [loading, setLoading] = useState(false);
     const [uploadingPhoto, setUploadingPhoto] = useState(false);
     const [avatarUrl, setAvatarUrl] = useState('');
+    const [initialAvatarUrl, setInitialAvatarUrl] = useState('');
     const [prefill, setPrefill] = useState({
         specialty: '',
         region: '',
@@ -61,7 +62,10 @@ export default function PartnerJoinPage() {
                 blog_url: a.blog_url || '',
                 bio: a.artist_bio || '',
             });
-            if (a.avatar_url) setAvatarUrl(a.avatar_url);
+            if (a.avatar_url) {
+                setAvatarUrl(a.avatar_url);
+                setInitialAvatarUrl(a.avatar_url);
+            }
         });
         return () => {
             active = false;
@@ -102,12 +106,16 @@ export default function PartnerJoinPage() {
             artist_bio: (formData.get('bio') as string) || '',
             instagram_url: normalizeUrl((formData.get('instagram_url') as string) || ''),
             blog_url: normalizeUrl((formData.get('blog_url') as string) || ''),
-            avatar_url: avatarUrl || undefined,
+            avatar_url: avatarUrl,
         };
 
         const res = await applyForPartner(session.user.id, data);
         if (res.success) {
+            if (initialAvatarUrl && initialAvatarUrl !== avatarUrl) {
+                deleteStorageFileByUrl(initialAvatarUrl).catch(() => {});
+            }
             setSuccess(true);
+            updateSession().catch(() => {});
         } else {
             setError(res.error || '신청 중 오류가 발생했습니다.');
         }
@@ -313,7 +321,10 @@ export default function PartnerJoinPage() {
                                         onClick={() => {
                                             const prev = avatarUrl;
                                             setAvatarUrl('');
-                                            if (prev) deleteStorageFileByUrl(prev).catch(() => {});
+                                            // 기존 DB 저장 이미지는 신청서 제출 성공 시에만 MinIO에서 삭제(중도 이탈 시 404 방지)
+                                            if (prev && prev !== initialAvatarUrl) {
+                                                deleteStorageFileByUrl(prev).catch(() => {});
+                                            }
                                         }}
                                         aria-label="첨부 이미지 제거"
                                         className="absolute -top-2 -right-2 w-7 h-7 rounded-full bg-black text-white flex items-center justify-center shadow"

@@ -69,12 +69,29 @@ export async function updateSettings(data: Record<string, unknown>) {
 
         if (data.snsLinks && typeof data.snsLinks === 'object' && !Array.isArray(data.snsLinks)) {
             const sns = data.snsLinks as Record<string, unknown>;
-            updateData.snsLinks = {
-                instagram: sanitizeSafeUrl(sns.instagram) ?? '',
-                youtube: sanitizeSafeUrl(sns.youtube) ?? '',
-                blog: sanitizeSafeUrl(sns.blog) ?? '',
-                kakaotalk: sanitizeSafeUrl(sns.kakaotalk) ?? '',
+            const snsLabels: Record<string, string> = {
+                instagram: '인스타그램 링크',
+                youtube: '유튜브 링크',
+                blog: '네이버 블로그/웹사이트 링크',
+                kakaotalk: '카카오톡 채널 링크',
             };
+            const sanitizedSns: Record<string, string> = {};
+            for (const key of ['instagram', 'youtube', 'blog', 'kakaotalk'] as const) {
+                const raw = sns[key];
+                if (raw === undefined || raw === null || String(raw).trim() === '') {
+                    sanitizedSns[key] = '';
+                } else {
+                    const safe = sanitizeSafeUrl(raw);
+                    if (safe === undefined) {
+                        return {
+                            success: false,
+                            error: `${snsLabels[key]}는 올바른 URL(https://...) 형식으로 입력해 주세요.`,
+                        };
+                    }
+                    sanitizedSns[key] = safe;
+                }
+            }
+            updateData.snsLinks = sanitizedSns;
         }
 
         const existing = await Settings.findOne({}).select('_id').lean<{ _id: unknown } | null>();

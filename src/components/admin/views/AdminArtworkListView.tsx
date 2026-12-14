@@ -201,6 +201,7 @@ const AdminArtworkListView = ({
                 toast.error(res.error || '렌탈 상태 변경에 실패했습니다.');
             } else {
                 toast.success('작품 거래/렌탈 상태가 변경되었습니다.');
+                router.refresh();
             }
         } catch (error) {
             console.error(error);
@@ -216,6 +217,7 @@ const AdminArtworkListView = ({
         if (res.success) {
             setArtworks((prev) => prev.map((art) => (art._id === id ? { ...art, isCurated } : art)));
             toast.success(isCurated ? '큐레이션 추천 작품으로 지정했습니다.' : '추천 지정을 해제했습니다.');
+            router.refresh();
         } else {
             toast.error(res.error || '추천 상태 변경에 실패했습니다.');
         }
@@ -238,8 +240,15 @@ const AdminArtworkListView = ({
                 if (target) {
                     await deleteStorageFileByUrl(target);
                 }
-                setArtworks((prev) => prev.filter((art) => art._id !== artwork._id));
-                setTotalCount((c) => Math.max(0, c - 1));
+                const remainingOnPage = artworks.filter((art) => art._id !== artwork._id);
+                const nextTotal = Math.max(0, totalCount - 1);
+                const nextTotalPages = Math.max(1, Math.ceil(nextTotal / 50));
+                setArtworks(remainingOnPage);
+                setTotalCount(nextTotal);
+                setTotalPages(nextTotalPages);
+                if (remainingOnPage.length === 0 && page > 1) {
+                    setPage((p) => Math.max(1, p - 1));
+                }
                 toast.success('작품이 삭제되었습니다.');
                 router.refresh();
             } else {

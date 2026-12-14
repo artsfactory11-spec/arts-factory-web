@@ -60,7 +60,7 @@ export async function updateSubscriptionStatus(
         } | null>();
         if (!currentSub) return { success: false, error: "구독 정보를 찾을 수 없습니다." };
 
-        if (status === 'active' && currentSub.status !== 'active' && currentSub.artwork_id) {
+        if ((status === 'active' || status === 'overdue') && currentSub.status !== 'active' && currentSub.status !== 'overdue' && currentSub.artwork_id) {
             const [artworkDoc, conflictSub] = await Promise.all([
                 Artwork.findById(currentSub.artwork_id).select('rental_status').lean<{ rental_status?: string } | null>(),
                 Subscription.findOne({
@@ -87,10 +87,27 @@ export async function updateSubscriptionStatus(
         if (!sub) return { success: false, error: "구독 정보를 찾을 수 없습니다." };
 
         if (status === 'cancelled' || status === 'ended') {
-            await Artwork.findByIdAndUpdate(sub.artwork_id, {
-                $set: { rental_status: 'available' },
-            });
-        } else if (status === 'active') {
+            // 기존에 실제 점유 상태(active/overdue)였던 구독이 종료/해지되고,
+            // 타 활성 구독이 없으며 작품이 판매 완료(sold)가 아닐 때만 available로 복구
+            const wasOccupying = currentSub.status === 'active' || currentSub.status === 'overdue';
+            if (wasOccupying && sub.artwork_id) {
+                const [otherActiveSub, artworkDoc] = await Promise.all([
+                    Subscription.findOne({
+                        _id: { $ne: subscriptionId },
+                        artwork_id: sub.artwork_id,
+                        status: { $in: ['active', 'overdue'] },
+                    })
+                        .select('_id')
+                        .lean(),
+                    Artwork.findById(sub.artwork_id).select('rental_status').lean<{ rental_status?: string } | null>(),
+                ]);
+                if (!otherActiveSub && artworkDoc?.rental_status !== 'sold') {
+                    await Artwork.findByIdAndUpdate(sub.artwork_id, {
+                        $set: { rental_status: 'available' },
+                    });
+                }
+            }
+        } else if (status === 'active' || status === 'overdue') {
             await Artwork.findByIdAndUpdate(sub.artwork_id, {
                 $set: { rental_status: 'rented' },
             });
@@ -123,6 +140,26 @@ export async function recordSubscriptionDeposit(
 
         const sub = await Subscription.findById(subscriptionId);
         if (!sub) return { success: false, error: "구독 정보를 찾을 수 없습니다." };
+
+        // 비활성/종료/취소 상태에서 월 입금으로 재활성화되는 경우 타 고객 대여·판매 충돌 검증
+        if (sub.status !== 'active' && sub.status !== 'overdue' && sub.artwork_id) {
+            const [artworkDoc, conflictSub] = await Promise.all([
+                Artwork.findById(sub.artwork_id).select('rental_status').lean<{ rental_status?: string } | null>(),
+                Subscription.findOne({
+                    _id: { $ne: subscriptionId },
+                    artwork_id: sub.artwork_id,
+                    status: { $in: ['active', 'overdue'] },
+                })
+                    .select('_id')
+                    .lean(),
+            ]);
+            if (artworkDoc?.rental_status === 'sold' || artworkDoc?.rental_status === 'processing' || conflictSub) {
+                return {
+                    success: false,
+                    error: "해당 작품은 이미 판매 완료되었거나 다른 고객에게 대여/예약 중이어서 입금 재활성화가 불가합니다.",
+                };
+            }
+        }
 
         const now = new Date();
         const paidAmount =
@@ -194,6 +231,26 @@ export async function extendSubscriptionPeriod(subscriptionId: string, months: n
 
         const sub = await Subscription.findById(subscriptionId);
         if (!sub) return { success: false, error: "구독 정보를 찾을 수 없습니다." };
+
+        // 비활성/종료/취소 상태에서 월 입금으로 재활성화되는 경우 타 고객 대여·판매 충돌 검증
+        if (sub.status !== 'active' && sub.status !== 'overdue' && sub.artwork_id) {
+            const [artworkDoc, conflictSub] = await Promise.all([
+                Artwork.findById(sub.artwork_id).select('rental_status').lean<{ rental_status?: string } | null>(),
+                Subscription.findOne({
+                    _id: { $ne: subscriptionId },
+                    artwork_id: sub.artwork_id,
+                    status: { $in: ['active', 'overdue'] },
+                })
+                    .select('_id')
+                    .lean(),
+            ]);
+            if (artworkDoc?.rental_status === 'sold' || artworkDoc?.rental_status === 'processing' || conflictSub) {
+                return {
+                    success: false,
+                    error: "해당 작품은 이미 판매 완료되었거나 다른 고객에게 대여/예약 중이어서 입금 재활성화가 불가합니다.",
+                };
+            }
+        }
 
         const now = new Date();
         const baseEnd = sub.end_date && new Date(sub.end_date) > now

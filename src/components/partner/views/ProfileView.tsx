@@ -25,9 +25,16 @@ import {
 } from 'lucide-react';
 import { updateArtistProfile, getArtistProfileById } from '@/app/actions/user';
 
-function normalizeUrlInput(raw: string): string {
+function normalizeUrlInput(raw: string, platform?: 'instagram' | 'youtube' | 'tiktok'): string {
     const trimmed = raw.trim();
     if (!trimmed) return '';
+    if (trimmed.startsWith('@')) {
+        const handle = trimmed.replace(/^@+/, '').trim();
+        if (!handle) return '';
+        if (platform === 'instagram') return `https://instagram.com/${handle}`;
+        if (platform === 'youtube') return `https://youtube.com/@${handle}`;
+        if (platform === 'tiktok') return `https://www.tiktok.com/@${handle}`;
+    }
     if (/^https?:\/\//i.test(trimmed)) return trimmed;
     return `https://${trimmed}`;
 }
@@ -207,10 +214,10 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
         setSaving(true);
         setError('');
         try {
-            const normalizedInsta = normalizeUrlInput(profile.instagram);
-            const normalizedYoutube = normalizeUrlInput(profile.youtube);
+            const normalizedInsta = normalizeUrlInput(profile.instagram, 'instagram');
+            const normalizedYoutube = normalizeUrlInput(profile.youtube, 'youtube');
             const normalizedBlog = normalizeUrlInput(profile.blog);
-            const normalizedTiktok = normalizeUrlInput(profile.tiktok);
+            const normalizedTiktok = normalizeUrlInput(profile.tiktok, 'tiktok');
 
             const res = await updateArtistProfile(artistId, {
                 name: profile.name,

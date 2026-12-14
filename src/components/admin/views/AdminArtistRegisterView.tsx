@@ -2,7 +2,7 @@
 
 
 import React, { useState, useRef, useEffect } from 'react';
-import { uploadImageAsWebP } from '@/lib/upload';
+import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import Image from 'next/image';
 import {
     User,
@@ -88,6 +88,21 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
         if (error) setError(null);
     };
 
+    const uploadedTempRef = useRef<{ avatar?: string; signature?: string }>({});
+    const savedRef = useRef(false);
+
+    useEffect(() => {
+        const temp = uploadedTempRef;
+        return () => {
+            if (!savedRef.current) {
+                const targets = [temp.current.avatar, temp.current.signature].filter(Boolean) as string[];
+                if (targets.length > 0) {
+                    Promise.allSettled(targets.map((u) => deleteStorageFileByUrl(u)));
+                }
+            }
+        };
+    }, []);
+
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, type: 'avatar' | 'signature') => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -104,6 +119,12 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
                 maxSizeMB: 0.5,
                 maxWidthOrHeight: 800,
             });
+
+            const prevTemp = uploadedTempRef.current[type];
+            if (prevTemp && prevTemp !== downloadURL) {
+                deleteStorageFileByUrl(prevTemp).catch(() => {});
+            }
+            uploadedTempRef.current[type] = downloadURL;
 
             if (type === 'avatar') setAvatarPreview(downloadURL);
             else setSignaturePreview(downloadURL);
@@ -142,6 +163,13 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
             }
 
             if (res && res.success) {
+                savedRef.current = true;
+                if (isEdit && initialData?.avatar_url && initialData.avatar_url !== formData.avatar_url) {
+                    deleteStorageFileByUrl(initialData.avatar_url).catch(() => {});
+                }
+                if (isEdit && initialData?.signature_url && initialData.signature_url !== formData.signature_url) {
+                    deleteStorageFileByUrl(initialData.signature_url).catch(() => {});
+                }
                 setSuccess(true);
                 if (onSuccess) {
                     setTimeout(() => onSuccess(), 1000);

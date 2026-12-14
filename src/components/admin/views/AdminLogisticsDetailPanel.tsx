@@ -708,7 +708,12 @@ ${companyName} 아트물류 전담팀입니다.
         `[아츠팩토리 아트물류] 확정 견적서 안내 (${quote.quote_number})`
     )}&body=${encodeURIComponent(adminReply || '')}`;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Seoul',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
 
     return (
         <div className="space-y-8 animate-in fade-in duration-300">

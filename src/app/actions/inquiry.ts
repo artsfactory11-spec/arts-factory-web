@@ -99,11 +99,18 @@ export async function createInquiry(data: {
 
         // 작가에게 고객 연락처/이름을 제외한 비식별 문의 접수 요약 알림 발송
         if (resolvedArtistId) {
+            const isArtistCollab = !artworkId && type === 'general';
+            const artistTypeLabel =
+                type === 'purchase' ? '구매' : type === 'rental' ? '렌탈' : '협업·일반';
             await createNotificationInternal({
                 recipient_id: resolvedArtistId,
                 type: 'inquiry',
-                title: `작품 ${typeLabel} 문의가 접수되었습니다.`,
-                message: `작가님 작품에 대한 ${typeLabel} 문의가 접수되어 전담 큐레이터가 상담을 진행 중입니다.`,
+                title: isArtistCollab
+                    ? '작가 협업·섭외 문의가 접수되었습니다.'
+                    : `작품 ${artistTypeLabel} 문의가 접수되었습니다.`,
+                message: isArtistCollab
+                    ? '작가님께 협업·섭외 문의가 접수되어 전담 큐레이터가 상담을 진행 중입니다.'
+                    : `작가님 작품에 대한 ${artistTypeLabel} 문의가 접수되어 전담 큐레이터가 상담을 진행 중입니다.`,
                 link: '/partner',
             });
         }
