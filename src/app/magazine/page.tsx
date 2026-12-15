@@ -10,6 +10,9 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
     title: '매거진 · 소식',
     description: '예술공장(Arts Factory)이 전하는 현대 미술 아티스트 인터뷰, 전시 소식 및 공식 공지사항을 확인하세요.',
+    alternates: {
+        canonical: '/magazine',
+    },
     openGraph: {
         title: 'ARTS FACTORY | 매거진 · 소식',
         description: '예술공장이 전하는 예술가들의 이야기와 동시대 미술의 새로운 흐름',
@@ -71,7 +74,7 @@ export default async function MagazinePage({ searchParams }: Props) {
     return (
         <main className="min-h-screen bg-white">
             {/* Premium Header */}
-            <header className="pt-24 sm:pt-32 pb-12 px-6 lg:px-12 bg-surface">
+            <header className="pt-10 sm:pt-14 pb-12 px-6 lg:px-12 bg-surface">
                 <div className="max-w-7xl mx-auto">
                     <div className="flex flex-col md:flex-row md:items-end justify-between gap-8">
                         <div>

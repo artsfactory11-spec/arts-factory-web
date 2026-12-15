@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
-import imageCompression from 'browser-image-compression';
 import { createArtwork, updateArtwork } from '@/app/actions/artwork';
 import { ChevronDown, CheckCircle2, Loader2, Upload, User, ArrowLeft, ImageIcon } from 'lucide-react';
 import Image from 'next/image';
@@ -103,6 +102,7 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
             if (preview) URL.revokeObjectURL(preview);
 
             try {
+                const { default: imageCompression } = await import('browser-image-compression');
                 const previewOptions = {
                     maxSizeMB: 0.5,
                     maxWidthOrHeight: 800,

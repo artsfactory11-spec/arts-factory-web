@@ -8,6 +8,9 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
     title: '전체 컬렉션 (갤러리)',
     description: '아트팩토리가 큐레이션한 현대 미술 원화 작품을 장르, 스타일, 호수, 가격대별로 탐색하고 구매 및 렌탈하실 수 있습니다.',
+    alternates: {
+        canonical: '/gallery',
+    },
     openGraph: {
         title: 'ARTS FACTORY | 전체 컬렉션',
         description: '엄선된 현대 미술 원화 작품 전체 컬렉션',
@@ -69,7 +72,7 @@ export default async function GalleryPage({ searchParams }: Props) {
     const pagination = res.pagination || { currentPage: 1, totalPages: 1, totalCount: 0, hasMore: false };
 
     return (
-        <main className="min-h-screen bg-white pt-16 sm:pt-20 pb-20">
+        <main className="min-h-screen bg-white pt-8 sm:pt-10 pb-20">
             <div className="max-w-7xl mx-auto px-6 lg:px-12">
                 <header className="mb-10">
                     <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-3 block">아카이브</span>

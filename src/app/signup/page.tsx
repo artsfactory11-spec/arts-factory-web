@@ -61,7 +61,7 @@ function SignUpForm() {
         }
 
         setLoading(true);
-        const res = await registerUser({ name, email, password });
+        const res = await registerUser({ name, email, password, agreedTerms, agreedPrivacy });
         if (res.success) {
             // 가입 즉시 자동 로그인 후 원래 가려던 페이지(callbackUrl)로 이동
             const signInRes = await signIn('credentials', {

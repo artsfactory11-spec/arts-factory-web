@@ -39,6 +39,8 @@ interface CreateOrderParams {
         zipCode: string;
     };
     save_address?: boolean;
+    agreed_terms?: boolean;
+    agreed_privacy?: boolean;
 }
 
 async function resolveBankInfo() {
@@ -110,6 +112,10 @@ export async function createOrder(params: CreateOrderParams) {
         const detailAddress = asCleanString(params.shipping_address?.detailAddress, 200) ?? '';
         const zipCode = asCleanString(params.shipping_address?.zipCode, 20);
         const guestEmail = asCleanString(params.guest_email, 200)?.toLowerCase() || '';
+
+        if (params.agreed_terms !== true || params.agreed_privacy !== true) {
+            return { success: false, error: "구매·렌탈 이용약관 및 개인정보 수집·이용에 모두 동의해 주세요." };
+        }
 
         if (!depositorName || !recipient || !phone || !address || !zipCode) {
             return { success: false, error: "입금자명과 배송지 필수 항목을 모두 입력해 주세요." };

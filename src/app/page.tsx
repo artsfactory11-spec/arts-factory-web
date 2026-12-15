@@ -1,5 +1,6 @@
 export const revalidate = 60;
 
+import type { Metadata } from "next";
 import dbConnect from "@/lib/mongodb";
 import Artwork from "@/models/Artwork";
 import User from "@/models/User";
@@ -12,6 +13,14 @@ import { ArrowUpRight, MousePointer2, Star, Heart, Truck } from 'lucide-react';
 import { ArtHeroWrapper, RevealSection, ParallaxText } from "@/components/home/AnimatedHome";
 import NoticeModal from "@/components/home/NoticeModal";
 import ArtworkSlider from "@/components/home/ArtworkSlider";
+import { fetchActiveNoticesServer } from "@/lib/queries";
+import { getSiteBaseUrl, safeJsonLd } from "@/lib/jsonld";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 // --- Data Fetching Components ---
 
@@ -405,10 +414,33 @@ async function MagazineSection() {
   );
 }
 
-export default function Home() {
+export default async function Home() {
+  const activeNotices = await fetchActiveNoticesServer();
+  const baseUrl = getSiteBaseUrl();
+  const organizationJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: "ARTS FACTORY (주식회사 아츠팩토리 · 예술공장)",
+    url: baseUrl,
+    logo: `${baseUrl}/opengraph-image.png`,
+    telephone: "+82-62-224-0801",
+    email: "artsfactory@hanmail.net",
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: "예술길 31-7 (궁동 51-1)",
+      addressLocality: "동구",
+      addressRegion: "광주광역시",
+      addressCountry: "KR",
+    },
+  };
+
   return (
     <main className="min-h-screen bg-surface text-charcoal grain overflow-x-hidden">
-      <NoticeModal />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(organizationJsonLd) }}
+      />
+      <NoticeModal initialNotices={activeNotices} />
       {/* 프리미엄 히어로 섹션 (첫 화면 대표 작품 + 듀얼 CTA) */}
       <ArtHeroWrapper stats={{ artworks: 0, artists: 0 }}>
         <div className="flex items-center gap-6 mb-8 lg:mb-10">

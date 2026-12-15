@@ -11,6 +11,9 @@ export const revalidate = 60;
 export const metadata: Metadata = {
     title: "소개",
     description: "아트팩토리(예술공장)의 철학과 큐레이션 가치, 현대 미술 렌탈·소장 및 전문 아트물류 서비스를 소개합니다.",
+    alternates: {
+        canonical: "/about",
+    },
 };
 
 export default async function AboutPage() {
@@ -47,7 +50,7 @@ export default async function AboutPage() {
     return (
         <main className="min-h-screen bg-white">
             {/* Hero Section */}
-            <section className="pt-24 sm:pt-28 pb-24 sm:pb-32 px-6 lg:px-12 bg-surface overflow-hidden relative">
+            <section className="pt-10 sm:pt-14 pb-24 sm:pb-32 px-6 lg:px-12 bg-surface overflow-hidden relative">
                 <div className="max-w-7xl mx-auto relative z-10">
                     <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-6 block">아트팩토리 소개</span>
                     <h1 className="text-5xl sm:text-7xl lg:text-[120px] font-serif font-light tracking-tighter leading-[0.9] italic mb-10">

@@ -12,7 +12,7 @@ import {
     DEFAULT_LOGISTICS_CONSULT_PHONE,
     LogisticsPricingConfig,
 } from "@/lib/logistics-pricing";
-import { getKstMonthStartUtc } from "@/lib/kst";
+import { getKstMonthStartUtc, getKstYmd } from "@/lib/kst";
 
 const INTERNAL_FINANCE_CONFIG_KEYS = new Set<keyof LogisticsPricingConfig>([
     'monthlyInsuranceFee',
@@ -119,13 +119,66 @@ export async function fetchPublicArtistById(id: string) {
         if (!isValidObjectId(id)) return null;
         const conn = await dbConnect();
         if (!conn) return null;
-        const artist = await User.findOne({ _id: id, role: 'partner', status: 'approved' })
+        const artist = await User.findOne({ _id: id, role: 'partner', status: 'approved', isDeleted: { $ne: true } })
             .select(PUBLIC_ARTIST_PROJECTION)
             .lean();
         return artist ? JSON.parse(JSON.stringify(artist)) : null;
     } catch (error) {
         console.error("fetchPublicArtistById error:", error);
         return null;
+    }
+}
+
+export async function fetchPublicArtistArtworks(artistId: string, limit = 24) {
+    try {
+        if (!isValidObjectId(artistId)) {
+            return { artworks: [], totalCount: 0, hasMore: false };
+        }
+        const conn = await dbConnect();
+        if (!conn) return { artworks: [], totalCount: 0, hasMore: false };
+
+        const query = { artist_id: artistId, status: 'approved', isDeleted: { $ne: true } };
+        const [totalCount, artworks] = await Promise.all([
+            Artwork.countDocuments(query),
+            Artwork.find(query)
+                .sort({ createdAt: -1 })
+                .limit(limit)
+                .populate('artist_id', 'name')
+                .lean(),
+        ]);
+
+        return {
+            artworks: JSON.parse(JSON.stringify(artworks)),
+            totalCount,
+            hasMore: totalCount > limit,
+        };
+    } catch (error) {
+        console.error("fetchPublicArtistArtworks error:", error);
+        return { artworks: [], totalCount: 0, hasMore: false };
+    }
+}
+
+export async function fetchActiveNoticesServer() {
+    try {
+        const conn = await dbConnect();
+        if (!conn) return [];
+        const kstYmd = getKstYmd();
+        const startOfTodayKstAsUtc = new Date(`${kstYmd}T00:00:00.000Z`);
+        const endOfTodayKstAsUtc = new Date(`${kstYmd}T23:59:59.999Z`);
+
+        const notices = await Notice.find({
+            isActive: true,
+            startDate: { $lte: endOfTodayKstAsUtc },
+            endDate: { $gte: startOfTodayKstAsUtc },
+        })
+            .sort({ priority: -1, createdAt: -1 })
+            .limit(50)
+            .lean();
+
+        return JSON.parse(JSON.stringify(notices));
+    } catch (error) {
+        console.error("fetchActiveNoticesServer error:", error);
+        return [];
     }
 }
 

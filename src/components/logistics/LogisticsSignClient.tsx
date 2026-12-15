@@ -23,6 +23,7 @@ import type {
 import { REGION_LABELS, TRIP_TYPE_LABELS } from '@/lib/logistics-pricing';
 import { signLogisticsContract } from '@/app/actions/logistics';
 import { deleteStorageFileByUrl, uploadDataUrlAsWebP } from '@/lib/upload';
+import { getKstYmd } from '@/lib/kst';
 import { useToast } from '@/components/common/UIProvider';
 import PrintableQuoteDocument from './PrintableQuoteDocument';
 import SignaturePad from './SignaturePad';
@@ -139,7 +140,7 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
         !isClosed &&
         (quote.status === 'quoted' || quote.status === 'confirmed') &&
         Number(activeBreakdown?.totalWithVat || 0) > 0;
-    const todayStr = new Date(quote.createdAt).toISOString().split('T')[0];
+    const todayStr = getKstYmd(new Date(quote.createdAt));
 
     const bankDisplay = `${settings?.bankName || 'IBK기업은행'} ${settings?.accountNumber || '187-082975-01-013'} (${settings?.accountHolder || '예술공장'})`;
 

@@ -29,7 +29,7 @@ export interface IPartnerArtwork extends PartnerArtworkEditData {
 
 interface ArtworkListViewProps {
     artistId: string;
-    initialStatusFilter?: 'all' | 'approved' | 'pending' | 'rejected';
+    initialStatusFilter?: 'all' | 'approved' | 'pending' | 'rejected' | 'hidden';
     onNewClick: () => void;
     onEdit?: (art: IPartnerArtwork) => void;
 }
@@ -59,7 +59,7 @@ const ArtworkListView = ({
     const [loadError, setLoadError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
-    const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'rejected'>(initialStatusFilter);
+    const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'rejected' | 'hidden'>(initialStatusFilter);
     const [prevInitialStatus, setPrevInitialStatus] = useState(initialStatusFilter);
     if (prevInitialStatus !== initialStatusFilter) {
         setPrevInitialStatus(initialStatusFilter);
@@ -191,6 +191,7 @@ const ArtworkListView = ({
                         <option value="approved">노출 중</option>
                         <option value="pending">심사 대기</option>
                         <option value="rejected">반려됨</option>
+                        <option value="hidden">비공개</option>
                     </select>
                     <button
                         type="button"
@@ -460,23 +461,23 @@ const ArtworkListView = ({
                                 ))}
                             </tbody>
                         </table>
-                        {hasMore && (
-                            <div className="p-5 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-gray-50/40">
-                                <span className="text-xs font-bold text-gray-600">
-                                    현재 {artworks.length.toLocaleString()} / 전체 {totalCount.toLocaleString()}점 표시 중
-                                </span>
-                                <button
-                                    type="button"
-                                    disabled={loadingMore}
-                                    onClick={handleLoadMore}
-                                    className="px-6 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 disabled:opacity-50 inline-flex items-center gap-2 transition-colors"
-                                >
-                                    {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                    더 불러오기
-                                </button>
-                            </div>
-                        )}
                     </div>
+                    {hasMore && (
+                        <div className="p-5 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-gray-50/40">
+                            <span className="text-xs font-bold text-gray-600">
+                                현재 {artworks.length.toLocaleString()} / 전체 {totalCount.toLocaleString()}점 표시 중
+                            </span>
+                            <button
+                                type="button"
+                                disabled={loadingMore}
+                                onClick={handleLoadMore}
+                                className="px-6 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 disabled:opacity-50 inline-flex items-center gap-2 transition-colors"
+                            >
+                                {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                더 불러오기
+                            </button>
+                        </div>
+                    )}
                     </>
                 )}
             </div>

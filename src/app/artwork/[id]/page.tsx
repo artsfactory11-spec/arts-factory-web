@@ -1,6 +1,7 @@
+export const revalidate = 60;
+
 import dbConnect from "@/lib/mongodb";
 import Artwork from "@/models/Artwork";
-import User from "@/models/User";
 import { Metadata, ResolvingMetadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -16,6 +17,7 @@ import GalleryItem from "@/components/gallery/GalleryItem";
 import { isValidObjectId } from "@/lib/auth-guards";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { getSiteBaseUrl, safeJsonLd } from "@/lib/jsonld";
 import React from 'react';
 
 interface Props {
@@ -114,19 +116,14 @@ export default async function ArtworkPage({ params }: Props) {
 
     if (!artwork) notFound();
 
-    const session = await getServerSession(authOptions);
+    // 승인된 공개 작품은 세션을 조회하지 않아 60초 ISR 캐싱이 유지됨; 비승인 미리보기만 동적 세션 검사
     if (artwork.status !== 'approved') {
+        const session = await getServerSession(authOptions);
         const isAdmin = session?.user?.role === 'admin';
         const isOwner = artwork.artist_id?._id?.toString() === session?.user?.id;
         if (!isAdmin && !isOwner) {
             notFound();
         }
-    }
-
-    let initialIsWished = false;
-    if (session?.user?.id) {
-        const wished = await User.exists({ _id: session.user.id, wishlist: artwork._id });
-        initialIsWished = Boolean(wished);
     }
 
     const isApproved = artwork.status === 'approved';
@@ -174,8 +171,49 @@ export default async function ArtworkPage({ params }: Props) {
     };
     const currentStatusInfo = statusInfo[rentalStatus] || statusInfo.unavailable;
 
+    const baseUrl = getSiteBaseUrl();
+    const visualArtworkJsonLd = isApproved
+        ? {
+              '@context': 'https://schema.org',
+              '@type': 'VisualArtwork',
+              name: artwork.title,
+              url: `${baseUrl}/artwork/${id}`,
+              image: artwork.firebase_image_url,
+              description:
+                  artwork.description ||
+                  `${artistName} 작가의 원화 작품 "${artwork.title}"`,
+              artform: artwork.category,
+              ...(artwork.material ? { artMedium: artwork.material } : {}),
+              ...(artwork.year ? { dateCreated: artwork.year } : {}),
+              creator: {
+                  '@type': 'Person',
+                  name: artistName,
+                  ...(artistId ? { url: `${baseUrl}/artists/${artistId}` } : {}),
+              },
+              ...(artwork.price > 0
+                  ? {
+                        offers: {
+                            '@type': 'Offer',
+                            price: artwork.price,
+                            priceCurrency: 'KRW',
+                            availability: isAvailable
+                                ? 'https://schema.org/InStock'
+                                : 'https://schema.org/OutOfStock',
+                            url: `${baseUrl}/artwork/${id}`,
+                        },
+                    }
+                  : {}),
+          }
+        : null;
+
     return (
         <main className="min-h-screen bg-white pt-6 sm:pt-10 pb-20 px-4 sm:px-6 lg:px-12">
+            {visualArtworkJsonLd && (
+                <script
+                    type="application/ld+json"
+                    dangerouslySetInnerHTML={{ __html: safeJsonLd(visualArtworkJsonLd) }}
+                />
+            )}
             {!isApproved && (
                 <div className="max-w-7xl mx-auto mb-6">
                     <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-bold text-center">
@@ -204,7 +242,6 @@ export default async function ArtworkPage({ params }: Props) {
                                             : artwork.size,
                                     material: artwork.material,
                                 }}
-                                initialIsWished={initialIsWished}
                             />
                         )}
                         <ArtworkQRCode

@@ -4,6 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { createOrder } from '@/app/actions/order';
+import { trackGaEvent } from '@/lib/analytics';
 import { getArtworkById } from '@/app/actions/artwork';
 import { getArtworksByIds } from '@/app/actions/wishlist';
 import { getMyAccountInfo } from '@/app/actions/user';
@@ -305,9 +306,23 @@ function CheckoutContent() {
                 zipCode: formData.zipCode,
             },
             save_address: isAuthenticated && formData.saveAddress,
+            agreed_terms: agreedTerms,
+            agreed_privacy: agreedPrivacy,
         });
 
         if (result.success && result.bankInfo) {
+            trackGaEvent('purchase', {
+                transaction_id: result.orderNumber || '',
+                value: result.totalAmount || totalPrice,
+                currency: 'KRW',
+                items: checkoutItems.map((it) => ({
+                    item_id: it.artworkId,
+                    item_name: it.title,
+                    item_category: it.type,
+                    price: it.price,
+                    quantity: 1,
+                })),
+            });
             setBankInfo(result.bankInfo);
             setOrderNumber(result.orderNumber || '');
             setSubmittedTotal(result.totalAmount || totalPrice);

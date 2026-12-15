@@ -281,21 +281,28 @@ export default function Navbar() {
         {/* Mobile/Tablet Menu — backdrop-blur가 적용된 <nav> 바깥에 렌더링해 fixed 백드롭 높이 0px 붕괴 방지 */}
         <AnimatePresence>
             {mobileMenuOpen && (
-                <>
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={() => setMobileMenuOpen(false)}
-                        aria-hidden="true"
-                        className="fixed inset-0 top-[72px] bg-black/45 backdrop-blur-[1px] lg:hidden z-40"
-                    />
-                    <motion.div
-                        initial={{ opacity: 0, y: -16 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -16 }}
-                        className="fixed z-50 top-[72px] left-0 right-0 bg-white border-t border-gray-100 flex flex-col p-6 lg:hidden shadow-2xl max-h-[calc(100vh-72px)] overflow-y-auto"
-                    >
+                <motion.div
+                    key="mobile-nav-backdrop"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    onClick={() => setMobileMenuOpen(false)}
+                    aria-hidden="true"
+                    className={`fixed inset-x-0 bottom-0 ${
+                        scrolled ? 'top-[68px]' : 'top-[84px]'
+                    } bg-black/45 backdrop-blur-[1px] lg:hidden z-40 transition-[top] duration-500`}
+                />
+            )}
+            {mobileMenuOpen && (
+                <motion.div
+                    key="mobile-nav-drawer"
+                    initial={{ opacity: 0, y: -16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -16 }}
+                    className={`fixed z-50 ${
+                        scrolled ? 'top-[68px] max-h-[calc(100vh-68px)]' : 'top-[84px] max-h-[calc(100vh-84px)]'
+                    } left-0 right-0 bg-white border-t border-gray-100 flex flex-col p-6 lg:hidden shadow-2xl overflow-y-auto transition-[top] duration-500`}
+                >
                         {navItems.map((item) => {
                             const active = isItemActive(pathname, item.matchPrefixes);
                             return (
@@ -400,7 +407,6 @@ export default function Navbar() {
                             </Link>
                         </div>
                         </motion.div>
-                    </>
                 )}
             </AnimatePresence>
         </>

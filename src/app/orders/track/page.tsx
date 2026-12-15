@@ -112,7 +112,7 @@ function OrderTrackContent() {
     };
 
     return (
-        <main className="min-h-screen bg-[#F4F1EE] pt-24 pb-28 px-6">
+        <main className="min-h-screen bg-[#F4F1EE] pt-10 sm:pt-14 pb-28 px-6">
             <div className="max-w-2xl mx-auto space-y-8">
                 <div className="text-center space-y-3">
                     <span className="text-xs font-black tracking-[0.25em] text-accent uppercase block">
@@ -139,7 +139,7 @@ function OrderTrackContent() {
                                 required
                                 value={orderNumber}
                                 onChange={(e) => setOrderNumber(e.target.value)}
-                                placeholder="예: AF-20261213-XXXXX"
+                                placeholder="예: AF-20261213-XXXXXXXX"
                                 className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm font-mono focus:outline-none focus:border-black"
                             />
                         </div>
@@ -294,7 +294,7 @@ function OrderTrackContent() {
                                     </button>
                                 </div>
                                 <div className="pt-2 border-t border-amber-200/70 flex justify-end">
-                                    {order.is_guest === false ? (
+                                    {order.is_guest !== true ? (
                                         <Link
                                             href="/login?callbackUrl=/mypage%23orders"
                                             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-charcoal hover:underline"

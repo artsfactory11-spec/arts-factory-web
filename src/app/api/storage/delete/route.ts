@@ -12,6 +12,8 @@ import dbConnect from "@/lib/mongodb";
 import Artwork from "@/models/Artwork";
 import User from "@/models/User";
 import LogisticsQuote from "@/models/LogisticsQuote";
+import Magazine from "@/models/Magazine";
+import Notice from "@/models/Notice";
 
 export const runtime = "nodejs";
 
@@ -40,9 +42,42 @@ export async function POST(request: Request) {
 
         let authorized = false;
 
-        // 1) NextAuth 로그인 세션 확인 (관리자는 전체 폴더 즉시 허용)
+        // 1) NextAuth 로그인 세션 확인 (관리자라도 다른 DB 문서에서 여전히 참조 중인 파일은 삭제 차단)
         const auth = await requireSession();
         if (auth.ok && auth.user.role === "admin") {
+            const conn = await dbConnect();
+            if (!conn) {
+                return NextResponse.json({ error: "데이터베이스 연결에 실패했습니다." }, { status: 500 });
+            }
+            const candidates = Array.from(new Set([publicUrl, storageKey, rawTarget].filter(Boolean)));
+            const [refQuote, refArtwork, refUser, refMagazine, refNotice] = await Promise.all([
+                LogisticsQuote.exists({
+                    $or: [
+                        { "site_photos.url": { $in: candidates } },
+                        { "artworks.photos": { $in: candidates } },
+                        { "contract.signature_storage_url": { $in: candidates } },
+                    ],
+                }),
+                Artwork.exists({
+                    $or: [
+                        { firebase_storage_path: { $in: [storageKey, rawTarget] } },
+                        { firebase_image_url: { $in: candidates } },
+                    ],
+                }),
+                User.exists({
+                    $or: [{ avatar_url: { $in: candidates } }, { signature_url: { $in: candidates } }],
+                }),
+                Magazine.exists({ thumbnail_url: { $in: candidates } }),
+                Notice.exists({
+                    $or: [
+                        { "images.path": { $in: [storageKey, rawTarget] } },
+                        { "images.url": { $in: candidates } },
+                    ],
+                }),
+            ]);
+            if (refQuote || refArtwork || refUser || refMagazine || refNotice) {
+                return NextResponse.json({ success: true, deleted: false, skippedReferenced: true });
+            }
             authorized = true;
         }
 

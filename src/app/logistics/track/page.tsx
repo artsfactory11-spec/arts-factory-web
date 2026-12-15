@@ -91,7 +91,7 @@ function LogisticsTrackContent() {
     const displayTotal = confirmedTotal ?? quote?.estimated_quote?.totalWithVat ?? 0;
 
     return (
-        <main className="min-h-screen bg-[#F4F1EE] pt-24 pb-28 px-6">
+        <main className="min-h-screen bg-[#F4F1EE] pt-10 sm:pt-14 pb-28 px-6">
             <div className="max-w-2xl mx-auto space-y-8">
                 <div className="text-center space-y-3">
                     <span className="text-xs font-black tracking-[0.25em] text-accent uppercase block">

@@ -9,7 +9,6 @@ import {
     Camera,
     CheckCircle2,
     ClipboardList,
-    Clock,
     Copy,
     ExternalLink,
     FileSignature,
@@ -26,7 +25,6 @@ import {
     Sparkles,
     Trash2,
     Truck,
-    Users,
     Wallet,
     X,
 } from 'lucide-react';
@@ -61,7 +59,6 @@ import {
     REGION_LABELS,
     SERVICE_PACKAGE_LABELS,
     TRIP_TYPE_LABELS,
-    WALL_TYPE_LABELS,
 } from '@/lib/logistics-pricing';
 import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
 import {
@@ -82,6 +79,9 @@ import CurrencyInput from '@/components/common/CurrencyInput';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import PrintableQuoteDocument from '@/components/logistics/PrintableQuoteDocument';
 import PrintableWorkOrderDocument from '@/components/logistics/PrintableWorkOrderDocument';
+import LogisticsSiteSurveyCard from './logistics/LogisticsSiteSurveyCard';
+import LogisticsStatusHistoryCard from './logistics/LogisticsStatusHistoryCard';
+import LogisticsPhotoLightboxModal, { type PreviewPhotoItem } from './logistics/LogisticsPhotoLightboxModal';
 
 export interface SerializedLogisticsBreakdown {
     recommendedTruck: string;
@@ -307,7 +307,7 @@ export default function AdminLogisticsDetailPanel({
                 p.companyName === quote.dispatch?.partner_company &&
                 p.phone === quote.dispatch?.partner_driver_phone
         );
-        return matched?.id || '';
+        return matched?.id || '__unlisted__';
     });
 
     const [confirmedDate, setConfirmedDate] = useState(
@@ -339,22 +339,7 @@ export default function AdminLogisticsDetailPanel({
     const [photoCaption, setPhotoCaption] = useState('');
     const [uploadingPhotos, setUploadingPhotos] = useState(false);
     const [photoProgressText, setPhotoProgressText] = useState('');
-    const [previewPhoto, setPreviewPhoto] = useState<{
-        url: string;
-        caption?: string;
-        categoryLabel?: string;
-        uploadedBy?: string;
-        uploadedAt?: string;
-    } | null>(null);
-
-    useEffect(() => {
-        if (!previewPhoto) return;
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setPreviewPhoto(null);
-        };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
-    }, [previewPhoto]);
+    const [previewPhoto, setPreviewPhoto] = useState<PreviewPhotoItem | null>(null);
 
     const [savingStatus, setSavingStatus] = useState(false);
     const [savingQuote, setSavingQuote] = useState(false);
@@ -629,7 +614,6 @@ export default function AdminLogisticsDetailPanel({
         if (!ok) return;
         const res = await removeLogisticsSitePhoto(quote._id, url);
         if (res.success && res.quote) {
-            await deleteStorageFileByUrl(res.deletedUrl || url);
             onQuoteUpdated(res.quote);
             toast.success('사진이 DB 및 이미지 서버에서 삭제되었습니다.');
         } else {
@@ -725,9 +709,6 @@ ${companyName} 아트물류 전담팀입니다.
         if (!ok) return;
         const res = await deleteLogisticsQuote(quote._id);
         if (res.success) {
-            if (Array.isArray(res.deletedFileUrls) && res.deletedFileUrls.length > 0) {
-                await Promise.allSettled(res.deletedFileUrls.map((u) => deleteStorageFileByUrl(u)));
-            }
             toast.success('물류 견적 및 관련 첨부 파일이 삭제되었습니다.');
             onQuoteDeleted(quote._id);
         } else {
@@ -1155,92 +1136,11 @@ ${companyName} 아트물류 전담팀입니다.
             </div>
 
             {/* 현장 동선 실측 데이터 카드 (저장된 실측치가 있는 경우 즉시 표시) */}
-            {quote.site_survey &&
-                (quote.site_survey.origin_floor ||
-                    quote.site_survey.origin_ev_width_cm ||
-                    quote.site_survey.origin_door_width_cm ||
-                    quote.site_survey.dest_floor ||
-                    quote.site_survey.dest_ev_width_cm ||
-                    quote.site_survey.dest_door_width_cm ||
-                    quote.site_survey.dest_wall_type ||
-                    quote.site_survey.survey_memo) && (
-                    <div
-                        id="section-manifest"
-                        className="bg-white p-6 rounded-3xl border border-amber-200 shadow-sm space-y-4"
-                    >
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
-                            <h3 className="text-sm font-black text-black flex items-center gap-2">
-                                <Ruler className="w-4 h-4 text-[#C5A059]" />
-                                현장 동선 실측 데이터 (E/V · 출입문 · 벽면)
-                            </h3>
-                            <span className="text-xs text-gray-500">
-                                {quote.site_survey.surveyed_at ? `실사일: ${quote.site_survey.surveyed_at}` : ''}
-                                {quote.site_survey.surveyed_by ? ` · 담당: ${quote.site_survey.surveyed_by}` : ''}
-                            </span>
-                        </div>
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-                            <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-1.5">
-                                <p className="font-black text-black">출발지 실측</p>
-                                <p className="text-gray-700">
-                                    층수: <strong>{quote.site_survey.origin_floor || '-'}</strong> · E/V(폭×깊이×높이):{' '}
-                                    <strong>
-                                        {quote.site_survey.origin_ev_width_cm || '-'}×
-                                        {quote.site_survey.origin_ev_depth_cm || '-'}×
-                                        {quote.site_survey.origin_ev_height_cm || '-'}cm
-                                    </strong>
-                                </p>
-                                <p className="text-gray-700">
-                                    적재중량: <strong>{quote.site_survey.origin_ev_load_kg ? `${quote.site_survey.origin_ev_load_kg}kg` : '-'}</strong> ·
-                                    출입문 폭: <strong>{quote.site_survey.origin_door_width_cm ? `${quote.site_survey.origin_door_width_cm}cm` : '-'}</strong> ·
-                                    하역고: <strong>{quote.site_survey.origin_dock_height_m ? `${quote.site_survey.origin_dock_height_m}m` : '-'}</strong>
-                                </p>
-                                {quote.site_survey.origin_stair_note && (
-                                    <p className="text-gray-600">동선 메모: {quote.site_survey.origin_stair_note}</p>
-                                )}
-                            </div>
-                            <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-1.5">
-                                <p className="font-black text-black">도착지 실측</p>
-                                <p className="text-gray-700">
-                                    층수: <strong>{quote.site_survey.dest_floor || '-'}</strong> · E/V(폭×깊이×높이):{' '}
-                                    <strong>
-                                        {quote.site_survey.dest_ev_width_cm || '-'}×
-                                        {quote.site_survey.dest_ev_depth_cm || '-'}×
-                                        {quote.site_survey.dest_ev_height_cm || '-'}cm
-                                    </strong>
-                                </p>
-                                <p className="text-gray-700">
-                                    적재중량: <strong>{quote.site_survey.dest_ev_load_kg ? `${quote.site_survey.dest_ev_load_kg}kg` : '-'}</strong> ·
-                                    출입문 폭: <strong>{quote.site_survey.dest_door_width_cm ? `${quote.site_survey.dest_door_width_cm}cm` : '-'}</strong> ·
-                                    설치 벽면: <strong>{quote.site_survey.dest_wall_type ? WALL_TYPE_LABELS[quote.site_survey.dest_wall_type] : '-'}</strong>
-                                </p>
-                                {quote.site_survey.dest_stair_note && (
-                                    <p className="text-gray-600">동선 메모: {quote.site_survey.dest_stair_note}</p>
-                                )}
-                            </div>
-                        </div>
-                        {(quote.site_survey.night_or_weekend || quote.site_survey.overnight_trip || quote.site_survey.survey_memo) && (
-                            <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-amber-950 space-y-1">
-                                <div className="flex flex-wrap gap-2">
-                                    {quote.site_survey.night_or_weekend && (
-                                        <span className="px-2 py-0.5 rounded-full bg-amber-200/80 font-bold">야간·주말 작업</span>
-                                    )}
-                                    {quote.site_survey.overnight_trip && (
-                                        <span className="px-2 py-0.5 rounded-full bg-amber-200/80 font-bold">1박 2일 출장</span>
-                                    )}
-                                    {quote.site_survey.partner_vehicle_needed && (
-                                        <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-bold">협력 용차 필요</span>
-                                    )}
-                                </div>
-                                {quote.site_survey.survey_memo && (
-                                    <p className="whitespace-pre-wrap">{quote.site_survey.survey_memo}</p>
-                                )}
-                            </div>
-                        )}
-                    </div>
-                )}
+            {/* Site Survey Summary Card */}
+            <LogisticsSiteSurveyCard siteSurvey={quote.site_survey} />
 
             {/* Artwork Manifest Table (or Quick Consult Survey Prompt) */}
-            <div id="section-manifest-table" className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
+            <div id="section-manifest-table" className="scroll-mt-24 bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-black text-black">
                         운송 대상 작품 명세 ({quote.artworks.length}개 품목 · 총 {quote.total_pieces}점)
@@ -1352,7 +1252,7 @@ ${companyName} 아트물류 전담팀입니다.
             <form
                 id="section-quote-dispatch"
                 onSubmit={handleSaveFinalQuote}
-                className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6"
+                className="scroll-mt-24 bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6"
             >
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-100 pb-4">
                     <div>
@@ -1626,7 +1526,7 @@ ${companyName} 아트물류 전담팀입니다.
                             <Calendar className="w-4 h-4 text-[#C5A059]" />
                             배차 일정(반입·철수) 및 상세 주소 · 협력 용차 · 현장 자재
                         </h4>
-                        {partnerVehicles.length > 0 && (
+                        {(partnerVehicles.length > 0 || isPartnerVehicle) && (
                             <select
                                 value={selectedPartnerVehicleId}
                                 aria-label="협력 용차 빠른 선택"
@@ -1654,6 +1554,11 @@ ${companyName} 아트물류 전담팀입니다.
                                 className="px-3 py-1.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-gray-800"
                             >
                                 <option value="">자체 1톤 미술품 전용 탑차 (협력 용차 해제)</option>
+                                {selectedPartnerVehicleId === '__unlisted__' && (
+                                    <option value="__unlisted__">
+                                        기존 배정 협력 용차 ({partnerCompany || '설정에서 삭제/변경됨'})
+                                    </option>
+                                )}
                                 {partnerVehicles.map((pv) => (
                                     <option key={pv.id} value={pv.id}>
                                         [{REGION_LABELS[pv.region]}] {pv.companyName} · {pv.vehicleSpec} ({pv.driverName})
@@ -1915,7 +1820,7 @@ ${companyName} 아트물류 전담팀입니다.
             <form
                 id="section-cost-settlement"
                 onSubmit={handleSaveCostSettlement}
-                className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5"
+                className="scroll-mt-24 bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5"
             >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
                     <div>
@@ -2037,7 +1942,7 @@ ${companyName} 아트물류 전담팀입니다.
             <form
                 id="section-admin-reply"
                 onSubmit={handleSaveReply}
-                className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5"
+                className="scroll-mt-24 bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-5"
             >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
                     <div>
@@ -2185,45 +2090,10 @@ ${companyName} 아트물류 전담팀입니다.
             )}
 
             {/* Status & Audit History */}
-            <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm space-y-4">
-                <h3 className="text-sm font-black text-black flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-[#C5A059]" />
-                    처리 이력 타임라인 (DB 기록)
-                </h3>
-                {quote.status_history.length === 0 ? (
-                    <p className="text-xs text-gray-500">기록된 처리 이력이 없습니다.</p>
-                ) : (
-                    <ol className="space-y-3">
-                        {[...quote.status_history].reverse().map((entry, idx) => (
-                            <li
-                                key={`${entry.createdAt}-${idx}`}
-                                className="flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-2xl bg-gray-50 border border-gray-100 text-xs"
-                            >
-                                <div className="flex items-center gap-2.5">
-                                    <span
-                                        className={`px-2 py-0.5 rounded-full font-bold border ${
-                                            LOGISTICS_STATUS_META[entry.status]?.badgeClass ||
-                                            'bg-gray-100 text-gray-700 border-gray-200'
-                                        }`}
-                                    >
-                                        {LOGISTICS_STATUS_META[entry.status]?.label || entry.status}
-                                    </span>
-                                    <span className="font-bold text-black">{entry.note || '상태 변경'}</span>
-                                </div>
-                                <div className="flex items-center gap-3 text-gray-600">
-                                    <span className="inline-flex items-center gap-1 font-medium">
-                                        <Users className="w-3 h-3" />
-                                        {entry.actor}
-                                    </span>
-                                    <span className="font-mono">
-                                        {new Date(entry.createdAt).toLocaleString('ko-KR')}
-                                    </span>
-                                </div>
-                            </li>
-                        ))}
-                    </ol>
-                )}
-            </div>
+            <LogisticsStatusHistoryCard
+                history={quote.status_history}
+                statusMeta={LOGISTICS_STATUS_META}
+            />
 
             {/* Print / PDF Modal (Finalized Quote OR Art Handler Work Order) */}
             {printMode !== 'none' &&
@@ -2361,71 +2231,10 @@ ${companyName} 아트물류 전담팀입니다.
                 )}
 
             {/* Inline Photo Lightbox Modal */}
-            {previewPhoto &&
-                typeof document !== 'undefined' &&
-                createPortal(
-                    <div
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label="첨부 사진 크게 보기"
-                        onClick={() => setPreviewPhoto(null)}
-                        className="fixed inset-0 z-[130] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8"
-                    >
-                        <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="relative max-w-4xl w-full bg-[#121212] rounded-3xl overflow-hidden border border-white/15 shadow-2xl"
-                        >
-                            <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-white/10 text-white">
-                                <div className="flex flex-wrap items-center gap-2 min-w-0">
-                                    {previewPhoto.categoryLabel && (
-                                        <span className="px-2.5 py-0.5 rounded-full bg-[#C5A059] text-black text-[11px] font-black shrink-0">
-                                            {previewPhoto.categoryLabel}
-                                        </span>
-                                    )}
-                                    <span className="text-xs sm:text-sm font-bold truncate">
-                                        {previewPhoto.caption || '첨부 사진'}
-                                    </span>
-                                    {previewPhoto.uploadedBy && (
-                                        <span className="text-[11px] text-gray-400 shrink-0">
-                                            · {previewPhoto.uploadedBy}
-                                            {previewPhoto.uploadedAt
-                                                ? ` (${new Date(previewPhoto.uploadedAt).toLocaleDateString('ko-KR')})`
-                                                : ''}
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                    <a
-                                        href={previewPhoto.url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-white transition-colors"
-                                    >
-                                        원본 열기
-                                        <ExternalLink className="w-3.5 h-3.5" />
-                                    </a>
-                                    <button
-                                        type="button"
-                                        onClick={() => setPreviewPhoto(null)}
-                                        aria-label="사진 닫기"
-                                        className="p-1.5 rounded-full text-gray-300 hover:text-white hover:bg-white/10 transition-colors"
-                                    >
-                                        <X className="w-5 h-5" />
-                                    </button>
-                                </div>
-                            </div>
-                            <div className="bg-black flex items-center justify-center p-3 sm:p-5">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                    src={previewPhoto.url}
-                                    alt={previewPhoto.caption || '첨부 사진 확대'}
-                                    className="max-h-[75vh] max-w-full w-auto object-contain rounded-xl"
-                                />
-                            </div>
-                        </div>
-                    </div>,
-                    document.body
-                )}
+            <LogisticsPhotoLightboxModal
+                photo={previewPhoto}
+                onClose={() => setPreviewPhoto(null)}
+            />
         </div>
     );
 }

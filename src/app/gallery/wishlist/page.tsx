@@ -18,7 +18,7 @@ export default async function WishlistPage() {
     const wishlist = session?.user?.id ? await fetchUserWishlist(session.user.id) : [];
 
     return (
-        <main className="min-h-screen bg-white pt-20 pb-28 px-6 lg:px-12">
+        <main className="min-h-screen bg-white pt-8 sm:pt-10 pb-28 px-6 lg:px-12">
             <div className="max-w-7xl mx-auto">
                 <header className="mb-14">
                     <span className="text-accent font-black tracking-[0.25em] text-xs uppercase block mb-3">나의 컬렉션</span>

@@ -416,8 +416,8 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div>
-                    <h2 className="text-[42px] font-black tracking-tighter leading-tight text-black">
-                        일괄 등록 <br /> (BULK)
+                    <h2 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight text-black">
+                        작품 대량 업로드
                     </h2>
                     <p className="text-gray-600 mt-2 font-medium">엑셀 파일을 사용하여 다수의 작품을 한 번에 등록합니다.</p>
                 </div>
@@ -440,7 +440,7 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
                     </div>
                     <label className="flex flex-col items-center justify-center h-24 border-2 border-dashed border-gray-100 rounded-2xl hover:border-black transition-all cursor-pointer group-hover:bg-gray-50/50">
                         <FileUp className="w-6 h-6 text-gray-500 mb-1" />
-                        <span className="text-xs font-bold text-gray-700">Excel 파일 선택 (.xlsx)</span>
+                        <span className="text-xs font-bold text-gray-700">엑셀 파일 선택 (.xlsx)</span>
                         <input
                             type="file"
                             onChange={(e) => {
@@ -481,10 +481,10 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
             {/* Step 3: Preview and Match */}
             {items.length > 0 && (
                 <div className="bg-white rounded-[40px] border border-gray-100 shadow-sm overflow-hidden animate-in slide-in-from-top-4 duration-500">
-                    <div className="px-10 py-8 border-b border-gray-50 flex items-center justify-between bg-gray-50/30">
+                    <div className="px-8 py-6 border-b border-gray-50 flex items-center justify-between bg-gray-50/30">
                         <div className="flex items-center gap-3">
                             <h3 className="text-xl font-bold">업로드 검토 및 매칭</h3>
-                            <span className="px-3 py-1 bg-black text-white text-xs font-black rounded-full uppercase tracking-tighter">{items.length} Items</span>
+                            <span className="px-3 py-1 bg-black text-white text-xs font-black rounded-full">총 {items.length}점</span>
                         </div>
 
                         <div className="flex items-center gap-3">
@@ -543,7 +543,7 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
                                                 {item.fileContent ? (
                                                     <CheckCircle2 className="w-4 h-4 text-green-500" />
                                                 ) : (
-                                                    <span className="text-xs font-black text-orange-500 uppercase tracking-tighter bg-orange-50 px-1.5 py-0.5 rounded">Not Found</span>
+                                                    <span className="text-xs font-black text-orange-600 bg-orange-50 px-2 py-0.5 rounded">이미지 없음</span>
                                                 )}
                                             </div>
                                         </td>

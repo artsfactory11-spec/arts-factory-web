@@ -190,7 +190,7 @@ export async function getUsersByRole(role: 'partner' | 'admin' | 'user' = 'partn
             return { success: false, error: "유효하지 않은 역할입니다." };
         }
 
-        const users = await User.find({ role })
+        const users = await User.find({ role, isDeleted: { $ne: true } })
             .select(SAFE_USER_PROJECTION)
             .sort({ createdAt: -1 })
             .limit(500)
@@ -356,6 +356,7 @@ export async function updatePartnerStatus(
             status,
             isApproved: status === 'approved',
             role: status === 'approved' ? 'partner' : 'user',
+            ...(status === 'rejected' ? { isSpotlight: false } : {}),
             partner_rejection_reason:
                 status === 'rejected'
                     ? cleanReason || '작가 소개 또는 포트폴리오 정보를 보완하여 다시 신청해 주세요.'
@@ -429,8 +430,10 @@ export async function bulkUpdateArtworkStatus(
         }
 
         revalidatePath('/admin');
+        revalidatePath('/partner');
         revalidatePath('/gallery');
         revalidatePath('/');
+        validIds.forEach((id) => revalidatePath(`/artwork/${id}`));
         return { success: true, count: validIds.length };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };

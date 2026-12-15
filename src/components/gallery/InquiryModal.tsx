@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, CheckCircle2, Building2, User, Phone, Mail, MessageSquare } from 'lucide-react';
 import { createInquiry } from '@/app/actions/inquiry';
+import { getMyAccountInfo } from '@/app/actions/user';
+import { trackGaEvent } from '@/lib/analytics';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface InquiryModalProps {
@@ -20,7 +22,7 @@ interface InquiryModalProps {
 }
 
 const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalProps) => {
-    const { data: session } = useSession();
+    const { data: session, status: authStatus } = useSession();
     const [formData, setFormData] = useState({
         name: '',
         email: '',
@@ -63,6 +65,26 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
         }
     }
 
+    useEffect(() => {
+        if (!isOpen || authStatus !== 'authenticated') return;
+        let active = true;
+        getMyAccountInfo()
+            .then((res) => {
+                if (!active || !res.success || !res.user) return;
+                const u = res.user;
+                setFormData((prev) => ({
+                    ...prev,
+                    name: prev.name || u.name || '',
+                    email: prev.email || u.email || '',
+                    phone: prev.phone || u.phone || '',
+                }));
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, [isOpen, authStatus]);
+
     const handleDismiss = () => {
         if (status === 'success') {
             setStatus('idle');
@@ -91,6 +113,11 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
         });
 
         if (result.success) {
+            trackGaEvent('generate_lead', {
+                lead_source: 'artwork_inquiry_modal',
+                inquiry_type: formData.type,
+                artwork_id: artwork.id,
+            });
             setStatus('success');
         } else {
             setStatus('error');

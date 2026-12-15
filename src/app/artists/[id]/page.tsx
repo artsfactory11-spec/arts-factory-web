@@ -1,7 +1,7 @@
 export const revalidate = 60;
 
-import { fetchPublicArtistById, fetchSiteSettings } from "@/lib/queries";
-import { getArtworks } from "@/app/actions/gallery";
+import { fetchPublicArtistArtworks, fetchPublicArtistById, fetchSiteSettings } from "@/lib/queries";
+import { getSiteBaseUrl, safeJsonLd } from "@/lib/jsonld";
 import Link from "next/link";
 import NextImage from "next/image";
 import { notFound } from "next/navigation";
@@ -27,6 +27,9 @@ export async function generateMetadata(
     return {
         title: `${artist.name} 작가${artist.artist_specialty ? ` - ${artist.artist_specialty}` : ''}`,
         description: artist.artist_bio?.substring(0, 160) || `${artist.name} 작가의 포트폴리오 및 등록 작품`,
+        alternates: {
+            canonical: `/artists/${id}`,
+        },
         openGraph: {
             title: `${artist.name} 작가`,
             description: artist.artist_bio?.substring(0, 160),
@@ -40,7 +43,7 @@ export default async function ArtistPortfolioPage({ params }: Props) {
     const { id } = await params;
     const [artist, artworkRes, settings] = await Promise.all([
         fetchPublicArtistById(id),
-        getArtworks({ filter: { artist_id: id }, page: 1, limit: 24 }),
+        fetchPublicArtistArtworks(id, 24),
         fetchSiteSettings(),
     ]);
 
@@ -48,13 +51,32 @@ export default async function ArtistPortfolioPage({ params }: Props) {
         notFound();
     }
 
-    const artworks = artworkRes.success ? artworkRes.artworks : [];
-    const totalCount = artworkRes.pagination?.totalCount ?? artworks.length;
-    const hasMore = Boolean(artworkRes.pagination?.hasMore);
+    const artworks = artworkRes.artworks;
+    const totalCount = artworkRes.totalCount;
+    const hasMore = artworkRes.hasMore;
     const officialInstagram = settings?.snsLinks?.instagram?.trim() || '';
+
+    const baseUrl = getSiteBaseUrl();
+    const sameAs = [artist.instagram_url, artist.youtube_url, artist.blog_url, artist.tiktok_url].filter(
+        (u): u is string => Boolean(u && typeof u === 'string')
+    );
+    const personJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'Person',
+        name: artist.name,
+        url: `${baseUrl}/artists/${id}`,
+        jobTitle: artist.artist_specialty || '현대미술 작가',
+        ...(artist.avatar_url ? { image: artist.avatar_url } : {}),
+        ...(artist.artist_bio ? { description: artist.artist_bio.substring(0, 300) } : {}),
+        ...(sameAs.length > 0 ? { sameAs } : {}),
+    };
 
     return (
         <main className="min-h-screen bg-white">
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: safeJsonLd(personJsonLd) }}
+            />
             {/* 상단 뒤로가기 바 */}
             <div className="max-w-7xl mx-auto px-6 lg:px-12 pt-8">
                 <div className="flex justify-between items-center py-4 border-b border-gray-100">

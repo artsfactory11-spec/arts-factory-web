@@ -3,11 +3,14 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
     title: '개인정보처리방침',
     description: '(주)아츠팩토리(예술공장)의 개인정보처리방침 안내입니다.',
+    alternates: {
+        canonical: '/privacy',
+    },
 };
 
 export default function PrivacyPage() {
     return (
-        <main className="min-h-screen bg-white pt-20 pb-24 px-6 lg:px-12">
+        <main className="min-h-screen bg-white pt-8 sm:pt-12 pb-24 px-6 lg:px-12">
             <div className="max-w-4xl mx-auto">
                 <header className="mb-14 border-b border-gray-200 pb-10 text-center space-y-3">
                     <span className="text-xs font-black tracking-[0.25em] text-accent uppercase block">개인정보 보호</span>

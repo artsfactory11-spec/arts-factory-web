@@ -22,32 +22,48 @@ function readDismissedMap(): Record<string, string> {
     }
 }
 
-export default function NoticeModal() {
+interface NoticeModalProps {
+    initialNotices?: INotice[];
+}
+
+export default function NoticeModal({ initialNotices }: NoticeModalProps) {
     const [notices, setNotices] = useState<INotice[]>([]);
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isVisible, setIsVisible] = useState(false);
 
     useEffect(() => {
-        const checkNotices = async () => {
+        let active = true;
+        const applyNotices = (rawList: INotice[]) => {
+            if (!active || rawList.length === 0) return;
             const now = new Date();
             const dismissedMap = readDismissedMap();
-
-            const res = await getActiveNotices();
-            if (res.success && Array.isArray(res.notices) && res.notices.length > 0) {
-                const visibleNotices = res.notices.filter((n: INotice) => {
-                    const id = String(n._id || '');
-                    const untilStr = dismissedMap[id];
-                    if (untilStr && new Date(untilStr) > now) return false;
-                    return true;
-                });
-                if (visibleNotices.length > 0) {
-                    setNotices(visibleNotices);
-                    setIsVisible(true);
-                }
+            const visibleNotices = rawList.filter((n: INotice) => {
+                const id = String(n._id || '');
+                const untilStr = dismissedMap[id];
+                if (untilStr && new Date(untilStr) > now) return false;
+                return true;
+            });
+            if (visibleNotices.length > 0) {
+                setNotices(visibleNotices);
+                setIsVisible(true);
             }
         };
-        checkNotices();
-    }, []);
+
+        if (Array.isArray(initialNotices)) {
+            applyNotices(initialNotices);
+        } else {
+            getActiveNotices()
+                .then((res) => {
+                    if (res.success && Array.isArray(res.notices)) {
+                        applyNotices(res.notices);
+                    }
+                })
+                .catch(() => {});
+        }
+        return () => {
+            active = false;
+        };
+    }, [initialNotices]);
 
     const closeNotice = useCallback(() => setIsVisible(false), []);
     const dialogRef = useFocusTrap<HTMLDivElement>(isVisible, closeNotice);

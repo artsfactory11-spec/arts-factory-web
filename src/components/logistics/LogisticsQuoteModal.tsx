@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, CheckCircle2, Printer, Building2, User, Phone, Mail, Calendar, Camera, ImagePlus, Trash2, Copy, Check } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 import { createLogisticsQuote } from '@/app/actions/logistics';
+import { trackGaEvent } from '@/lib/analytics';
 import { getSettings } from '@/app/actions/settings';
 import { getMyAccountInfo } from '@/app/actions/user';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
@@ -247,6 +248,12 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                         : undefined,
             });
             if (res.success) {
+                trackGaEvent('generate_lead', {
+                    lead_source: 'logistics_calculator_quote',
+                    value: quoteData.totalWithVat,
+                    currency: 'KRW',
+                    service_package: quoteData.servicePackage || '',
+                });
                 setSavedQuoteNumber(res.quoteNumber ?? null);
                 setAttachedPhotos([]);
                 setStatus('success');

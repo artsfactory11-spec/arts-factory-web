@@ -31,6 +31,8 @@ export async function registerUser(data: {
     name: string;
     email: string;
     password: string;
+    agreedTerms?: boolean;
+    agreedPrivacy?: boolean;
 }) {
     try {
         const name = asCleanString(data.name, 100);
@@ -40,6 +42,9 @@ export async function registerUser(data: {
         if (!name) return { success: false, error: "이름을 입력해 주세요." };
         if (!rawEmail || !EMAIL_REGEX.test(rawEmail)) {
             return { success: false, error: "올바른 이메일 형식을 입력해 주세요." };
+        }
+        if (data.agreedTerms !== true || data.agreedPrivacy !== true) {
+            return { success: false, error: "필수 이용약관 및 개인정보 수집·이용에 모두 동의해 주세요." };
         }
         const rl = checkRateLimit(`signup:${rawEmail.toLowerCase()}`, 5, 10 * 60 * 1000);
         if (!rl.allowed) {
@@ -86,10 +91,15 @@ export async function applyForPartner(userId: string, data: {
     instagram_url?: string;
     blog_url?: string;
     avatar_url?: string;
+    agreedPrivacy?: boolean;
 }) {
     try {
         const auth = await requireSession();
         if (!auth.ok) return { success: false, error: auth.error };
+
+        if (data.agreedPrivacy !== true) {
+            return { success: false, error: "개인정보 수집·이용에 동의해 주세요." };
+        }
 
         // IDOR 방지: 클라이언트 userId 무시하고 세션 본인 ID 강제 사용
         const targetId = auth.user.id;
@@ -186,6 +196,8 @@ export async function registerPartner(data: {
     artist_specialty?: string;
     artist_bio?: string;
     activity_region?: string;
+    agreedTerms?: boolean;
+    agreedPrivacy?: boolean;
 }) {
     try {
         const name = asCleanString(data.name, 100);
@@ -195,6 +207,9 @@ export async function registerPartner(data: {
         if (!name) return { success: false, error: "이름을 입력해 주세요." };
         if (!rawEmail || !EMAIL_REGEX.test(rawEmail)) {
             return { success: false, error: "올바른 이메일 형식을 입력해 주세요." };
+        }
+        if (data.agreedTerms !== true || data.agreedPrivacy !== true) {
+            return { success: false, error: "필수 이용약관 및 개인정보 수집·이용에 모두 동의해 주세요." };
         }
         const rl = checkRateLimit(`signup:${rawEmail.toLowerCase()}`, 5, 10 * 60 * 1000);
         if (!rl.allowed) {
@@ -214,6 +229,7 @@ export async function registerPartner(data: {
         }
 
         const hashedPassword = await bcrypt.hash(password, 10);
+        const agreedAt = new Date();
 
         const newUser = await User.create({
             name,
@@ -225,6 +241,8 @@ export async function registerPartner(data: {
             role: 'partner',
             status: 'pending',
             isApproved: false,
+            terms_agreed_at: agreedAt,
+            privacy_agreed_at: agreedAt,
         });
 
         const safeUser = await User.findById(newUser._id).select(SAFE_USER_PROJECTION).lean();
@@ -638,6 +656,7 @@ export async function deleteMyAccount(password: string) {
                     businessNumber: '',
                 },
                 wishlist: [],
+                role: 'user',
                 status: 'none',
                 isApproved: false,
                 isSpotlight: false,

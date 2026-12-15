@@ -128,6 +128,7 @@ export default function PartnerJoinPage() {
             instagram_url: normalizeUrl((formData.get('instagram_url') as string) || ''),
             blog_url: normalizeUrl((formData.get('blog_url') as string) || ''),
             avatar_url: avatarUrl,
+            agreedPrivacy,
         };
 
         const res = await applyForPartner(session.user.id, data);
@@ -231,7 +232,7 @@ export default function PartnerJoinPage() {
 
     return (
         <main className="min-h-screen bg-surface grain">
-            <header className="pt-14 sm:pt-20 pb-12 px-6 lg:px-12">
+            <header className="pt-8 sm:pt-12 pb-12 px-6 lg:px-12">
                 <div className="max-w-4xl mx-auto text-center">
                     <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-4 block">
                         파트너 작가 입점

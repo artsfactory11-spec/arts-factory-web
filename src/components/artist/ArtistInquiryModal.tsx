@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, CheckCircle2, Building2, User, Phone, Mail, MessageSquare } from 'lucide-react';
 import { createInquiry } from '@/app/actions/inquiry';
+import { getMyAccountInfo } from '@/app/actions/user';
+import { trackGaEvent } from '@/lib/analytics';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 interface ArtistInquiryModalProps {
@@ -16,7 +18,7 @@ interface ArtistInquiryModalProps {
 }
 
 const ArtistInquiryModal = ({ isOpen, onClose, artistId, artistName }: ArtistInquiryModalProps) => {
-    const { data: session } = useSession();
+    const { data: session, status: authStatus } = useSession();
     const [formData, setFormData] = useState({
         name: '',
         email: '',
@@ -53,6 +55,26 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistId, artistName }: ArtistInq
         }
     }
 
+    useEffect(() => {
+        if (!isOpen || authStatus !== 'authenticated') return;
+        let active = true;
+        getMyAccountInfo()
+            .then((res) => {
+                if (!active || !res.success || !res.user) return;
+                const u = res.user;
+                setFormData((prev) => ({
+                    ...prev,
+                    name: prev.name || u.name || '',
+                    email: prev.email || u.email || '',
+                    phone: prev.phone || u.phone || '',
+                }));
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, [isOpen, authStatus]);
+
     const handleDismiss = () => {
         if (status === 'success') {
             setStatus('idle');
@@ -84,6 +106,10 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistId, artistName }: ArtistInq
         });
 
         if (result.success) {
+            trackGaEvent('generate_lead', {
+                lead_source: 'artist_inquiry_modal',
+                artist_id: artistId || '',
+            });
             setStatus('success');
         } else {
             setStatus('error');

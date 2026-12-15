@@ -1,6 +1,7 @@
 export const revalidate = 60;
 
 import { fetchPublishedMagazineById } from "@/lib/queries";
+import { getSiteBaseUrl, safeJsonLd } from "@/lib/jsonld";
 import Link from "next/link";
 import NextImage from "next/image";
 import { notFound } from "next/navigation";
@@ -27,6 +28,9 @@ export async function generateMetadata(
     return {
         title: magazine.title,
         description: plainDesc,
+        alternates: {
+            canonical: `/magazine/${id}`,
+        },
         openGraph: {
             title: magazine.title,
             description: plainDesc,
@@ -48,8 +52,37 @@ export default async function MagazineDetailPage({ params }: Props) {
     const charCount = (magazine.content || '').replace(/<[^>]*>?/gm, '').replace(/\s+/g, '').length;
     const readTime = Math.max(1, Math.ceil(charCount / 500));
 
+    const baseUrl = getSiteBaseUrl();
+    const plainSummary = (magazine.content || '').replace(/<[^>]*>?/gm, '').substring(0, 200);
+    const articleJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: magazine.title,
+        description: plainSummary,
+        image: magazine.thumbnail_url,
+        url: `${baseUrl}/magazine/${id}`,
+        datePublished: magazine.createdAt,
+        dateModified: magazine.updatedAt || magazine.createdAt,
+        author: {
+            '@type': 'Person',
+            name: magazine.author || '아트팩토리',
+        },
+        publisher: {
+            '@type': 'Organization',
+            name: 'ARTS FACTORY',
+            logo: {
+                '@type': 'ImageObject',
+                url: `${baseUrl}/opengraph-image.png`,
+            },
+        },
+    };
+
     return (
         <main className="min-h-screen bg-white">
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: safeJsonLd(articleJsonLd) }}
+            />
             {/* 상단 뒤로가기 바 */}
             <div className="max-w-7xl mx-auto px-6 lg:px-12 pt-8">
                 <div className="flex justify-between items-center py-4 border-b border-gray-100">

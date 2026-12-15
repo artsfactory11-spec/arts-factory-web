@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Send, CheckCircle2, User, Phone, Mail, MessageSquare, ChevronDown, Building2, Clock } from 'lucide-react';
 import { createInquiry } from '@/app/actions/inquiry';
+import { trackGaEvent } from '@/lib/analytics';
 import { getMyAccountInfo } from '@/app/actions/user';
 import { RevealSection } from '@/components/home/AnimatedHome';
 
@@ -101,6 +102,10 @@ function InquiryFormContent() {
         });
 
         if (result.success) {
+            trackGaEvent('generate_lead', {
+                lead_source: 'inquiry_page',
+                inquiry_type: formData.type,
+            });
             setStatus('success');
         } else {
             setStatus('error');
@@ -169,7 +174,7 @@ function InquiryFormContent() {
     return (
         <main className="min-h-screen bg-surface grain">
             {/* Header Section */}
-            <header className="pt-24 lg:pt-32 pb-12 px-6 lg:px-12 relative overflow-hidden">
+            <header className="pt-10 lg:pt-14 pb-12 px-6 lg:px-12 relative overflow-hidden">
                 <div className="max-w-5xl mx-auto text-center relative z-10">
                     <RevealSection>
                         <span className="text-xs sm:text-sm font-black tracking-[0.25em] text-accent uppercase mb-3 block">

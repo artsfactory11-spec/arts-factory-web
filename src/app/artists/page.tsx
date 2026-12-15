@@ -9,6 +9,9 @@ import { Metadata } from "next";
 export const metadata: Metadata = {
     title: "작가 소개",
     description: "아트팩토리와 함께하는 현대 미술 작가들의 포트폴리오와 작품 세계를 만나보세요.",
+    alternates: {
+        canonical: "/artists",
+    },
 };
 
 async function ArtistListContent() {
@@ -29,7 +32,7 @@ export default function ArtistsPage() {
     return (
         <main className="min-h-screen bg-white">
             {/* Premium Header */}
-            <header className="pt-16 sm:pt-20 pb-12 px-6 lg:px-12 bg-[#fafafa]">
+            <header className="pt-8 sm:pt-12 pb-12 px-6 lg:px-12 bg-[#fafafa]">
                 <div className="max-w-7xl mx-auto">
                     <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-3 block">
                         파트너 아티스트

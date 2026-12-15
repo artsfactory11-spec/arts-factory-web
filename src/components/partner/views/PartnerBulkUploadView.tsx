@@ -373,7 +373,162 @@ export default function PartnerBulkUploadView({
                             올해 연도 일괄 채움
                         </button>
                     </div>
-                    <div className="overflow-x-auto">
+                    {/* 모바일 카드 뷰 (768px 미만) */}
+                    <div className="md:hidden divide-y divide-gray-100">
+                        {rows.map((row) => (
+                            <div
+                                key={`m-${row.id}`}
+                                className={`p-4 space-y-3 text-xs ${row.status === 'done' ? 'bg-green-50/40' : ''}`}
+                            >
+                                <div className="flex items-start gap-3">
+                                    {row.previewError || !row.preview ? (
+                                        <div className="w-16 h-16 bg-gray-100 rounded-xl border border-gray-200 flex flex-col items-center justify-center text-[10px] font-bold text-gray-500 shrink-0">
+                                            <ImageIcon className="w-4 h-4 mb-0.5 text-gray-400" />
+                                            TIFF
+                                        </div>
+                                    ) : (
+                                        /* eslint-disable-next-line @next/next/no-img-element */
+                                        <img
+                                            src={row.preview}
+                                            alt={row.title}
+                                            onError={() =>
+                                                setRows((prev) =>
+                                                    prev.map((r) =>
+                                                        r.id === row.id ? { ...r, previewError: true } : r
+                                                    )
+                                                )
+                                            }
+                                            className="w-16 h-16 object-contain bg-gray-100 rounded-xl border border-gray-200 shrink-0"
+                                        />
+                                    )}
+                                    <div className="flex-1 min-w-0 space-y-2">
+                                        <input
+                                            type="text"
+                                            disabled={row.status === 'done' || isSubmitting}
+                                            value={row.title}
+                                            onChange={(e) => updateRow(row.id, 'title', e.target.value)}
+                                            className="w-full px-2.5 py-1.5 border border-gray-200 rounded-lg font-bold"
+                                            placeholder="작품 제목 *"
+                                        />
+                                        <div className="flex items-center justify-between gap-2">
+                                            <select
+                                                disabled={row.status === 'done' || isSubmitting}
+                                                value={row.category}
+                                                onChange={(e) => updateRow(row.id, 'category', e.target.value)}
+                                                className="px-2.5 py-1.5 border border-gray-200 rounded-lg bg-white"
+                                            >
+                                                {ARTWORK_CATEGORIES.map((c) => (
+                                                    <option key={c} value={c}>{c}</option>
+                                                ))}
+                                            </select>
+                                            {row.status === 'uploading' ? (
+                                                <span className="inline-flex items-center gap-1 text-blue-600 font-bold">
+                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> 등록중
+                                                </span>
+                                            ) : row.status === 'done' ? (
+                                                <span className="inline-flex items-center gap-1 text-emerald-600 font-bold">
+                                                    <CheckCircle2 className="w-3.5 h-3.5" /> 접수됨
+                                                </span>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    disabled={isSubmitting}
+                                                    onClick={() => removeRow(row.id)}
+                                                    aria-label="행 삭제"
+                                                    className="p-1.5 text-gray-400 hover:text-red-600 rounded-lg"
+                                                >
+                                                    <Trash2 className="w-4 h-4" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {row.status === 'error' && row.errorMsg && (
+                                    <p className="text-red-600 font-bold flex items-start gap-1 leading-snug bg-red-50 p-2 rounded-lg">
+                                        <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                        <span>{row.errorMsg}</span>
+                                    </p>
+                                )}
+
+                                <div className="grid grid-cols-3 gap-2">
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        step="any"
+                                        disabled={row.status === 'done' || isSubmitting}
+                                        value={row.ho}
+                                        onChange={(e) => updateRow(row.id, 'ho', e.target.value)}
+                                        placeholder="호수"
+                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg"
+                                    />
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        step="any"
+                                        disabled={row.status === 'done' || isSubmitting}
+                                        value={row.width}
+                                        onChange={(e) => updateRow(row.id, 'width', e.target.value)}
+                                        placeholder="가로(cm)"
+                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg"
+                                    />
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        step="any"
+                                        disabled={row.status === 'done' || isSubmitting}
+                                        value={row.height}
+                                        onChange={(e) => updateRow(row.id, 'height', e.target.value)}
+                                        placeholder="세로(cm)"
+                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg"
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input
+                                        type="text"
+                                        disabled={row.status === 'done' || isSubmitting}
+                                        value={row.material}
+                                        onChange={(e) => updateRow(row.id, 'material', e.target.value)}
+                                        placeholder="재료 (예: 캔버스에 유채)"
+                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg"
+                                    />
+                                    <input
+                                        type="text"
+                                        disabled={row.status === 'done' || isSubmitting}
+                                        value={row.year}
+                                        onChange={(e) => updateRow(row.id, 'year', e.target.value)}
+                                        placeholder="제작연도"
+                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg"
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        disabled={row.status === 'done' || isSubmitting}
+                                        value={row.price}
+                                        onChange={(e) => updateRow(row.id, 'price', e.target.value)}
+                                        placeholder="판매가 (원)"
+                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg font-mono"
+                                    />
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        disabled={row.status === 'done' || isSubmitting}
+                                        value={row.rental_price}
+                                        onChange={(e) => updateRow(row.id, 'rental_price', e.target.value)}
+                                        placeholder="월 렌탈료 (원)"
+                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg font-mono"
+                                    />
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* 데스크톱 테이블 */}
+                    <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left min-w-[960px]">
                         <thead className="bg-gray-50 border-b border-gray-100 text-xs font-bold text-gray-600">
                             <tr>

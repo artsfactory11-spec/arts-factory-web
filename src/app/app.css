@@ -2,6 +2,7 @@
 
 @theme {
   --color-accent: #C5A059;
+  --color-accent-dark: #83621A;
   --color-surface: #F4F1EE;
   --color-charcoal: #121212;
   --font-serif: 'Cormorant Garamond', 'Noto Serif KR', serif;
@@ -38,6 +39,7 @@
     --background: #F4F1EE;
     --foreground: #121212;
     --accent: #C5A059;
+    --accent-ink: #83621A;
   }
 
   body {
@@ -49,12 +51,49 @@
     @apply antialiased selection:bg-black/10;
   }
 
-  h1,
-  h2,
-  h3,
+  /* 공개 에디토리얼 영역만 .font-serif로 명시 적용 (관리자/파트너/모달 전역 명조체 누출 방지) */
   .font-serif {
     font-family: var(--font-serif);
   }
+
+  /* WCAG AA 명도 대비 보장: 밝은 배경에서는 딥골드(#83621A, 대비 5.0:1+), 어두운 배경에서는 밝은 골드(#D4B06A, 대비 9.8:1+) 자동 적용 */
+  footer,
+  .glass-dark,
+  [class*="bg-black"],
+  [class*="bg-charcoal"],
+  [class*="bg-gray-900"],
+  [class*="bg-gray-950"],
+  [class*="bg-neutral-900"],
+  [class*="bg-zinc-900"],
+  [class*="bg-slate-900"],
+  [class*="bg-[#121212]"],
+  [class*="bg-[#141414]"],
+  [class*="bg-[#1a1a1a]"] {
+    --accent-ink: #D4B06A;
+  }
+
+  [class*="bg-white"],
+  [class*="bg-surface"],
+  [class*="bg-gray-50"],
+  [class*="bg-[#F4F1EE]"],
+  [class*="bg-[#fafafa]"],
+  [class*="bg-[#FAF9F6]"],
+  [class*="bg-[#F7F6F3]"],
+  [class*="bg-[#FBF9F5]"] {
+    --accent-ink: #83621A;
+  }
+}
+
+/* 밝은 배경 골드 텍스트 WCAG AA(5.0:1+) 적용 (배경 bg-accent·테두리 border-accent는 기존 #C5A059 유지) */
+.text-accent,
+.text-\[\#C5A059\],
+.text-\[\#c5a059\] {
+  color: var(--accent-ink);
+}
+
+.hover\:text-accent:hover,
+.group:hover .group-hover\:text-accent {
+  color: var(--accent-ink);
 }
 
 @layer utilities {
@@ -208,6 +247,7 @@
 
   #printable-quote table tr,
   #printable-workorder table tr,
+  #printable-settlement table tr,
   .print-avoid-break {
     break-inside: avoid !important;
     page-break-inside: avoid !important;

@@ -31,7 +31,9 @@ import {
     formatTelHref,
 } from '@/lib/logistics-pricing';
 import { createQuickLogisticsConsult } from '@/app/actions/logistics';
+import { trackGaEvent } from '@/lib/analytics';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
+import { getKstYmd } from '@/lib/kst';
 
 interface QuickConsultSectionProps {
     consultPhone?: string;
@@ -67,7 +69,7 @@ export default function QuickConsultSection({
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const [errorMsg, setErrorMsg] = useState('');
     const [quoteNumber, setQuoteNumber] = useState<string | null>(null);
-    const todayIso = new Date().toISOString().split('T')[0];
+    const todayIso = getKstYmd();
 
     // 로그인 회원 기본 연락처·성함·이메일 자동 채움
     useEffect(() => {
@@ -177,6 +179,11 @@ export default function QuickConsultSection({
         });
 
         if (res.success) {
+            trackGaEvent('generate_lead', {
+                lead_source: 'logistics_quick_consult',
+                service_package: servicePackage,
+                customer_segment: customerSegment,
+            });
             setQuoteNumber(res.quoteNumber ?? null);
             setPhotos([]);
             setStatus('success');

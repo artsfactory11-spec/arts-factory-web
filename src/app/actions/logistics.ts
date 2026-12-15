@@ -32,7 +32,10 @@ import {
     getKstYmd,
     getKstYmdCompact,
 } from '@/lib/kst';
-import { isAllowedManagedStorageTarget } from '@/lib/storage-cleanup';
+import {
+    deleteOwnedObjectIfUnreferenced,
+    isAllowedManagedStorageTarget,
+} from '@/lib/storage-cleanup';
 import {
     ArtworkItem,
     CustomerSegment,
@@ -178,7 +181,10 @@ function sanitizeArtworksList(artworks?: ArtworkItem[]): ILogisticsArtworkItem[]
                       a.photos
                           .slice(0, 3)
                           .map((u) => sanitizeSafeUrl(u))
-                          .filter((u): u is string => Boolean(u))
+                          .filter(
+                              (u): u is string =>
+                                  Boolean(u) && isAllowedManagedStorageTarget(u, ['logistics'])
+                          )
                   )
               )
             : [];
@@ -311,7 +317,7 @@ export async function createLogisticsQuote(input: CreateLogisticsQuoteInput) {
                   .slice(0, 5)
                   .map((p) => {
                       const safeUrl = sanitizeSafeUrl(p.url);
-                      if (!safeUrl) return null;
+                      if (!safeUrl || !isAllowedManagedStorageTarget(safeUrl, ['logistics'])) return null;
                       const cat = p.category === 'artwork' ? 'artwork' : 'site_survey';
                       return {
                           url: safeUrl,
@@ -781,9 +787,17 @@ export async function deleteLogisticsQuote(id: string) {
 
         await LogisticsQuote.findByIdAndDelete(id);
 
+        if (urlSet.size > 0) {
+            await Promise.allSettled(
+                Array.from(urlSet).map((u) =>
+                    deleteOwnedObjectIfUnreferenced(u, ['logistics', 'signatures'])
+                )
+            );
+        }
+
         revalidatePath('/admin');
         revalidatePath('/mypage');
-        return { success: true, deletedFileUrls: Array.from(urlSet) };
+        return { success: true, deletedFileUrls: [] as string[] };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error), deletedFileUrls: [] as string[] };
     }
@@ -1145,6 +1159,9 @@ export async function addLogisticsSitePhoto(
 
         const safeUrl = sanitizeSafeUrl(photo.url);
         if (!safeUrl) return { success: false, error: '유효하지 않은 이미지 URL입니다.' };
+        if (!isAllowedManagedStorageTarget(safeUrl, ['logistics'])) {
+            return { success: false, error: '허용되지 않은 이미지 경로입니다.' };
+        }
 
         const validCategories = ['site_survey', 'artwork', 'before_load', 'after_install'] as const;
         const category = validCategories.includes(photo.category) ? photo.category : 'site_survey';
@@ -1223,6 +1240,8 @@ export async function removeLogisticsSitePhoto(id: string, url: string) {
         ).lean();
 
         if (!updated) return { success: false, error: '물류 견적을 찾을 수 없습니다.' };
+
+        await deleteOwnedObjectIfUnreferenced(safeUrl, ['logistics', 'signatures']);
 
         revalidatePath('/admin');
         return { success: true, quote: JSON.parse(JSON.stringify(updated)), deletedUrl: safeUrl };
@@ -1319,7 +1338,7 @@ export async function createQuickLogisticsConsult(input: CreateQuickConsultInput
                   .slice(0, 5)
                   .map((p) => {
                       const safeUrl = sanitizeSafeUrl(p.url);
-                      if (!safeUrl) return null;
+                      if (!safeUrl || !isAllowedManagedStorageTarget(safeUrl, ['logistics'])) return null;
                       return {
                           url: safeUrl,
                           category: p.category === 'artwork' ? 'artwork' : 'site_survey',

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Upload, X, Save, Calendar, AlertCircle } from 'lucide-react';
 import { upsertNotice } from '@/app/actions/notice';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
+import { getKstYmd } from '@/lib/kst';
 import Image from 'next/image';
 import { IBaseNotice } from '@/models/Notice';
 import { useToast } from '@/components/common/UIProvider';
@@ -20,8 +21,8 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
         _id: initialData?._id || null,
         title: initialData?.title || '',
         content: initialData?.content || '',
-        startDate: initialData?.startDate ? new Date(initialData.startDate).toISOString().split('T')[0] : '',
-        endDate: initialData?.endDate ? new Date(initialData.endDate).toISOString().split('T')[0] : '',
+        startDate: initialData?.startDate ? getKstYmd(new Date(initialData.startDate)) : '',
+        endDate: initialData?.endDate ? getKstYmd(new Date(initialData.endDate)) : '',
         isActive: initialData?.isActive ?? true,
         priority: initialData?.priority || 0,
         images: initialData?.images || []
@@ -157,53 +158,53 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                     <div className="w-8 h-8 rounded-full bg-white border border-gray-100 flex items-center justify-center group-hover:bg-black group-hover:text-white transition-all shadow-sm">
                         <ChevronLeft className="w-4 h-4" />
                     </div>
-                    <span className="text-xs font-black uppercase tracking-widest">Back to List</span>
+                    <span className="text-xs font-black">목록으로 돌아가기</span>
                 </button>
                 <button
                     onClick={handleSubmit}
                     disabled={loading || uploading}
-                    className="flex items-center gap-2 px-8 py-3 bg-black text-white rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-accent transition-all shadow-xl shadow-black/10 disabled:bg-gray-200"
+                    className="flex items-center gap-2 px-7 py-3 bg-black text-white rounded-2xl text-xs font-black hover:bg-accent hover:text-charcoal transition-all shadow-xl shadow-black/10 disabled:bg-gray-200"
                 >
-                    {loading ? 'Saving...' : (
+                    {loading ? '저장 중...' : (
                         <>
                             <Save className="w-4 h-4" />
-                            Save Notice
+                            공지사항 저장
                         </>
                     )}
                 </button>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 {/* Left Column: Form Info */}
-                <div className="lg:col-span-2 space-y-8">
-                    <div className="bg-white rounded-[40px] p-10 border border-gray-100 shadow-sm space-y-8">
-                        <div className="space-y-4">
-                            <label htmlFor="notice-title" className="text-xs font-black uppercase tracking-[0.2em] text-gray-600 ml-1">Notice Title</label>
+                <div className="lg:col-span-2 space-y-6">
+                    <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm space-y-6">
+                        <div className="space-y-3">
+                            <label htmlFor="notice-title" className="text-xs font-black text-gray-700 ml-1">공지 제목</label>
                             <input
                                 id="notice-title"
                                 type="text"
-                                placeholder="Enter notice title"
+                                placeholder="공지사항 제목을 입력해 주세요"
                                 value={formData.title}
                                 onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
-                                className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl text-base font-bold focus:ring-2 focus:ring-black/5 transition-all outline-none"
+                                className="w-full px-5 py-3.5 bg-gray-50 border-none rounded-2xl text-base font-bold focus:ring-2 focus:ring-black/5 transition-all outline-none"
                             />
                         </div>
 
-                        <div className="space-y-4">
-                            <label htmlFor="notice-content" className="text-xs font-black uppercase tracking-[0.2em] text-gray-600 ml-1">Content Detail</label>
+                        <div className="space-y-3">
+                            <label htmlFor="notice-content" className="text-xs font-black text-gray-700 ml-1">상세 내용</label>
                             <textarea
                                 id="notice-content"
-                                placeholder="Enter notice description..."
+                                placeholder="공지사항 상세 내용을 입력해 주세요..."
                                 rows={10}
                                 value={formData.content}
                                 onChange={(e) => setFormData(prev => ({ ...prev, content: e.target.value }))}
-                                className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl text-base focus:ring-2 focus:ring-black/5 transition-all outline-none resize-none"
+                                className="w-full px-5 py-3.5 bg-gray-50 border-none rounded-2xl text-base focus:ring-2 focus:ring-black/5 transition-all outline-none resize-none"
                             />
                         </div>
                     </div>
 
                     {/* Image Multi-upload */}
-                    <div className="bg-white rounded-[40px] p-10 border border-gray-100 shadow-sm space-y-8">
+                    <div className="bg-white rounded-3xl p-8 border border-gray-100 shadow-sm space-y-6">
                         <div>
                             <div className="flex justify-between items-center mb-6">
                                 <h3 className="text-sm font-black text-black">첨부 이미지 ({formData.images.length}/10)</h3>
@@ -245,16 +246,16 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                 </div>
 
                 {/* Right Column: Settings */}
-                <div className="lg:col-span-1 space-y-8">
-                    <div className="bg-gray-900 rounded-[40px] p-8 text-white space-y-8 shadow-2xl">
+                <div className="lg:col-span-1 space-y-6">
+                    <div className="bg-gray-900 rounded-3xl p-7 text-white space-y-6 shadow-xl">
                         <div className="flex items-center gap-3 text-accent mb-2">
                             <Calendar className="w-5 h-5" />
-                            <h3 className="text-xs font-black uppercase tracking-widest text-white">Exposure Settings</h3>
+                            <h3 className="text-sm font-black text-white">노출 기간 및 설정</h3>
                         </div>
 
-                        <div className="space-y-6">
-                            <div className="space-y-3">
-                                <label htmlFor="notice-start-date" className="text-xs font-black uppercase tracking-widest text-gray-300 ml-1">Start Date</label>
+                        <div className="space-y-5">
+                            <div className="space-y-2">
+                                <label htmlFor="notice-start-date" className="text-xs font-bold text-gray-300 ml-1">노출 시작일</label>
                                 <input
                                     id="notice-start-date"
                                     type="date"
@@ -264,8 +265,8 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                                     className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-xs font-bold text-white focus:ring-1 focus:ring-accent transition-all outline-none"
                                 />
                             </div>
-                            <div className="space-y-3">
-                                <label htmlFor="notice-end-date" className="text-xs font-black uppercase tracking-widest text-gray-300 ml-1">End Date</label>
+                            <div className="space-y-2">
+                                <label htmlFor="notice-end-date" className="text-xs font-bold text-gray-300 ml-1">노출 종료일</label>
                                 <input
                                     id="notice-end-date"
                                     type="date"
@@ -277,7 +278,7 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                             </div>
                             <div className="pt-4 border-t border-white/10 space-y-4">
                                 <div className="flex items-center justify-between">
-                                    <label htmlFor="notice-priority" className="text-xs font-black uppercase tracking-widest text-gray-300">Exposure Priority</label>
+                                    <label htmlFor="notice-priority" className="text-xs font-bold text-gray-300">노출 우선순위</label>
                                     <input
                                         id="notice-priority"
                                         type="number"
@@ -291,7 +292,7 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                                     />
                                 </div>
                                 <div className="flex items-center justify-between">
-                                    <span className="text-xs font-black uppercase tracking-widest text-gray-300">Notice Status</span>
+                                    <span className="text-xs font-bold text-gray-300">노출 활성화</span>
                                     <button
                                         type="button"
                                         onClick={() => setFormData(prev => ({ ...prev, isActive: !prev.isActive }))}

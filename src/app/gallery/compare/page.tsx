@@ -1,14 +1,29 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useCompare } from '@/context/CompareContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
+import { getArtworksByIds } from '@/app/actions/wishlist';
 import { motion } from 'framer-motion';
-import { ChevronLeft, X, Heart, Check, MessageSquare, ShoppingBag } from 'lucide-react';
+import { ChevronLeft, X, Heart, Check, MessageSquare, ShoppingBag, AlertCircle } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
+
+interface LiveCompareState {
+    _id: string;
+    price: number;
+    rental_price: number;
+    rental_status?: string;
+}
+
+const RENTAL_STATUS_LABEL: Record<string, string> = {
+    rented: '렌탈 중',
+    sold: '판매 완료',
+    processing: '예약 · 상담 중',
+    unavailable: '이용 불가',
+};
 
 export default function ComparePage() {
     const { compareList, removeFromCompare, clearCompare } = useCompare();
@@ -16,6 +31,28 @@ export default function ComparePage() {
     const { addItem, isInCart } = useCart();
     const confirm = useConfirm();
     const toast = useToast();
+    const [liveMap, setLiveMap] = useState<Record<string, LiveCompareState>>({});
+
+    const idsKey = compareList.map((a) => a._id).join(',');
+
+    useEffect(() => {
+        if (!idsKey) return;
+        let active = true;
+        const requestedIds = idsKey.split(',');
+        getArtworksByIds(requestedIds)
+            .then((res) => {
+                if (!active || !res.success || !Array.isArray(res.artworks)) return;
+                const next: Record<string, LiveCompareState> = {};
+                for (const a of res.artworks as LiveCompareState[]) {
+                    next[a._id] = a;
+                }
+                setLiveMap(next);
+            })
+            .catch(() => {});
+        return () => {
+            active = false;
+        };
+    }, [idsKey]);
 
     const handleSaveToWishlist = async (artworkId: string) => {
         const res = await toggleWish(artworkId);
@@ -68,7 +105,7 @@ export default function ComparePage() {
             : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
 
     return (
-        <main className="min-h-screen bg-white pt-16 pb-28 px-6 lg:px-12">
+        <main className="min-h-screen bg-white pt-8 sm:pt-10 pb-28 px-6 lg:px-12">
             <div className="max-w-7xl mx-auto">
                 {/* Header */}
                 <div className="flex flex-col md:flex-row justify-between md:items-end gap-6 mb-12 pb-8 border-b border-gray-100">
@@ -104,6 +141,12 @@ export default function ComparePage() {
                 <div className={`grid gap-8 items-start ${gridColsClass}`}>
                     {compareList.map((art) => {
                         const isSaved = isWished(art._id);
+                        const live = liveMap[art._id];
+                        const livePrice = live ? Number(live.price) || 0 : art.price;
+                        const liveRentalPrice = live ? Number(live.rental_price) || 0 : art.rental_price || 0;
+                        const liveStatus = live?.rental_status || 'available';
+                        const isUnavailable = Boolean(live && liveStatus !== 'available');
+                        const unavailableLabel = RENTAL_STATUS_LABEL[liveStatus] || '현재 주문 불가';
                         return (
                             <motion.div
                                 key={art._id}
@@ -134,7 +177,14 @@ export default function ComparePage() {
 
                                 {/* Basic Info */}
                                 <div className="space-y-1.5">
-                                    <span className="text-xs font-bold text-accent">{art.category}</span>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-xs font-bold text-accent">{art.category}</span>
+                                        {isUnavailable && (
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-bold">
+                                                <AlertCircle className="w-3 h-3" /> {unavailableLabel}
+                                            </span>
+                                        )}
+                                    </div>
                                     <h3 className="text-xl sm:text-2xl font-serif tracking-tight">
                                         <Link href={`/artwork/${art._id}`} className="hover:text-accent transition-colors">
                                             {art.title}
@@ -156,13 +206,13 @@ export default function ComparePage() {
                                     <div className="space-y-0.5">
                                         <p className="text-xs font-bold text-gray-500">월 렌탈료</p>
                                         <p className="text-2xl font-black tracking-tight text-accent">
-                                            {art.rental_price && art.rental_price > 0 ? `₩ ${art.rental_price.toLocaleString()}` : '별도 문의'}
+                                            {liveRentalPrice > 0 ? `₩ ${liveRentalPrice.toLocaleString()}` : '별도 문의'}
                                         </p>
                                     </div>
                                     <div className="space-y-0.5">
                                         <p className="text-xs font-bold text-gray-500">구매가</p>
                                         <p className="text-lg font-bold text-charcoal">
-                                            {art.price > 0 ? `₩ ${art.price.toLocaleString()}` : '별도 문의'}
+                                            {livePrice > 0 ? `₩ ${livePrice.toLocaleString()}` : '별도 문의'}
                                         </p>
                                     </div>
                                 </div>
@@ -175,19 +225,21 @@ export default function ComparePage() {
                                     >
                                         작품 상세 보기
                                     </Link>
-                                    {(art.price > 0 || (art.rental_price || 0) > 0) && (
+                                    {(livePrice > 0 || liveRentalPrice > 0) && (
                                         <button
                                             type="button"
+                                            disabled={isUnavailable}
                                             onClick={() => {
+                                                if (isUnavailable) return;
                                                 const mode: 'purchase' | 'rental' =
-                                                    (art.rental_price || 0) > 0 ? 'rental' : 'purchase';
+                                                    liveRentalPrice > 0 ? 'rental' : 'purchase';
                                                 const isNew = addItem({
                                                     artworkId: art._id,
                                                     title: art.title,
                                                     artistName: art.artist_name || '작가 미상',
                                                     imageUrl: art.firebase_image_url,
-                                                    price: art.price || 0,
-                                                    rentalPrice: art.rental_price || 0,
+                                                    price: livePrice,
+                                                    rentalPrice: liveRentalPrice,
                                                     type: mode,
                                                 });
                                                 toast.success(
@@ -196,15 +248,21 @@ export default function ComparePage() {
                                                         : '이미 장바구니에 담긴 작품입니다.'
                                                 );
                                             }}
-                                            className={`w-full py-3 border rounded-full flex items-center justify-center gap-2 transition-colors ${
-                                                isInCart(art._id)
+                                            className={`w-full py-3 border rounded-full flex items-center justify-center gap-2 transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                                                isUnavailable
+                                                    ? 'bg-gray-100 border-gray-200 text-gray-500'
+                                                    : isInCart(art._id)
                                                     ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                                                     : 'border-gray-200 hover:bg-gray-50 text-charcoal'
                                             }`}
                                         >
                                             <ShoppingBag size={14} />
                                             <span className="text-xs font-bold">
-                                                {isInCart(art._id) ? '장바구니에 담김' : '장바구니 담기'}
+                                                {isUnavailable
+                                                    ? unavailableLabel
+                                                    : isInCart(art._id)
+                                                    ? '장바구니에 담김'
+                                                    : '장바구니 담기'}
                                             </span>
                                         </button>
                                     )}

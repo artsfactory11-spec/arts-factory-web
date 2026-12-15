@@ -105,11 +105,11 @@ const StatsView = ({ stats, setView }: StatsViewProps) => {
     return (
         <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Header Section */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white p-10 rounded-[40px] border border-gray-100 shadow-sm relative overflow-hidden">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-white p-8 rounded-3xl border border-gray-100 shadow-sm relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-64 h-full bg-gradient-to-l from-gray-50/50 to-transparent -z-0" />
                 <div className="relative z-10">
-                    <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-3 block">System Overview</span>
-                    <h2 className="text-4xl font-black tracking-tighter leading-tight text-black">
+                    <span className="text-xs font-black tracking-[0.2em] text-accent mb-3 block">플랫폼 운영 현황</span>
+                    <h2 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight text-black">
                         안녕하세요, <br /> 관리자님.
                     </h2>
                     <p className="text-gray-600 mt-3 font-medium text-sm">
@@ -118,12 +118,12 @@ const StatsView = ({ stats, setView }: StatsViewProps) => {
                 </div>
 
                 <div className="relative z-10 flex flex-col items-end gap-3">
-                    <div className="flex gap-2">
-                        <div className="px-4 py-2 bg-gray-50 rounded-full border border-gray-100 text-xs font-bold text-gray-700 uppercase tracking-widest">
-                            Server Status: Online
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <div className="px-4 py-2 bg-gray-50 rounded-full border border-gray-100 text-xs font-bold text-gray-700">
+                            서비스 상태: 정상 운영 중
                         </div>
                         {stats.pendingArtworks > 0 && (
-                            <div className="px-4 py-2 bg-black text-white rounded-full text-xs font-bold uppercase tracking-widest">
+                            <div className="px-4 py-2 bg-black text-white rounded-full text-xs font-bold">
                                 승인 대기 {stats.pendingArtworks}건
                             </div>
                         )}
@@ -131,7 +131,7 @@ const StatsView = ({ stats, setView }: StatsViewProps) => {
                             <button
                                 type="button"
                                 onClick={() => setView('logistics')}
-                                className="px-4 py-2 bg-[#C5A059] text-black rounded-full text-xs font-bold uppercase tracking-widest hover:bg-[#b58e44] transition-colors"
+                                className="px-4 py-2 bg-[#C5A059] text-black rounded-full text-xs font-bold hover:bg-[#b58e44] transition-colors"
                             >
                                 물류 견적 대기 {stats.pendingLogistics}건
                             </button>
@@ -140,9 +140,9 @@ const StatsView = ({ stats, setView }: StatsViewProps) => {
                     <button
                         type="button"
                         onClick={() => setView('artworks')}
-                        className="px-8 py-4 bg-black text-white rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-gray-800 transition-all flex items-center gap-3 shadow-lg shadow-gray-200 group"
+                        className="px-7 py-3.5 bg-black text-white rounded-2xl text-xs font-black hover:bg-gray-800 transition-all flex items-center gap-3 shadow-lg shadow-gray-200 group"
                     >
-                        Pending Reviews{' '}
+                        승인 대기 작품 확인{' '}
                         <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center group-hover:bg-accent transition-colors">
                             <ChevronRight className="w-3 h-3" />
                         </div>
@@ -153,33 +153,33 @@ const StatsView = ({ stats, setView }: StatsViewProps) => {
             {/* Stats Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <StatCard
-                    title="Total Artworks"
+                    title="전체 등록 작품"
                     value={stats.totalArtworks}
-                    unit="pcs"
+                    unit="점"
                     icon={Palette}
                     color="from-blue-500 to-cyan-500"
                     onClick={() => setView('artworks')}
                 />
                 <StatCard
-                    title="Waiting Approval"
+                    title="승인 대기 작품"
                     value={stats.pendingArtworks}
-                    unit="cases"
+                    unit="건"
                     icon={Clock}
                     color="from-orange-500 to-yellow-500"
                     onClick={() => setView('artworks')}
                 />
                 <StatCard
-                    title="Active Artists"
+                    title="활동 중인 작가"
                     value={stats.totalArtists}
-                    unit="ppl"
+                    unit="명"
                     icon={Users}
                     color="from-purple-500 to-indigo-500"
                     onClick={() => setView('artists')}
                 />
                 <StatCard
-                    title="Monthly Revenue"
+                    title="이번 달 매출"
                     value={stats.monthlyRevenue}
-                    unit="KRW"
+                    unit="원"
                     icon={TrendingUp}
                     color="from-green-500 to-emerald-500"
                     onClick={() => setView('orders')}
@@ -191,18 +191,18 @@ const StatsView = ({ stats, setView }: StatsViewProps) => {
 
             {/* Middle Section: Activities & Growth */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                <div className="lg:col-span-2 bg-white rounded-[40px] border border-gray-100 p-10 shadow-sm space-y-8">
+                <div className="lg:col-span-2 bg-white rounded-3xl border border-gray-100 p-8 shadow-sm space-y-6">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
                             <div className="w-2 h-2 rounded-full bg-black" />
-                            <h3 className="text-sm font-black uppercase tracking-widest">Recent Activities</h3>
+                            <h3 className="text-sm font-black">최근 주요 활동</h3>
                         </div>
                         <button
                             type="button"
                             onClick={() => setView('inquiries')}
-                            className="text-xs sm:text-sm font-bold text-gray-600 hover:text-black transition-colors uppercase tracking-widest"
+                            className="text-xs sm:text-sm font-bold text-gray-600 hover:text-black transition-colors"
                         >
-                            View All
+                            전체 보기
                         </button>
                     </div>
 
@@ -254,22 +254,22 @@ const StatsView = ({ stats, setView }: StatsViewProps) => {
                 </div>
 
                 <div className="flex flex-col gap-8">
-                    <div className="bg-black rounded-[40px] p-8 text-white relative overflow-hidden group h-full">
+                    <div className="bg-black rounded-3xl p-8 text-white relative overflow-hidden group h-full">
                         <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full -mr-16 -mt-16 group-hover:scale-125 transition-transform duration-700" />
-                        <h3 className="text-lg font-bold mb-3 z-10 relative">System Policy</h3>
+                        <h3 className="text-lg font-bold mb-3 z-10 relative">운영 정책 · 설정</h3>
                         <p className="text-gray-300 text-xs mb-6 z-10 relative leading-relaxed">
                             작품 승인 심사 기준 및 플랫폼 운영 설정을 확인하고 관리할 수 있습니다.
                         </p>
                         <button
                             type="button"
                             onClick={() => setView('settings')}
-                            className="z-10 relative px-6 py-3 bg-white text-black rounded-xl text-xs sm:text-sm font-bold uppercase tracking-widest hover:bg-gray-100 transition-colors"
+                            className="z-10 relative px-6 py-3 bg-white text-black rounded-xl text-xs sm:text-sm font-bold hover:bg-gray-100 transition-colors"
                         >
                             플랫폼 설정
                         </button>
                     </div>
 
-                    <div className="bg-gray-50 rounded-[40px] p-8 border border-gray-100 flex flex-col justify-center text-center">
+                    <div className="bg-gray-50 rounded-3xl p-8 border border-gray-100 flex flex-col justify-center text-center">
                         <p className="text-gray-600 text-xs font-bold uppercase tracking-widest mb-2">
                             이번 달 작품 증가율 (전월 대비)
                         </p>

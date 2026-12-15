@@ -1,11 +1,38 @@
 import { NextResponse } from 'next/server';
 import mongoose from 'mongoose';
+import { HeadBucketCommand } from '@aws-sdk/client-s3';
 import dbConnect from '@/lib/mongodb';
+import { getS3Client } from '@/lib/s3';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+interface HealthPayload {
+    ok: boolean;
+    db: 'up' | 'down';
+    storage: 'up' | 'degraded' | 'unconfigured';
+    latencyMs: number;
+    timestamp: string;
+    cached?: boolean;
+}
+
+const HEALTH_CACHE_TTL_MS = 5000;
+let cachedHealth: { expiresAt: number; httpStatus: number; payload: HealthPayload } | null = null;
+
 export async function GET() {
+    const now = Date.now();
+    if (cachedHealth && cachedHealth.expiresAt > now) {
+        return NextResponse.json(
+            { ...cachedHealth.payload, cached: true },
+            {
+                status: cachedHealth.httpStatus,
+                headers: {
+                    'Cache-Control': 'no-store, max-age=0',
+                },
+            }
+        );
+    }
+
     const startedAt = Date.now();
     let dbStatus: 'up' | 'down' = 'down';
     let storageStatus: 'up' | 'degraded' | 'unconfigured' = 'unconfigured';
@@ -20,20 +47,22 @@ export async function GET() {
         dbStatus = 'down';
     }
 
-    const storageBase = (process.env.NEXT_PUBLIC_STORAGE_PUBLIC_BASE_URL || process.env.S3_ENDPOINT || '')
-        .trim()
-        .replace(/\/+$/, '');
-    if (storageBase) {
+    const hasS3Config = Boolean(
+        (process.env.S3_ENDPOINT || '').trim() &&
+            (process.env.S3_ACCESS_KEY_ID || '').trim() &&
+            (process.env.S3_SECRET_ACCESS_KEY || '').trim()
+    );
+
+    if (hasS3Config) {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 3000);
         try {
-            // MinIO/Cloudflare 공개 게이트웨이 도달 여부 확인 (2xx/3xx/4xx는 게이트웨이 정상 응답, 5xx·타임아웃은 장애)
-            const res = await fetch(`${storageBase}/`, {
-                method: 'HEAD',
-                cache: 'no-store',
-                signal: controller.signal,
-            });
-            storageStatus = res.status < 500 ? 'up' : 'degraded';
+            const { client, config } = getS3Client();
+            await client.send(
+                new HeadBucketCommand({ Bucket: config.bucket }),
+                { abortSignal: controller.signal }
+            );
+            storageStatus = 'up';
         } catch {
             storageStatus = 'degraded';
         } finally {
@@ -42,21 +71,26 @@ export async function GET() {
     }
 
     const ok = dbStatus === 'up' && storageStatus !== 'degraded';
-    const httpStatus = dbStatus === 'up' ? 200 : 503;
+    const httpStatus = ok ? 200 : 503;
 
-    return NextResponse.json(
-        {
-            ok,
-            db: dbStatus,
-            storage: storageStatus,
-            latencyMs: Date.now() - startedAt,
-            timestamp: new Date().toISOString(),
+    const payload: HealthPayload = {
+        ok,
+        db: dbStatus,
+        storage: storageStatus,
+        latencyMs: Date.now() - startedAt,
+        timestamp: new Date().toISOString(),
+    };
+
+    cachedHealth = {
+        expiresAt: Date.now() + HEALTH_CACHE_TTL_MS,
+        httpStatus,
+        payload,
+    };
+
+    return NextResponse.json(payload, {
+        status: httpStatus,
+        headers: {
+            'Cache-Control': 'no-store, max-age=0',
         },
-        {
-            status: httpStatus,
-            headers: {
-                'Cache-Control': 'no-store, max-age=0',
-            },
-        }
-    );
+    });
 }

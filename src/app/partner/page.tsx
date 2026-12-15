@@ -14,6 +14,9 @@ import { Palette, Upload, TrendingUp, Truck, Clock, ArrowRight, LogIn } from "lu
 export const metadata: Metadata = {
     title: "파트너(작가) 포털",
     description: "아트팩토리 파트너 작가 입점 안내 및 전용 대시보드입니다.",
+    alternates: {
+        canonical: "/partner",
+    },
 };
 
 export default async function PartnerPage() {
@@ -48,7 +51,7 @@ export default async function PartnerPage() {
     }
 
     return (
-        <main className="min-h-screen bg-surface pt-16 sm:pt-24 pb-24 px-6 lg:px-12">
+        <main className="min-h-screen bg-surface pt-8 sm:pt-12 pb-24 px-6 lg:px-12">
             <div className="max-w-5xl mx-auto space-y-12">
                 {/* 헤더 */}
                 <div className="text-center space-y-5">
