@@ -481,6 +481,7 @@ export default function AdminLogisticsCalendarTab({
                                         totalValueKRW: activeModalQuote.total_value_krw,
                                         artworks: activeModalQuote.artworks,
                                         sitePhotos: activeModalQuote.site_photos,
+                                        siteSurvey: activeModalQuote.site_survey,
                                     }}
                                     companyPhone={consultPhone || undefined}
                                 />

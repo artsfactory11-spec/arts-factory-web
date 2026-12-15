@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
 import {
@@ -41,6 +42,7 @@ function normalizeUrlInput(raw: string, platform?: 'instagram' | 'youtube' | 'ti
 
 const ProfileView = ({ artistId }: { artistId: string }) => {
     const router = useRouter();
+    const { update: updateSession } = useSession();
     const toast = useToast();
     const confirm = useConfirm();
     const [initialLoading, setInitialLoading] = useState(true);
@@ -143,7 +145,6 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
-        const prevUrl = type === 'avatar' ? avatarPreview : signaturePreview;
         setUploadingType(type);
         setError('');
         try {
@@ -163,9 +164,6 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
             if (type === 'avatar') setAvatarPreview(downloadURL);
             else setSignaturePreview(downloadURL);
 
-            if (prevUrl && prevUrl !== downloadURL) {
-                deleteStorageFileByUrl(prevUrl).catch(() => {});
-            }
             toast.success(type === 'avatar' ? '프로필 사진이 변경되었습니다.' : '작가 서명이 등록되었습니다.');
             router.refresh();
         } catch (err: unknown) {
@@ -201,7 +199,6 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
             }
             if (type === 'avatar') setAvatarPreview('');
             else setSignaturePreview(null);
-            deleteStorageFileByUrl(prevUrl).catch(() => {});
             toast.success(type === 'avatar' ? '프로필 사진이 제거되었습니다.' : '작가 서명이 제거되었습니다.');
             router.refresh();
         } catch (err: unknown) {
@@ -254,6 +251,7 @@ const ProfileView = ({ artistId }: { artistId: string }) => {
                 }));
                 setSuccess(true);
                 toast.success('작가 프로필 및 정산 정보가 저장되었습니다.');
+                await updateSession().catch(() => {});
                 router.refresh();
                 setTimeout(() => setSuccess(false), 3000);
             } else {

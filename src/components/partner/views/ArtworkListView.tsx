@@ -5,7 +5,6 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { getArtworks, deleteArtwork } from '@/app/actions/artwork';
-import { deleteStorageFileByUrl } from '@/lib/upload';
 import { PartnerArtworkEditData } from '@/components/upload/UploadForm';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
 import {
@@ -105,23 +104,28 @@ const ArtworkListView = ({
     const handleLoadMore = async () => {
         if (loadingMore || !hasMore) return;
         setLoadingMore(true);
-        const nextPage = page + 1;
-        const result = await getArtworks({
-            artist_id: artistId,
-            status: statusFilter,
-            search: debouncedSearch || undefined,
-            limit: 50,
-            page: nextPage,
-        });
-        if (result.success) {
-            setArtworks((prev) => [...prev, ...(result.artworks || [])]);
-            setTotalCount(result.totalCount ?? totalCount);
-            setPage(nextPage);
-            setHasMore(Boolean(result.hasMore));
-        } else {
-            toast.error(result.error || '추가 작품을 불러오지 못했습니다.');
+        try {
+            const nextPage = page + 1;
+            const result = await getArtworks({
+                artist_id: artistId,
+                status: statusFilter,
+                search: debouncedSearch || undefined,
+                limit: 50,
+                page: nextPage,
+            });
+            if (result.success) {
+                setArtworks((prev) => [...prev, ...(result.artworks || [])]);
+                setTotalCount(result.totalCount ?? totalCount);
+                setPage(nextPage);
+                setHasMore(Boolean(result.hasMore));
+            } else {
+                toast.error(result.error || '추가 작품을 불러오지 못했습니다.');
+            }
+        } catch {
+            toast.error('추가 작품을 불러오는 중 오류가 발생했습니다.');
+        } finally {
+            setLoadingMore(false);
         }
-        setLoadingMore(false);
     };
 
     const filteredArtworks = artworks;
@@ -136,20 +140,21 @@ const ArtworkListView = ({
         });
         if (!ok) return;
         setDeletingId(art._id);
-        const res = await deleteArtwork(art._id);
-        if (res.success) {
-            const pathToRemove = res.storagePath || art.firebase_storage_path || art.firebase_image_url;
-            if (pathToRemove) {
-                await deleteStorageFileByUrl(pathToRemove);
+        try {
+            const res = await deleteArtwork(art._id);
+            if (res.success) {
+                setArtworks((prev) => prev.filter((item) => item._id !== art._id));
+                setTotalCount((prev) => Math.max(0, prev - 1));
+                toast.success('작품이 삭제되었습니다.');
+                router.refresh();
+            } else {
+                toast.error(res.error || '작품 삭제에 실패했습니다.');
             }
-            setArtworks((prev) => prev.filter((item) => item._id !== art._id));
-            setTotalCount((prev) => Math.max(0, prev - 1));
-            toast.success('작품이 삭제되었습니다.');
-            router.refresh();
-        } else {
-            toast.error(res.error || '작품 삭제에 실패했습니다.');
+        } catch {
+            toast.error('작품 삭제 중 오류가 발생했습니다.');
+        } finally {
+            setDeletingId(null);
         }
-        setDeletingId(null);
     };
 
     if (loading) {
@@ -252,7 +257,7 @@ const ArtworkListView = ({
                                                         ? '심사 대기'
                                                         : art.status === 'rejected'
                                                         ? '보완 요청(반려)'
-                                                        : art.status}
+                                                        : '비공개'}
                                                 </span>
                                                 {art.rental_status && RENTAL_STATUS_BADGE[art.rental_status] && (
                                                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${RENTAL_STATUS_BADGE[art.rental_status].cls}`}>
@@ -352,7 +357,7 @@ const ArtworkListView = ({
                                                         ? '심사 대기'
                                                         : art.status === 'rejected'
                                                         ? '보완 요청(반려)'
-                                                        : art.status}
+                                                        : '비공개'}
                                                 </span>
                                                 {art.rental_status && RENTAL_STATUS_BADGE[art.rental_status] && (
                                                     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${RENTAL_STATUS_BADGE[art.rental_status].cls}`}>

@@ -388,10 +388,13 @@ const LogisticsQuoteSchema = new Schema<ILogisticsQuote>(
 );
 
 LogisticsQuoteSchema.index({ status: 1, createdAt: -1 });
+LogisticsQuoteSchema.index({ createdAt: -1 });
 LogisticsQuoteSchema.index({ 'dispatch.confirmed_date': 1 });
 LogisticsQuoteSchema.index({ 'dispatch.return_date': 1 });
 LogisticsQuoteSchema.index({ user_id: 1, createdAt: -1 });
 LogisticsQuoteSchema.index({ requires_site_survey: 1, createdAt: -1 });
+LogisticsQuoteSchema.index({ 'site_photos.url': 1 }, { sparse: true });
+LogisticsQuoteSchema.index({ 'contract.signature_storage_url': 1 }, { sparse: true });
 
 export default mongoose.models.LogisticsQuote ||
     mongoose.model<ILogisticsQuote>('LogisticsQuote', LogisticsQuoteSchema);

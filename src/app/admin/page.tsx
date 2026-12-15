@@ -12,6 +12,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { SAFE_USER_PROJECTION } from "@/lib/auth-guards";
+import { getKstMonthStartUtc } from "@/lib/kst";
 
 export default async function AdminPage() {
     const session = await getServerSession(authOptions);
@@ -49,8 +50,7 @@ export default async function AdminPage() {
         );
     }
 
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfMonth = getKstMonthStartUtc();
 
     const [
         artworkRes,

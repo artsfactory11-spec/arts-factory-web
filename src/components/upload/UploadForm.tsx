@@ -12,7 +12,6 @@ import {
     parsePriceInput,
 } from '@/lib/artwork-form';
 import { Upload, Image as ImageIcon, Loader2, CheckCircle2, ChevronDown, ArrowLeft } from 'lucide-react';
-import imageCompression from 'browser-image-compression';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -122,6 +121,7 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
             setIsObjectUrl(false);
 
             try {
+                const { default: imageCompression } = await import('browser-image-compression');
                 let previewBlob: Blob;
                 try {
                     previewBlob = await imageCompression(selectedFile, {
@@ -210,7 +210,6 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
                 ho: numHo,
             };
 
-            const prevStorageTarget = initialData?.firebase_storage_path || initialData?.firebase_image_url;
             const result = isEdit && initialData?._id
                 ? await updateArtwork(initialData._id, {
                       ...basePayload,
@@ -228,9 +227,6 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
                   });
 
             if (result.success) {
-                if (isEdit && file && prevStorageTarget && prevStorageTarget !== storagePath && prevStorageTarget !== downloadURL) {
-                    deleteStorageFileByUrl(prevStorageTarget).catch(() => {});
-                }
                 setStatus('success');
                 if (!isEdit) {
                     setFile(null);

@@ -13,7 +13,7 @@ export default function TermsPage() {
                     <span className="text-xs font-black tracking-[0.25em] text-accent uppercase block">약관 안내</span>
                     <h1 className="text-3xl sm:text-5xl font-serif font-light tracking-tight text-charcoal">서비스 이용약관</h1>
                     <p className="text-sm text-gray-600">
-                        (주)아츠팩토리(예술공장) 미술품 구매 · 렌탈 · 아트물류 통합 이용약관 · 시행일: 2026년 12월 13일
+                        (주)아츠팩토리(예술공장) 미술품 구매 · 렌탈 · 아트물류 통합 이용약관 · 시행일: 2026년 12월 15일
                     </p>
                 </header>
 
@@ -99,7 +99,7 @@ export default function TermsPage() {
                         <h2 className="text-lg sm:text-xl font-bold text-charcoal">제9조 (불가항력 및 관할법원)</h2>
                         <ol className="list-decimal pl-5 space-y-2">
                             <li>천재지변, 전쟁, 법령 개폐 등 회사의 귀책사유가 아닌 불가항력으로 인한 이행 지연·불능에 대하여 회사는 책임을 부담하지 않습니다.</li>
-                            <li>본 약관과 관련된 분쟁은 대한민국 법률에 따르며, 광주지방법원을 관할법원으로 합니다.</li>
+                            <li>본 약관과 관련된 분쟁은 대한민국 법률에 따르며, 「민사소송법」상 관할법원(소비자 주소지 관할 법원 포함)을 관할법원으로 합니다.</li>
                         </ol>
                     </section>
                 </div>

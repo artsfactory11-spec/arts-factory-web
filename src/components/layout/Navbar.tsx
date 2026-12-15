@@ -146,6 +146,7 @@ export default function Navbar() {
     }
 
     return (
+        <>
         <nav
             className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
                 scrolled
@@ -161,8 +162,8 @@ export default function Navbar() {
                     <div className="h-px w-0 group-hover:w-full bg-accent transition-all duration-500 mt-0.5" />
                 </Link>
 
-                {/* Desktop Menu */}
-                <div className="hidden md:flex items-center gap-7 lg:gap-9">
+                {/* Desktop Menu (lg 이상에서만 가로 전개 — 768~1023px 태블릿 과밀 방지) */}
+                <div className="hidden lg:flex items-center gap-7 xl:gap-9">
                     {navItems.map((item) => {
                         const active = isItemActive(pathname, item.matchPrefixes);
                         return (
@@ -230,8 +231,8 @@ export default function Navbar() {
                     </div>
                 </div>
 
-                {/* Mobile Quick Actions + Toggle */}
-                <div className="flex items-center gap-2.5 md:hidden">
+                {/* Mobile & Tablet Quick Actions + Toggle */}
+                <div className="flex items-center gap-2.5 lg:hidden">
                     <Link
                         href="/gallery?focus=search"
                         className="text-gray-700 hover:text-charcoal p-1.5"
@@ -275,25 +276,26 @@ export default function Navbar() {
                     </button>
                 </div>
             </div>
+        </nav>
 
-            {/* Mobile Menu */}
-            <AnimatePresence>
-                {mobileMenuOpen && (
-                    <>
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            onClick={() => setMobileMenuOpen(false)}
-                            aria-hidden="true"
-                            className="fixed inset-x-0 top-20 bottom-0 bg-black/40 backdrop-blur-[1px] md:hidden z-40"
-                        />
-                        <motion.div
-                            initial={{ opacity: 0, y: -20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -20 }}
-                            className="absolute z-50 top-full left-0 right-0 bg-white border-t border-gray-100 flex flex-col p-6 md:hidden shadow-2xl max-h-[85vh] overflow-y-auto"
-                        >
+        {/* Mobile/Tablet Menu — backdrop-blur가 적용된 <nav> 바깥에 렌더링해 fixed 백드롭 높이 0px 붕괴 방지 */}
+        <AnimatePresence>
+            {mobileMenuOpen && (
+                <>
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setMobileMenuOpen(false)}
+                        aria-hidden="true"
+                        className="fixed inset-0 top-[72px] bg-black/45 backdrop-blur-[1px] lg:hidden z-40"
+                    />
+                    <motion.div
+                        initial={{ opacity: 0, y: -16 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -16 }}
+                        className="fixed z-50 top-[72px] left-0 right-0 bg-white border-t border-gray-100 flex flex-col p-6 lg:hidden shadow-2xl max-h-[calc(100vh-72px)] overflow-y-auto"
+                    >
                         {navItems.map((item) => {
                             const active = isItemActive(pathname, item.matchPrefixes);
                             return (
@@ -401,6 +403,6 @@ export default function Navbar() {
                     </>
                 )}
             </AnimatePresence>
-        </nav>
+        </>
     );
 }

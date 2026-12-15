@@ -175,7 +175,7 @@ export default async function ArtworkPage({ params }: Props) {
     const currentStatusInfo = statusInfo[rentalStatus] || statusInfo.unavailable;
 
     return (
-        <main className="min-h-screen bg-white pt-16 sm:pt-20 pb-20 px-4 sm:px-6 lg:px-12">
+        <main className="min-h-screen bg-white pt-6 sm:pt-10 pb-20 px-4 sm:px-6 lg:px-12">
             {!isApproved && (
                 <div className="max-w-7xl mx-auto mb-6">
                     <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-bold text-center">

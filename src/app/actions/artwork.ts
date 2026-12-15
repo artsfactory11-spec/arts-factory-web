@@ -7,7 +7,10 @@ import Subscription from "@/models/Subscription";
 import Order from "@/models/Order";
 import { revalidatePath } from "next/cache";
 import { notifyAdmins } from "@/lib/notifications";
-import { deleteObjectByTarget } from "@/lib/s3";
+import {
+    deleteOwnedObjectIfUnreferenced,
+    isAllowedManagedStorageTarget,
+} from "@/lib/storage-cleanup";
 import {
     requirePartnerOrAdmin,
     requireSession,
@@ -80,6 +83,14 @@ export async function createArtwork(data: {
             if (ho) parts.push(`${ho}호`);
             if (width && height) parts.push(`(${width} x ${height}cm)`);
             computedSize = parts.join(' ');
+        }
+
+        if (
+            auth.user.role !== 'admin' &&
+            (!isAllowedManagedStorageTarget(firebaseImageUrl, ['artworks']) ||
+                !isAllowedManagedStorageTarget(firebaseStoragePath, ['artworks']))
+        ) {
+            return { success: false, error: "허용되지 않은 작품 이미지 스토리지 경로입니다." };
         }
 
         const artwork = await Artwork.create({
@@ -378,7 +389,20 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
 
         if (data.firebase_image_url !== undefined) {
             const safeUrl = sanitizeSafeUrl(data.firebase_image_url);
-            if (safeUrl) updateData.firebase_image_url = safeUrl;
+            if (safeUrl) {
+                if (auth.user.role !== 'admin' && !isAllowedManagedStorageTarget(safeUrl, ['artworks'])) {
+                    return { success: false, error: "허용되지 않은 작품 이미지 경로입니다." };
+                }
+                updateData.firebase_image_url = safeUrl;
+            }
+        }
+        if (
+            typeof updateData.firebase_storage_path === 'string' &&
+            updateData.firebase_storage_path &&
+            auth.user.role !== 'admin' &&
+            !isAllowedManagedStorageTarget(updateData.firebase_storage_path, ['artworks'])
+        ) {
+            return { success: false, error: "허용되지 않은 작품 이미지 경로입니다." };
         }
         if (data.vr_url !== undefined) {
             const safeUrl = sanitizeSafeUrl(data.vr_url);
@@ -410,12 +434,12 @@ export async function updateArtwork(id: string, data: Record<string, unknown>) {
             { new: true, runValidators: true }
         ).lean();
 
-        // 이미지가 교체된 경우 이전 소유 파일을 서버 측에서 안전하게 정리
+        // 이미지가 교체된 경우 이전 파일이 artworks/ 폴더이고 타 문서 미참조일 때만 정리
         const prevTarget = existing.firebase_storage_path || existing.firebase_image_url;
         const nextPath = typeof updateData.firebase_storage_path === 'string' ? updateData.firebase_storage_path : '';
         const nextUrl = typeof updateData.firebase_image_url === 'string' ? updateData.firebase_image_url : '';
         if (prevTarget && (nextPath || nextUrl) && prevTarget !== nextPath && prevTarget !== nextUrl) {
-            await deleteObjectByTarget(prevTarget);
+            await deleteOwnedObjectIfUnreferenced(prevTarget, ['artworks']);
         }
 
         if (auth.user.role !== 'admin' && existing.status === 'rejected') {
@@ -515,18 +539,18 @@ export async function deleteArtwork(id: string) {
         await Artwork.findByIdAndDelete(id);
         await User.updateMany({ wishlist: id }, { $pull: { wishlist: id } });
 
-        // 소유권 검증이 끝난 작품의 MinIO 파일은 서버에서 직접 안전 삭제
+        // 소유권 검증이 끝난 작품의 MinIO 파일은 artworks/ 폴더 + 미참조 검증 후 서버에서 직접 삭제
         const storageTarget = existing.firebase_storage_path || existing.firebase_image_url || '';
-        if (storageTarget) {
-            await deleteObjectByTarget(storageTarget);
-        }
+        const deletedFromStorage = storageTarget
+            ? await deleteOwnedObjectIfUnreferenced(storageTarget, ['artworks'])
+            : false;
 
         revalidatePath('/');
         revalidatePath('/gallery');
         revalidatePath('/admin');
         revalidatePath('/partner');
 
-        return { success: true, storagePath: '', deletedFromStorage: Boolean(storageTarget) };
+        return { success: true, storagePath: '', deletedFromStorage };
     } catch (error: unknown) {
         console.error("Error deleting artwork:", error);
         return { success: false, error: getErrorMessage(error) };

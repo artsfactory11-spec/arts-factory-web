@@ -300,6 +300,15 @@ export default function AdminLogisticsDetailPanel({
     const [isPartnerVehicle, setIsPartnerVehicle] = useState(Boolean(quote.dispatch?.is_partner_vehicle));
     const [partnerCompany, setPartnerCompany] = useState(quote.dispatch?.partner_company || '');
     const [partnerDriverPhone, setPartnerDriverPhone] = useState(quote.dispatch?.partner_driver_phone || '');
+    const [selectedPartnerVehicleId, setSelectedPartnerVehicleId] = useState(() => {
+        if (!quote.dispatch?.is_partner_vehicle) return '';
+        const matched = partnerVehicles.find(
+            (p) =>
+                p.companyName === quote.dispatch?.partner_company &&
+                p.phone === quote.dispatch?.partner_driver_phone
+        );
+        return matched?.id || '';
+    });
 
     const [confirmedDate, setConfirmedDate] = useState(
         quote.dispatch?.confirmed_date || ''
@@ -1619,10 +1628,21 @@ ${companyName} 아트물류 전담팀입니다.
                         </h4>
                         {partnerVehicles.length > 0 && (
                             <select
-                                defaultValue=""
+                                value={selectedPartnerVehicleId}
                                 aria-label="협력 용차 빠른 선택"
                                 onChange={(e) => {
-                                    const pv = partnerVehicles.find((p) => p.id === e.target.value);
+                                    const val = e.target.value;
+                                    setSelectedPartnerVehicleId(val);
+                                    if (!val) {
+                                        setIsPartnerVehicle(false);
+                                        setPartnerCompany('');
+                                        setPartnerDriverPhone('');
+                                        setVehicleInfo('');
+                                        setRecommendedTruck('1톤 미술품 전용 탑차');
+                                        toast.info('자체 1톤 미술품 전용 탑차 배정으로 초기화했습니다.');
+                                        return;
+                                    }
+                                    const pv = partnerVehicles.find((p) => p.id === val);
                                     if (!pv) return;
                                     setIsPartnerVehicle(true);
                                     setPartnerCompany(pv.companyName);
@@ -1633,7 +1653,7 @@ ${companyName} 아트물류 전담팀입니다.
                                 }}
                                 className="px-3 py-1.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-gray-800"
                             >
-                                <option value="">+ 권역별 무진동 협력 용차 풀 선택</option>
+                                <option value="">자체 1톤 미술품 전용 탑차 (협력 용차 해제)</option>
                                 {partnerVehicles.map((pv) => (
                                     <option key={pv.id} value={pv.id}>
                                         [{REGION_LABELS[pv.region]}] {pv.companyName} · {pv.vehicleSpec} ({pv.driverName})
@@ -2116,7 +2136,8 @@ ${companyName} 아트물류 전담팀입니다.
             </form>
 
             {/* Electronic Contract Signature Status Card */}
-            {quote.contract?.signed_at && quote.contract.signature_data_url && (
+            {quote.contract?.signed_at &&
+                (quote.contract.signature_storage_url || quote.contract.signature_data_url) && (
                 <div className="bg-white p-6 rounded-3xl border-2 border-emerald-500/30 shadow-sm flex flex-wrap items-center justify-between gap-4">
                     <div className="space-y-1">
                         <h3 className="text-sm font-black text-emerald-700 flex items-center gap-2">
@@ -2155,7 +2176,7 @@ ${companyName} 아트물류 전담팀입니다.
                     <div className="bg-gray-50 border border-gray-200 rounded-2xl p-2.5">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
-                            src={quote.contract.signature_data_url}
+                            src={quote.contract.signature_storage_url || quote.contract.signature_data_url}
                             alt="고객 자필 서명"
                             className="h-16 w-auto object-contain"
                         />
@@ -2297,13 +2318,13 @@ ${companyName} 아트물류 전담팀입니다.
                                         destDetail: destDetailAddress,
                                     }}
                                     contractSignature={
-                                        (quote.contract?.signature_data_url || quote.contract?.signature_storage_url)
+                                        (quote.contract?.signature_storage_url || quote.contract?.signature_data_url)
                                             ? {
                                                   signerName: quote.contract.signer_name,
                                                   signedAt: quote.contract.signed_at,
                                                   signatureDataUrl:
-                                                      quote.contract.signature_data_url ||
                                                       quote.contract.signature_storage_url ||
+                                                      quote.contract.signature_data_url ||
                                                       '',
                                               }
                                             : undefined

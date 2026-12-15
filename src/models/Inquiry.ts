@@ -40,5 +40,6 @@ InquirySchema.index({ status: 1, createdAt: -1 });
 InquirySchema.index({ artwork_id: 1 });
 InquirySchema.index({ artist_id: 1, createdAt: -1 });
 InquirySchema.index({ email: 1, createdAt: -1 });
+InquirySchema.index({ user_id: 1, createdAt: -1 });
 
 export default mongoose.models.Inquiry || mongoose.model<IInquiry>('Inquiry', InquirySchema);

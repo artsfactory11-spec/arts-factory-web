@@ -87,9 +87,26 @@ export default async function Footer() {
                             )}
                             <span className="text-gray-400">대표. {s.representative}</span>
                             <span className="opacity-30 border-l border-white h-2 hidden md:inline" />
-                            <span>사업자등록번호. {s.businessNumber}</span>
+                            <span>
+                                사업자등록번호. {s.businessNumber}{' '}
+                                {(() => {
+                                    const bizDigits = String(s.businessNumber || '').replace(/\D/g, '');
+                                    return bizDigits.length === 10 ? (
+                                        <a
+                                            href={`https://www.ftc.go.kr/bizCommPop.do?wrkr_no=${bizDigits}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="underline underline-offset-2 text-gray-400 hover:text-accent ml-1"
+                                        >
+                                            [사업자정보확인]
+                                        </a>
+                                    ) : null;
+                                })()}
+                            </span>
                             <span className="opacity-30 border-l border-white h-2 hidden md:inline" />
                             <span>통신판매업신고. {s.mailOrderNumber}</span>
+                            <span className="opacity-30 border-l border-white h-2 hidden md:inline" />
+                            <span className="text-gray-400">호스팅 서비스 제공. Vercel Inc.</span>
                             <span className="opacity-30 border-l border-white h-2 hidden md:inline" />
                             <span className="flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 opacity-60 text-accent shrink-0" /> {s.address}</span>
                             <span className="opacity-30 border-l border-white h-2 hidden md:inline" />

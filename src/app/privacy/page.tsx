@@ -13,7 +13,7 @@ export default function PrivacyPage() {
                     <span className="text-xs font-black tracking-[0.25em] text-accent uppercase block">개인정보 보호</span>
                     <h1 className="text-3xl sm:text-5xl font-serif font-light tracking-tight text-charcoal">개인정보처리방침</h1>
                     <p className="text-sm text-gray-600">
-                        (주)아츠팩토리(예술공장) · 시행일: 2026년 12월 13일
+                        (주)아츠팩토리(예술공장) · 시행일: 2026년 12월 15일
                     </p>
                 </header>
 
@@ -26,8 +26,8 @@ export default function PrivacyPage() {
                         <h2 className="text-lg sm:text-xl font-bold text-charcoal">1. 수집하는 개인정보 항목 및 수집 방법</h2>
                         <ul className="list-disc pl-5 space-y-2">
                             <li><strong>회원가입:</strong> 이름, 이메일(로그인 ID), 암호화된 비밀번호, 휴대전화번호(선택)</li>
-                            <li><strong>파트너(작가) 입점 신청 및 프로필 관리:</strong> 활동명, 전문 분야, 활동 지역, 작가 소개, 프로필·서명 이미지, 포트폴리오/SNS 주소(선택)</li>
-                            <li><strong>작품 구매 · 렌탈 주문:</strong> 수령인 성명, 연락처, 배송지 주소(우편번호 포함), 입금자명</li>
+                            <li><strong>파트너(작가) 입점 신청 및 프로필·정산 관리:</strong> 활동명, 전문 분야, 활동 지역, 작가 소개, 프로필·서명 이미지, 포트폴리오/SNS 주소(선택), 정산 입금 계좌정보(은행명·계좌번호·예금주), 세무 구분 및 사업자등록번호(선택)</li>
+                            <li><strong>작품 구매 · 렌탈 주문 (회원·비회원):</strong> 수령인 성명, 연락처, 배송지 주소(우편번호 포함), 입금자명, 비회원 주문 확인용 이메일(선택)</li>
                             <li><strong>1:1 상담 및 아트물류 견적·전자계약:</strong> 담당자명, 소속(기업·기관명), 연락처, 이메일, 출발지·도착지 정보, 고객이 첨부한 작품·현장 사진, 전자계약 자필 서명 이미지</li>
                             <li><strong>서비스 이용 과정 자동 수집:</strong> 접속 IP, 쿠키, 서비스 이용 기록, 접속 로그</li>
                         </ul>
@@ -62,7 +62,19 @@ export default function PrivacyPage() {
                         </p>
                         <ul className="list-disc pl-5 space-y-1.5 text-gray-600">
                             <li><strong>작품 운송 및 현장 설치:</strong> 자사 전담 아트물류팀 및 권역별 제휴 미술품 전문 운송사</li>
-                            <li><strong>인프라 및 데이터 보관:</strong> 웹 호스팅(Vercel), 데이터베이스(MongoDB Atlas), 자사 이미지 스토리지 및 CDN(Cloudflare)</li>
+                            <li><strong>인프라 및 데이터 보관:</strong> 웹 호스팅(Vercel Inc.), 데이터베이스(MongoDB Atlas), 자사 이미지 스토리지 및 CDN(Cloudflare Inc.)</li>
+                        </ul>
+                    </section>
+
+                    <section className="space-y-3">
+                        <h2 className="text-lg sm:text-xl font-bold text-charcoal">4의2. 개인정보의 국외 이전 (개인정보 보호법 제28조의8)</h2>
+                        <p>
+                            회사는 안정적인 글로벌 웹 서비스 및 클라우드 데이터베이스 운영을 위해 아래와 같이 개인정보 처리를 국외 클라우드 사업자에 위탁·보관합니다. 이용자는 개인정보 국외 이전을 거부할 수 있으나, 거부 시 회원가입·온라인 주문·물류 견적 접수 등 서비스 이용이 제한될 수 있습니다.
+                        </p>
+                        <ul className="list-disc pl-5 space-y-1.5 text-gray-600">
+                            <li><strong>Vercel Inc. (미국 / 글로벌 엣지):</strong> 웹 애플리케이션 호스팅 및 전송 구간 암호화 처리 (서비스 이용 기간 중 일시 처리, 보안 프로토콜 HTTPS/TLS 전송)</li>
+                            <li><strong>MongoDB, Inc. (Atlas 클라우드 / 미국 및 AWS 리전):</strong> 회원·주문·구독·문의·물류 견적 데이터 저장 및 백업 (회원 탈퇴 또는 관계 법령 보존 기간 만료 시까지)</li>
+                            <li><strong>Cloudflare, Inc. (미국 / 글로벌 네트워크):</strong> 이미지 CDN 전송·캐싱 및 보안 방화벽(DDoS 방어) 처리 (전송·보안 로그 단기 보관 후 자동 삭제)</li>
                         </ul>
                     </section>
 

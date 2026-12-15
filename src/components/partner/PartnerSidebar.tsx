@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { signOut } from 'next-auth/react';
+import { useCart } from '@/context/CartContext';
 import {
     LayoutDashboard,
     Palette,
@@ -66,6 +67,7 @@ const PartnerSidebar = ({
     mobileOpen = false,
     setMobileOpen,
 }: PartnerSidebarProps) => {
+    const { clearCart } = useCart();
     const [internalCollapsed, setInternalCollapsed] = React.useState(false);
     const isCollapsed = controlledCollapsed ?? internalCollapsed;
     const effectiveCollapsed = isCollapsed && !mobileOpen;
@@ -87,6 +89,7 @@ const PartnerSidebar = ({
     };
 
     const handleLogout = () => {
+        clearCart();
         signOut({ callbackUrl: '/partner/login' });
     };
 

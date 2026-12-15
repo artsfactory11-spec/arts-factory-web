@@ -1,7 +1,6 @@
 'use server';
 
 import Notification from "@/models/Notification";
-import { revalidatePath } from "next/cache";
 import { requireSession, isValidObjectId, getErrorMessage } from "@/lib/auth-guards";
 
 export async function getNotifications() {
@@ -43,7 +42,6 @@ export async function markAsRead(notificationId: string) {
             return { success: false, error: '알림을 찾을 수 없습니다.' };
         }
 
-        revalidatePath('/');
         return { success: true };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };
@@ -60,7 +58,6 @@ export async function markAllAsRead() {
             { isRead: true }
         );
 
-        revalidatePath('/');
         return { success: true };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };

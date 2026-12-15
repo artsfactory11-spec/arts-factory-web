@@ -30,6 +30,7 @@ import {
 } from '@/lib/logistics-pricing';
 import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
 import { useToast } from '@/components/common/UIProvider';
+import { getKstMonthKey } from '@/lib/kst';
 import AdminLogisticsDetailPanel, {
     LOGISTICS_STATUS_META,
     SerializedLogisticsQuote,
@@ -163,8 +164,7 @@ export default function AdminLogisticsView() {
         setQuotes((prev) => {
             const exists = prev.some((q) => q._id === updated._id);
             const nextList = exists ? prev.map((q) => (q._id === updated._id ? updated : q)) : [updated, ...prev];
-            const now = new Date();
-            const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+            const currentKstMonth = getKstMonthKey();
             let pending = 0;
             let reviewing = 0;
             let confirmed = 0;
@@ -173,11 +173,15 @@ export default function AdminLogisticsView() {
                 if (q.status === 'pending') pending += 1;
                 if (q.status === 'reviewing' || q.status === 'quoted') reviewing += 1;
                 if (q.status === 'confirmed' || q.status === 'in_transit') confirmed += 1;
-                if (
-                    ['confirmed', 'in_transit', 'completed'].includes(q.status) &&
-                    new Date(q.createdAt) >= startOfMonth
-                ) {
-                    monthlyRevenue += Number(q.final_quote?.totalWithVat ?? q.estimated_quote?.totalWithVat ?? 0);
+                if (['confirmed', 'in_transit', 'completed'].includes(q.status)) {
+                    const rawDate = q.dispatch?.confirmed_date;
+                    const monthKey =
+                        rawDate && /^\d{4}-\d{2}/.test(rawDate)
+                            ? rawDate.slice(0, 7)
+                            : getKstMonthKey(new Date(q.createdAt));
+                    if (monthKey === currentKstMonth) {
+                        monthlyRevenue += Number(q.final_quote?.subtotal ?? q.estimated_quote?.subtotal ?? 0);
+                    }
                 }
             }
             setSummary({ pending, reviewing, confirmed, monthlyRevenue, total: nextList.length });

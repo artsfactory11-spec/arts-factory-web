@@ -35,17 +35,18 @@ export async function requireSession(): Promise<AuthGuardResult> {
     }
 
     const dbUser = await User.findById(sessionUserId)
-        .select("_id email name role status")
+        .select("_id email name role status isDeleted")
         .lean<{
             _id: mongoose.Types.ObjectId;
             email: string;
             name: string;
             role: "admin" | "partner" | "user";
             status: "pending" | "approved" | "rejected" | "none";
+            isDeleted?: boolean;
         } | null>();
 
-    if (!dbUser) {
-        return { ok: false, error: "유효하지 않은 계정입니다. 다시 로그인해 주세요." };
+    if (!dbUser || dbUser.isDeleted) {
+        return { ok: false, error: "유효하지 않거나 탈퇴 처리된 계정입니다. 다시 로그인해 주세요." };
     }
 
     if (dbUser.role === "partner" && dbUser.status !== "approved") {

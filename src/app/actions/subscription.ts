@@ -146,6 +146,12 @@ export async function recordSubscriptionDeposit(
 
         const sub = await Subscription.findById(subscriptionId);
         if (!sub) return { success: false, error: "구독 정보를 찾을 수 없습니다." };
+        if (sub.status === 'cancelled') {
+            return {
+                success: false,
+                error: "해지된 구독에는 입금을 기록하거나 재활성화할 수 없습니다. 신규 렌탈 주문을 생성해 주세요.",
+            };
+        }
 
         // 비활성/종료/취소 상태에서 월 입금으로 재활성화되는 경우 타 고객 대여·판매 충돌 검증
         if (sub.status !== 'active' && sub.status !== 'overdue' && sub.artwork_id) {

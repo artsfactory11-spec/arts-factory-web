@@ -33,6 +33,7 @@ export default function PartnerJoinPage() {
     });
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
+    const [agreedPrivacy, setAgreedPrivacy] = useState(false);
     const newlyUploadedAvatarsRef = useRef<string[]>([]);
     const submittedRef = useRef(false);
 
@@ -110,6 +111,10 @@ export default function PartnerJoinPage() {
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (!session?.user) return;
+        if (!agreedPrivacy) {
+            setError('파트너 입점 심사를 위한 개인정보 수집·이용에 동의해 주세요.');
+            return;
+        }
 
         setLoading(true);
         setError('');
@@ -394,10 +399,28 @@ export default function PartnerJoinPage() {
                             />
                         </div>
 
+                        <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
+                            <label className="flex items-start gap-2.5 text-xs sm:text-sm text-gray-700 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={agreedPrivacy}
+                                    onChange={(e) => setAgreedPrivacy(e.target.checked)}
+                                    className="mt-0.5 w-4 h-4 rounded border-gray-300 text-black focus:ring-black"
+                                />
+                                <span>
+                                    파트너 입점 심사 및 공개 작가 프로필 등록을 위해{' '}
+                                    <Link href="/privacy" target="_blank" className="underline font-bold text-charcoal">
+                                        개인정보처리방침
+                                    </Link>
+                                    에 따른 작가 정보·대표 이미지 수집 및 이용에 동의합니다. <strong className="text-accent">(필수)</strong>
+                                </span>
+                            </label>
+                        </div>
+
                         <div className="pt-4">
                             <button
                                 type="submit"
-                                disabled={loading || uploadingPhoto}
+                                disabled={loading || uploadingPhoto || !agreedPrivacy}
                                 className="w-full flex items-center justify-center gap-3 py-4.5 bg-charcoal text-white rounded-full text-sm font-black hover:bg-accent hover:text-charcoal transition-all shadow-xl disabled:opacity-50"
                             >
                                 {loading ? '신청 접수 중...' : (

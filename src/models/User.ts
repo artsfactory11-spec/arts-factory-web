@@ -36,6 +36,8 @@ export interface IUser extends Document {
     };
     isDeleted?: boolean;
     deletedAt?: Date;
+    terms_agreed_at?: Date;
+    privacy_agreed_at?: Date;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -76,10 +78,14 @@ const UserSchema: Schema = new Schema({
     },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date },
+    terms_agreed_at: { type: Date },
+    privacy_agreed_at: { type: Date },
 }, { timestamps: true });
 
 UserSchema.index({ role: 1, status: 1, createdAt: -1 });
 UserSchema.index({ isSpotlight: 1 });
 UserSchema.index({ status: 1 });
+UserSchema.index({ avatar_url: 1 }, { sparse: true });
+UserSchema.index({ signature_url: 1 }, { sparse: true });
 
 export default mongoose.models.User || mongoose.model<IUser>('User', UserSchema);

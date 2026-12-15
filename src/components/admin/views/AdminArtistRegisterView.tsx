@@ -145,6 +145,20 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
         }
     };
 
+    const normalizeUrlInput = (raw: string, platform?: 'instagram' | 'youtube' | 'tiktok'): string => {
+        const trimmed = raw.trim();
+        if (!trimmed) return '';
+        if (trimmed.startsWith('@')) {
+            const handle = trimmed.replace(/^@+/, '').trim();
+            if (!handle) return '';
+            if (platform === 'instagram') return `https://instagram.com/${handle}`;
+            if (platform === 'youtube') return `https://youtube.com/@${handle}`;
+            if (platform === 'tiktok') return `https://www.tiktok.com/@${handle}`;
+        }
+        if (/^https?:\/\//i.test(trimmed)) return trimmed;
+        return `https://${trimmed}`;
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!formData.name) {
@@ -152,14 +166,22 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
             return;
         }
 
+        const normalizedPayload = {
+            ...formData,
+            instagram_url: normalizeUrlInput(formData.instagram_url, 'instagram'),
+            youtube_url: normalizeUrlInput(formData.youtube_url, 'youtube'),
+            blog_url: normalizeUrlInput(formData.blog_url),
+            tiktok_url: normalizeUrlInput(formData.tiktok_url, 'tiktok'),
+        };
+
         setLoading(true);
         setError(null);
         try {
             let res = null;
             if (isEdit && initialData?._id) {
-                res = await updateArtist(initialData._id, formData);
+                res = await updateArtist(initialData._id, normalizedPayload);
             } else {
-                res = await createArtist(formData);
+                res = await createArtist(normalizedPayload);
             }
 
             if (res && res.success) {

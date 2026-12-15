@@ -129,12 +129,13 @@ export async function createOrder(params: CreateOrderParams) {
             return { success: false, error: `주문 요청이 너무 많습니다. ${wait}초 후 다시 시도해 주세요.` };
         }
 
-        // 비회원 미입금 주문 남용(갤러리 품절 마비) 방지: 동일 연락처 미입금 대기 주문 최대 2건 제한
+        // 비회원 미입금 주문 남용(갤러리 품절 마비) 방지: 숫자 정규화 매칭으로 동일 연락처 미입금 대기 주문 최대 2건 제한
         if (!sessionUserId) {
+            const phonePattern = new RegExp(`^\\D*${phoneDigits.split('').join('\\D*')}\\D*$`);
             const pendingCount = await Order.countDocuments({
                 is_guest: true,
                 status: 'pending_deposit',
-                'shipping_address.phone': phone,
+                'shipping_address.phone': { $regex: phonePattern },
             });
             if (pendingCount >= 2) {
                 return {
@@ -268,6 +269,8 @@ export async function createOrder(params: CreateOrderParams) {
                     zipCode,
                 },
                 bank_info: bankInfo,
+                terms_agreed_at: new Date(),
+                privacy_agreed_at: new Date(),
             });
         } catch (createErr) {
             if (reservedIds.length > 0) {
@@ -434,17 +437,23 @@ export async function confirmDeposit(orderId: string) {
                         ],
                         opt
                     );
-                    await Artwork.findByIdAndUpdate(
-                        item.artwork_id,
+                    const updatedArt = await Artwork.findOneAndUpdate(
+                        { _id: item.artwork_id, rental_status: 'processing' },
                         { $set: { rental_status: 'rented' } },
-                        opt
+                        { new: true, ...opt }
                     );
+                    if (!updatedArt) {
+                        throw new Error("ARTWORK_STATE_CONFLICT");
+                    }
                 } else {
-                    await Artwork.findByIdAndUpdate(
-                        item.artwork_id,
+                    const updatedArt = await Artwork.findOneAndUpdate(
+                        { _id: item.artwork_id, rental_status: 'processing' },
                         { $set: { rental_status: 'sold' } },
-                        opt
+                        { new: true, ...opt }
                     );
+                    if (!updatedArt) {
+                        throw new Error("ARTWORK_STATE_CONFLICT");
+                    }
                 }
             }
         };
@@ -459,6 +468,12 @@ export async function confirmDeposit(orderId: string) {
             const msg = txErr instanceof Error ? txErr.message : String(txErr);
             if (msg === "NOT_PENDING") {
                 return { success: false, error: "입금 대기 상태의 주문을 찾을 수 없습니다." };
+            }
+            if (msg === "ARTWORK_STATE_CONFLICT") {
+                return {
+                    success: false,
+                    error: "주문에 포함된 작품이 현재 예약(processing) 상태가 아니어서 입금 확정할 수 없습니다. 작품 거래 상태를 먼저 확인해 주세요.",
+                };
             }
             if (msg.includes("Transaction numbers are only allowed")) {
                 await applyConfirmation();
@@ -731,6 +746,7 @@ export async function lookupGuestOrder(orderNumber: string, phone: string) {
             .lean<{
                 _id: { toString(): string };
                 order_number: string;
+                is_guest?: boolean;
                 status: string;
                 total_amount: number;
                 depositor_name: string;

@@ -1,6 +1,3 @@
-import imageCompression from 'browser-image-compression';
-import UTIF from 'utif';
-
 interface UploadOptions {
     maxSizeMB?: number;
     maxWidthOrHeight?: number;
@@ -37,6 +34,8 @@ const MAX_RAW_FILE_BYTES = 30 * 1024 * 1024; // 30MB raw input limit
 const recentDeleteTokens = new Map<string, string>();
 
 async function convertTiffToPngFile(tiffFile: File): Promise<File> {
+    const utifMod = await import('utif');
+    const UTIF = utifMod.default ?? utifMod;
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => {
@@ -179,6 +178,7 @@ export async function uploadImageAsWebP(
             exifOrientation: undefined,
         };
 
+        const { default: imageCompression } = await import('browser-image-compression');
         let compressedFile: File;
         try {
             compressedFile = await imageCompression(fileToCompress, {

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { signOut } from 'next-auth/react';
+import { useCart } from '@/context/CartContext';
 import {
     LayoutDashboard,
     Palette,
@@ -118,6 +119,7 @@ const AdminSidebar = ({
     setMobileOpen,
     pendingCounts,
 }: AdminSidebarProps) => {
+    const { clearCart } = useCart();
     const effectiveCollapsed = isCollapsed && !mobileOpen;
 
     const menuGroups: { title: string; items: MenuItem[] }[] = [
@@ -168,6 +170,7 @@ const AdminSidebar = ({
     };
 
     const handleSignOut = () => {
+        clearCart();
         signOut({ callbackUrl: '/admin/login' });
     };
 

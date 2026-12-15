@@ -16,7 +16,7 @@ interface LiveArtworkState {
 }
 
 export default function CartPage() {
-    const { items, removeItem, updateItemType, updateRentalMonths, syncPrices, clearCart } = useCart();
+    const { items, hydrated, removeItem, updateItemType, updateRentalMonths, syncPrices, clearCart } = useCart();
     const confirm = useConfirm();
     const [unavailableIds, setUnavailableIds] = useState<Set<string>>(new Set());
 
@@ -91,7 +91,7 @@ export default function CartPage() {
         .join(', ');
 
     return (
-        <main className="min-h-screen bg-white pt-20 pb-28 px-6 lg:px-12">
+        <main className="min-h-screen bg-white pt-6 sm:pt-10 pb-28 px-6 lg:px-12">
             <div className="max-w-6xl mx-auto">
                 <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-black pb-6">
                     <div>
@@ -103,7 +103,7 @@ export default function CartPage() {
                             회원가입 없이도 여러 작품을 한 번에 담아 무통장 입금 주문·렌탈 신청을 진행하실 수 있습니다.
                         </p>
                     </div>
-                    {items.length > 0 && (
+                    {hydrated && items.length > 0 && (
                         <button
                             type="button"
                             onClick={handleClearCart}
@@ -114,7 +114,12 @@ export default function CartPage() {
                     )}
                 </header>
 
-                {items.length === 0 ? (
+                {!hydrated ? (
+                    <div className="min-h-[45vh] flex flex-col items-center justify-center text-center py-12">
+                        <div className="w-10 h-10 border-4 border-gray-200 border-t-black rounded-full animate-spin mb-4" />
+                        <p className="text-sm text-gray-500 font-medium">장바구니를 불러오는 중...</p>
+                    </div>
+                ) : items.length === 0 ? (
                     <div className="min-h-[45vh] flex flex-col items-center justify-center text-center py-12">
                         <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mb-6">
                             <ShoppingBag className="w-9 h-9 text-gray-400" />

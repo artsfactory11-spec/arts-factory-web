@@ -19,7 +19,10 @@ import {
 } from "@/lib/auth-guards";
 import { notifyAdmins } from "@/lib/notifications";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { deleteObjectByTarget } from "@/lib/s3";
+import {
+    deleteOwnedObjectIfUnreferenced,
+    isAllowedManagedStorageTarget,
+} from "@/lib/storage-cleanup";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -55,12 +58,15 @@ export async function registerUser(data: {
 
         const hashedPassword = await bcrypt.hash(password, 10);
 
+        const agreedAt = new Date();
         const newUser = await User.create({
             name,
             email,
             password: hashedPassword,
             role: 'user',
-            status: 'none'
+            status: 'none',
+            terms_agreed_at: agreedAt,
+            privacy_agreed_at: agreedAt,
         });
 
         const safeUser = await User.findById(newUser._id).select(SAFE_USER_PROJECTION).lean();
@@ -134,22 +140,25 @@ export async function applyForPartner(userId: string, data: {
             if (safeAvatar === undefined) {
                 return { success: false, error: "대표 이미지 URL 형식이 올바르지 않습니다." };
             }
+            if (!isAllowedManagedStorageTarget(safeAvatar, ['profiles', 'avatars'])) {
+                return { success: false, error: "허용되지 않은 이미지 경로입니다." };
+            }
             updateFields.avatar_url = safeAvatar;
         }
 
         await User.findByIdAndUpdate(
             targetId,
-            { $set: updateFields },
+            { $set: { ...updateFields, privacy_agreed_at: new Date() } },
             { runValidators: true }
         );
 
-        // 기존 아바타 이미지가 변경/삭제되었으면 서버에서 안전하게 MinIO 정리
+        // 기존 아바타 이미지가 변경/삭제되었으면 폴더·참조 검증 후 안전 정리
         if (
             data.avatar_url !== undefined &&
             user.avatar_url &&
             user.avatar_url !== updateFields.avatar_url
         ) {
-            await deleteObjectByTarget(user.avatar_url);
+            await deleteOwnedObjectIfUnreferenced(user.avatar_url, ['profiles', 'avatars']);
         }
 
         await notifyAdmins({
@@ -327,6 +336,16 @@ export async function updateArtistProfile(userId: string, data: {
                         error: `${urlFieldLabels[field] || field}는 올바른 URL(https://...) 형식으로 입력해 주세요.`,
                     };
                 }
+                if (
+                    (field === 'avatar_url' || field === 'signature_url') &&
+                    auth.user.role !== 'admin' &&
+                    !isAllowedManagedStorageTarget(safe, ['profiles', 'avatars'])
+                ) {
+                    return {
+                        success: false,
+                        error: `${urlFieldLabels[field]}에 허용되지 않은 스토리지 경로가 입력되었습니다.`,
+                    };
+                }
                 allowedUpdate[field] = safe;
             }
         }
@@ -352,20 +371,20 @@ export async function updateArtistProfile(userId: string, data: {
             return { success: false, error: "사용자를 찾을 수 없습니다." };
         }
 
-        // 교체·제거된 기존 프로필/서명 MinIO 파일 서버 측 안전 정리
+        // 교체·제거된 기존 프로필/서명 MinIO 파일 폴더·참조 검증 후 안전 정리
         if (
             data.avatar_url !== undefined &&
             prevUser.avatar_url &&
             prevUser.avatar_url !== allowedUpdate.avatar_url
         ) {
-            await deleteObjectByTarget(prevUser.avatar_url);
+            await deleteOwnedObjectIfUnreferenced(prevUser.avatar_url, ['profiles', 'avatars']);
         }
         if (
             data.signature_url !== undefined &&
             prevUser.signature_url &&
             prevUser.signature_url !== allowedUpdate.signature_url
         ) {
-            await deleteObjectByTarget(prevUser.signature_url);
+            await deleteOwnedObjectIfUnreferenced(prevUser.signature_url, ['profiles', 'avatars']);
         }
 
         revalidatePath('/partner');
@@ -620,11 +639,13 @@ export async function deleteMyAccount(password: string) {
                 },
                 wishlist: [],
                 status: 'none',
+                isApproved: false,
+                isSpotlight: false,
             },
         });
 
-        if (prevAvatar) await deleteObjectByTarget(prevAvatar);
-        if (prevSignature) await deleteObjectByTarget(prevSignature);
+        if (prevAvatar) await deleteOwnedObjectIfUnreferenced(prevAvatar, ['profiles', 'avatars']);
+        if (prevSignature) await deleteOwnedObjectIfUnreferenced(prevSignature, ['profiles', 'avatars']);
 
         // 파트너인 경우 보유 작품 비노출 처리
         await Artwork.updateMany(

@@ -1,5 +1,6 @@
 'use server';
 
+import mongoose from "mongoose";
 import dbConnect from "@/lib/mongodb";
 import Artwork from "@/models/Artwork";
 import User from "@/models/User";
@@ -97,7 +98,7 @@ export async function getArtworks({
         if (space && space !== 'All') query.space = space;
 
         if (filter.artist_id && isValidObjectId(filter.artist_id)) {
-            query.artist_id = filter.artist_id;
+            query.artist_id = new mongoose.Types.ObjectId(filter.artist_id);
         }
 
         // Price range filtering (가격 미정 0원 "별도 문의" 작품은 금액 필터에서 제외)

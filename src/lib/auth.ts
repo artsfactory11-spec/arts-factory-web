@@ -107,14 +107,17 @@ export const authOptions: NextAuthOptions = {
                         session.user.status = freshUser.status;
                         session.user.name = freshUser.name;
                         session.user.email = freshUser.email;
+                        session.user.id = token.id ?? "";
                     } else {
-                        session.user.role = token.role ?? "user";
+                        // Fail-closed: DB 연결 불가 시 이전 JWT 권한을 그대로 신뢰하지 않음
+                        session.user.id = "";
+                        session.user.role = "guest";
                     }
                 } catch (error) {
                     console.error("Session refresh error:", error);
-                    session.user.role = token.role ?? "user";
+                    session.user.id = "";
+                    session.user.role = "guest";
                 }
-                session.user.id = token.id ?? "";
             }
             return session;
         },

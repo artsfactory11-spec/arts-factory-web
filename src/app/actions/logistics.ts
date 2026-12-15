@@ -32,6 +32,7 @@ import {
     getKstYmd,
     getKstYmdCompact,
 } from '@/lib/kst';
+import { isAllowedManagedStorageTarget } from '@/lib/storage-cleanup';
 import {
     ArtworkItem,
     CustomerSegment,
@@ -1016,10 +1017,14 @@ export async function signLogisticsContract(
         if (!payload.agreedTerms) return { success: false, error: '운송 약관 및 보험 고지사항에 동의해 주세요.' };
 
         const sig = typeof payload.signatureDataUrl === 'string' ? payload.signatureDataUrl.trim() : '';
-        if (!sig.startsWith('data:image/png;base64,') || sig.length < 100 || sig.length > 400_000) {
+        const safeStorageUrl = payload.signatureStorageUrl ? sanitizeSafeUrl(payload.signatureStorageUrl) : undefined;
+        if (safeStorageUrl && !isAllowedManagedStorageTarget(safeStorageUrl, ['signatures'])) {
+            return { success: false, error: '허용되지 않은 서명 스토리지 경로입니다.' };
+        }
+        const hasValidDataUrl = sig.startsWith('data:image/png;base64,') && sig.length >= 100 && sig.length <= 400_000;
+        if (!safeStorageUrl && !hasValidDataUrl) {
             return { success: false, error: '유효한 서명 데이터가 아닙니다. 서명란에 다시 서명해 주세요.' };
         }
-        const safeStorageUrl = payload.signatureStorageUrl ? sanitizeSafeUrl(payload.signatureStorageUrl) : undefined;
 
         const conn = await dbConnect();
         if (!conn) return { success: false, error: '데이터베이스 연결에 실패했습니다.' };
@@ -1079,8 +1084,10 @@ export async function signLogisticsContract(
                     contract: {
                         signed_at: signedAt,
                         signer_name: signerName,
-                        signature_data_url: sig,
-                        ...(safeStorageUrl ? { signature_storage_url: safeStorageUrl } : {}),
+                        // MongoDB Atlas 512MB 용량 보호: MinIO 경량 WebP URL 저장 성공 시 400KB Base64는 DB에 중복 저장하지 않음
+                        ...(safeStorageUrl
+                            ? { signature_storage_url: safeStorageUrl, signature_data_url: '' }
+                            : { signature_data_url: sig }),
                         agreed_terms: true,
                     },
                 },

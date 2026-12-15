@@ -22,7 +22,8 @@ function SignUpForm() {
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
-    const [agreed, setAgreed] = useState(false);
+    const [agreedTerms, setAgreedTerms] = useState(false);
+    const [agreedPrivacy, setAgreedPrivacy] = useState(false);
 
     const rawCallback = searchParams.get('callbackUrl');
     const safeCallback = getSafeCallbackUrl(rawCallback, '/');
@@ -54,8 +55,8 @@ function SignUpForm() {
             setError('비밀번호와 비밀번호 확인이 일치하지 않습니다.');
             return;
         }
-        if (!agreed) {
-            setError('이용약관 및 개인정보처리방침에 동의해 주세요.');
+        if (!agreedTerms || !agreedPrivacy) {
+            setError('필수 이용약관 및 개인정보 수집·이용에 모두 동의해 주세요.');
             return;
         }
 
@@ -216,24 +217,36 @@ function SignUpForm() {
                                 </div>
                             </div>
 
-                            <label className="flex items-start gap-3 text-xs text-gray-600 cursor-pointer pt-2">
-                                <input
-                                    type="checkbox"
-                                    checked={agreed}
-                                    onChange={(e) => setAgreed(e.target.checked)}
-                                    className="mt-0.5 rounded border-gray-300"
-                                />
-                                <span>
-                                    <Link href="/terms" target="_blank" className="underline text-charcoal font-bold">
-                                        이용약관
-                                    </Link>{' '}
-                                    및{' '}
-                                    <Link href="/privacy" target="_blank" className="underline text-charcoal font-bold">
-                                        개인정보처리방침
-                                    </Link>
-                                    에 동의합니다. (필수)
-                                </span>
-                            </label>
+                            <div className="space-y-2.5 pt-2 border-t border-gray-100">
+                                <label className="flex items-start gap-3 text-xs text-gray-600 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={agreedTerms}
+                                        onChange={(e) => setAgreedTerms(e.target.checked)}
+                                        className="mt-0.5 rounded border-gray-300"
+                                    />
+                                    <span>
+                                        <Link href="/terms" target="_blank" className="underline text-charcoal font-bold">
+                                            서비스 이용약관
+                                        </Link>
+                                        에 동의합니다. <strong className="text-accent">(필수)</strong>
+                                    </span>
+                                </label>
+                                <label className="flex items-start gap-3 text-xs text-gray-600 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={agreedPrivacy}
+                                        onChange={(e) => setAgreedPrivacy(e.target.checked)}
+                                        className="mt-0.5 rounded border-gray-300"
+                                    />
+                                    <span>
+                                        <Link href="/privacy" target="_blank" className="underline text-charcoal font-bold">
+                                            개인정보 수집·이용 및 국외 이전(개인정보처리방침)
+                                        </Link>
+                                        에 동의합니다. <strong className="text-accent">(필수)</strong>
+                                    </span>
+                                </label>
+                            </div>
                         </div>
 
                         <div className="pt-2">

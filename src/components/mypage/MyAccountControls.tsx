@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
+import { useCart } from '@/context/CartContext';
 import { updateMyProfile, changePassword, deleteMyAccount } from '@/app/actions/user';
 import AddressSearchButton from '@/components/common/AddressSearchButton';
 import { User, Lock, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
@@ -22,6 +23,7 @@ interface MyAccountControlsProps {
 export default function MyAccountControls({ initialTab = 'profile', initialProfile }: MyAccountControlsProps) {
     const router = useRouter();
     const { update: updateSession } = useSession();
+    const { clearCart } = useCart();
     const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'withdraw'>(initialTab);
 
     // Profile state
@@ -94,6 +96,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
         setWithdrawing(true);
         const res = await deleteMyAccount(withdrawPassword);
         if (res.success) {
+            clearCart();
             await signOut({ callbackUrl: '/' });
         } else {
             setWithdrawError(res.error || '회원탈퇴 처리에 실패했습니다.');

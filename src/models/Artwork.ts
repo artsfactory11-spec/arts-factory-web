@@ -72,8 +72,10 @@ const ArtworkSchema: Schema = new Schema({
 ArtworkSchema.index({ status: 1, createdAt: -1 });
 ArtworkSchema.index({ artist_id: 1, status: 1 });
 ArtworkSchema.index({ status: 1, category: 1, price: 1 });
-ArtworkSchema.index({ status: 1, isCurated: 1 });
+ArtworkSchema.index({ status: 1, isCurated: 1, createdAt: -1 });
 ArtworkSchema.index({ status: 1, ho: 1 });
 ArtworkSchema.index({ rental_status: 1 });
+ArtworkSchema.index({ firebase_storage_path: 1 }, { sparse: true });
+ArtworkSchema.index({ firebase_image_url: 1 });
 
 export default mongoose.models.Artwork || mongoose.model<IArtwork>('Artwork', ArtworkSchema);

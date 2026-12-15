@@ -400,10 +400,33 @@ export async function bulkUpdateArtworkStatus(
         const validIds = Array.from(new Set((ids || []).filter((id) => isValidObjectId(id)))).slice(0, 100);
         if (validIds.length === 0) return { success: false, error: '선택된 작품이 없습니다.' };
 
+        const newlyApprovedTargets =
+            status === 'approved'
+                ? await Artwork.find({ _id: { $in: validIds }, status: { $ne: 'approved' } })
+                      .select('_id title artist_id')
+                      .lean<{ _id: { toString(): string }; title: string; artist_id?: { toString(): string } }[]>()
+                : [];
+
         await Artwork.updateMany(
             { _id: { $in: validIds } },
             { $set: { status, rejection_reason: '', rejected_at: null } }
         );
+
+        if (newlyApprovedTargets.length > 0) {
+            await Promise.allSettled(
+                newlyApprovedTargets
+                    .filter((art) => art.artist_id)
+                    .map((art) =>
+                        createNotificationInternal({
+                            recipient_id: art.artist_id!.toString(),
+                            type: 'artwork_approval',
+                            title: '작품이 승인되었습니다!',
+                            message: `작품 '${art.title}'이(가) 갤러리에 정상적으로 게시되었습니다.`,
+                            link: `/artwork/${art._id.toString()}`,
+                        })
+                    )
+            );
+        }
 
         revalidatePath('/admin');
         revalidatePath('/gallery');

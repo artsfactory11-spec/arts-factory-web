@@ -122,12 +122,14 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
     const [signerName, setSignerName] = useState(initialQuote.contract?.signer_name || initialQuote.name || '');
     const [agreedTerms, setAgreedTerms] = useState(Boolean(initialQuote.contract?.agreed_terms));
     const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(
-        initialQuote.contract?.signature_data_url || null
+        initialQuote.contract?.signature_storage_url || initialQuote.contract?.signature_data_url || null
     );
     const [submitting, setSubmitting] = useState(false);
     const [copiedAccount, setCopiedAccount] = useState(false);
 
-    const isSigned = Boolean(quote.contract?.signed_at && quote.contract?.signature_data_url);
+    const savedSignatureSrc =
+        quote.contract?.signature_storage_url || quote.contract?.signature_data_url || '';
+    const isSigned = Boolean(quote.contract?.signed_at && savedSignatureSrc);
     const isCancelled = quote.status === 'cancelled';
     const isClosed = quote.status === 'in_transit' || quote.status === 'completed';
     const activeBreakdown = quote.final_quote ?? quote.estimated_quote;
@@ -273,11 +275,11 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
                             destDetail: quote.dispatch?.dest_detail_address,
                         }}
                         contractSignature={
-                            quote.contract?.signature_data_url
+                            savedSignatureSrc
                                 ? {
-                                      signerName: quote.contract.signer_name,
-                                      signedAt: quote.contract.signed_at,
-                                      signatureDataUrl: quote.contract.signature_data_url,
+                                      signerName: quote.contract?.signer_name,
+                                      signedAt: quote.contract?.signed_at,
+                                      signatureDataUrl: savedSignatureSrc,
                                   }
                                 : undefined
                         }

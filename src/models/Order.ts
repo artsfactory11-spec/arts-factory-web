@@ -39,6 +39,8 @@ export interface IOrder extends Document {
         accountNumber: string;
         accountHolder: string;
     };
+    terms_agreed_at?: Date;
+    privacy_agreed_at?: Date;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -85,7 +87,9 @@ const OrderSchema: Schema = new Schema({
         bankName: { type: String, required: true },
         accountNumber: { type: String, required: true },
         accountHolder: { type: String, required: true }
-    }
+    },
+    terms_agreed_at: { type: Date },
+    privacy_agreed_at: { type: Date },
 }, { timestamps: true });
 
 OrderSchema.index({ user_id: 1, createdAt: -1 });

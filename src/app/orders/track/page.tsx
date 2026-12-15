@@ -11,6 +11,7 @@ import { Search, Copy, Check, Truck, XCircle, Package } from 'lucide-react';
 interface TrackedOrder {
     _id: string;
     order_number: string;
+    is_guest?: boolean;
     status: 'pending_deposit' | 'paid' | 'shipping' | 'completed' | 'cancelled';
     total_amount: number;
     depositor_name: string;
@@ -293,15 +294,24 @@ function OrderTrackContent() {
                                     </button>
                                 </div>
                                 <div className="pt-2 border-t border-amber-200/70 flex justify-end">
-                                    <button
-                                        type="button"
-                                        disabled={cancelling}
-                                        onClick={handleCancelOrder}
-                                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
-                                    >
-                                        <XCircle className="w-3.5 h-3.5" />
-                                        {cancelling ? '취소 중...' : '입금 전 주문 취소'}
-                                    </button>
+                                    {order.is_guest === false ? (
+                                        <Link
+                                            href="/login?callbackUrl=/mypage%23orders"
+                                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-charcoal hover:underline"
+                                        >
+                                            회원 주문 취소는 마이페이지 로그인 후 진행해 주세요 →
+                                        </Link>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            disabled={cancelling}
+                                            onClick={handleCancelOrder}
+                                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+                                        >
+                                            <XCircle className="w-3.5 h-3.5" />
+                                            {cancelling ? '취소 중...' : '입금 전 주문 취소'}
+                                        </button>
+                                    )}
                                 </div>
                             </div>
                         )}

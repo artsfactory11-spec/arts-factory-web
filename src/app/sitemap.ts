@@ -4,6 +4,8 @@ import Artwork from "@/models/Artwork";
 import User from "@/models/User";
 import Magazine from "@/models/Magazine";
 
+export const revalidate = 3600;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://artsfactory.co.kr';
 
@@ -28,8 +30,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         if (!conn) return staticPages;
 
         const [artworks, artists, magazines] = await Promise.all([
-            Artwork.find({ status: 'approved' }).select('_id updatedAt').lean<{ _id: { toString(): string }; updatedAt?: Date }[]>(),
-            User.find({ role: 'partner', status: 'approved' }).select('_id updatedAt').lean<{ _id: { toString(): string }; updatedAt?: Date }[]>(),
+            Artwork.find({ status: 'approved', isDeleted: { $ne: true } }).select('_id updatedAt').lean<{ _id: { toString(): string }; updatedAt?: Date }[]>(),
+            User.find({ role: 'partner', status: 'approved', isDeleted: { $ne: true } }).select('_id updatedAt').lean<{ _id: { toString(): string }; updatedAt?: Date }[]>(),
             Magazine.find({ is_published: true }).select('_id updatedAt').lean<{ _id: { toString(): string }; updatedAt?: Date }[]>(),
         ]);
 

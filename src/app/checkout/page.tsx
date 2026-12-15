@@ -64,6 +64,7 @@ function CheckoutContent() {
     const [isArtworkLoading, setIsArtworkLoading] = useState(!isCartMode && Boolean(artworkId));
     const [rentalMonths, setRentalMonths] = useState<3 | 6 | 12>(3);
     const [agreedTerms, setAgreedTerms] = useState(false);
+    const [agreedPrivacy, setAgreedPrivacy] = useState(false);
 
     // Form State
     const [formData, setFormData] = useState({
@@ -277,8 +278,8 @@ function CheckoutContent() {
         e.preventDefault();
         setError('');
 
-        if (!agreedTerms) {
-            setError('구매·렌탈 약관 및 개인정보 수집·이용에 동의해 주세요.');
+        if (!agreedTerms || !agreedPrivacy) {
+            setError('구매·렌탈 이용약관 및 개인정보 수집·이용에 모두 동의해 주세요.');
             return;
         }
         if (checkoutItems.length === 0 || totalPrice <= 0) {
@@ -697,8 +698,8 @@ function CheckoutContent() {
                         </div>
                     </div>
 
-                    {/* 필수 약관 및 개인정보 동의 */}
-                    <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
+                    {/* 필수 약관 및 개인정보 분리 동의 */}
+                    <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-2.5">
                         <label className="flex items-start gap-2.5 text-xs sm:text-sm text-gray-700 cursor-pointer">
                             <input
                                 type="checkbox"
@@ -710,12 +711,23 @@ function CheckoutContent() {
                                 주문 내용과{' '}
                                 <Link href="/terms" target="_blank" className="underline font-bold text-charcoal">
                                     이용약관(구매·렌탈·환불 규정)
-                                </Link>{' '}
-                                및{' '}
-                                <Link href="/privacy" target="_blank" className="underline font-bold text-charcoal">
-                                    개인정보처리방침
                                 </Link>
                                 을 확인하였으며 신청 진행에 동의합니다. <strong className="text-accent">(필수)</strong>
+                            </span>
+                        </label>
+                        <label className="flex items-start gap-2.5 text-xs sm:text-sm text-gray-700 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={agreedPrivacy}
+                                onChange={(e) => setAgreedPrivacy(e.target.checked)}
+                                className="mt-0.5 w-4 h-4 rounded border-gray-300 text-black focus:ring-black"
+                            />
+                            <span>
+                                주문·배송 및 정산 처리를 위한{' '}
+                                <Link href="/privacy" target="_blank" className="underline font-bold text-charcoal">
+                                    개인정보 수집·이용 및 국외 이전(개인정보처리방침)
+                                </Link>
+                                에 동의합니다. <strong className="text-accent">(필수)</strong>
                             </span>
                         </label>
                     </div>
@@ -745,7 +757,7 @@ function CheckoutContent() {
 
                     <button
                         type="submit"
-                        disabled={isLoading || isArtworkLoading || !agreedTerms}
+                        disabled={isLoading || isArtworkLoading || !agreedTerms || !agreedPrivacy}
                         className="w-full py-4.5 bg-black text-white text-sm font-bold rounded-full hover:bg-accent hover:text-charcoal transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed shadow-lg shadow-black/10"
                     >
                         {isArtworkLoading

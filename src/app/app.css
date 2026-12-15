@@ -185,7 +185,7 @@
     min-height: 0 !important;
   }
 
-  /* 2. html 및 body 높이와 배경 강제 리셋 */
+  /* 2. html 및 body 높이와 배경 강제 리셋 + 배경색/뱃지 정확 인쇄 */
   html,
   body {
     background: #ffffff !important;
@@ -195,6 +195,22 @@
     overflow: visible !important;
     margin: 0 !important;
     padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #printable-quote *,
+  #printable-workorder *,
+  #printable-settlement * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #printable-quote table tr,
+  #printable-workorder table tr,
+  .print-avoid-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   /* 3. 모달 컨테이너를 전체화면 fixed에서 일반 문서 흐름으로 리셋 */
