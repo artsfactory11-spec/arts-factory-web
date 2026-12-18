@@ -198,7 +198,6 @@ export async function getArtworks(params: FilterParams = {}) {
             params.status === 'all' ||
             params.status === 'pending' ||
             params.status === 'rejected' ||
-            params.status === 'hidden' ||
             Array.isArray(params.status);
 
         if (wantsNonApproved) {
@@ -213,7 +212,7 @@ export async function getArtworks(params: FilterParams = {}) {
             if (isAdmin || isOwnerPartner) {
                 if (Array.isArray(params.status)) {
                     const validStatuses = params.status.filter((s) =>
-                        ['pending', 'approved', 'rejected', 'hidden'].includes(s)
+                        ['pending', 'approved', 'rejected'].includes(s)
                     );
                     if (validStatuses.length > 0) query.status = { $in: validStatuses };
                 } else if (params.status && params.status !== 'all') {

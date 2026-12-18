@@ -23,6 +23,7 @@ import type {
 import { REGION_LABELS, TRIP_TYPE_LABELS } from '@/lib/logistics-pricing';
 import { signLogisticsContract } from '@/app/actions/logistics';
 import { deleteStorageFileByUrl, uploadDataUrlAsWebP } from '@/lib/upload';
+import { trackGaEvent } from '@/lib/analytics';
 import { getKstYmd } from '@/lib/kst';
 import { useToast } from '@/components/common/UIProvider';
 import PrintableQuoteDocument from './PrintableQuoteDocument';
@@ -192,6 +193,11 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
         setSubmitting(false);
 
         if (res.success && res.quote) {
+            trackGaEvent('contract_signed', {
+                quote_number: quote.quote_number,
+                value: Number(activeBreakdown?.totalWithVat || 0),
+                currency: 'KRW',
+            });
             setQuote(res.quote);
             toast.success('전자계약 서명이 완료되어 배차 확정 단계로 등록되었습니다.');
         } else {

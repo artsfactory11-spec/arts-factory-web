@@ -13,7 +13,7 @@ import { ArrowUpRight, MousePointer2, Star, Heart, Truck } from 'lucide-react';
 import { ArtHeroWrapper, RevealSection, ParallaxText } from "@/components/home/AnimatedHome";
 import NoticeModal from "@/components/home/NoticeModal";
 import ArtworkSlider from "@/components/home/ArtworkSlider";
-import { fetchActiveNoticesServer } from "@/lib/queries";
+import { fetchActiveNoticesServer, fetchSiteSettings } from "@/lib/queries";
 import { getSiteBaseUrl, safeJsonLd } from "@/lib/jsonld";
 
 export const metadata: Metadata = {
@@ -415,20 +415,26 @@ async function MagazineSection() {
 }
 
 export default async function Home() {
-  const activeNotices = await fetchActiveNoticesServer();
+  const [activeNotices, siteSettings] = await Promise.all([
+    fetchActiveNoticesServer(),
+    fetchSiteSettings(),
+  ]);
   const baseUrl = getSiteBaseUrl();
+  const orgName = (siteSettings?.companyName || '(주)아츠팩토리').trim();
+  const orgPhone = (siteSettings?.phone || '062-224-0801').toString().trim();
+  const orgEmail = (siteSettings?.email || 'artrental09@naver.com').toString().trim();
+  const orgAddress = (siteSettings?.address || '광주광역시 동구 문화전당로23번길 7, 2층 202호(남동)').toString().trim();
   const organizationJsonLd = {
     "@context": "https://schema.org",
     "@type": "Organization",
-    name: "ARTS FACTORY (주식회사 아츠팩토리 · 예술공장)",
+    name: `ARTS FACTORY (${orgName})`,
     url: baseUrl,
     logo: `${baseUrl}/opengraph-image.png`,
-    telephone: "+82-62-224-0801",
-    email: "artsfactory@hanmail.net",
+    telephone: orgPhone,
+    email: orgEmail,
     address: {
       "@type": "PostalAddress",
-      streetAddress: "예술길 31-7 (궁동 51-1)",
-      addressLocality: "동구",
+      streetAddress: orgAddress,
       addressRegion: "광주광역시",
       addressCountry: "KR",
     },

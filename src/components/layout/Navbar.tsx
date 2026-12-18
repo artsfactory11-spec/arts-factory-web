@@ -289,7 +289,7 @@ export default function Navbar() {
                     onClick={() => setMobileMenuOpen(false)}
                     aria-hidden="true"
                     className={`fixed inset-x-0 bottom-0 ${
-                        scrolled ? 'top-[68px]' : 'top-[84px]'
+                        scrolled ? 'top-[73px]' : 'top-[88px]'
                     } bg-black/45 backdrop-blur-[1px] lg:hidden z-40 transition-[top] duration-500`}
                 />
             )}
@@ -300,7 +300,7 @@ export default function Navbar() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -16 }}
                     className={`fixed z-50 ${
-                        scrolled ? 'top-[68px] max-h-[calc(100vh-68px)]' : 'top-[84px] max-h-[calc(100vh-84px)]'
+                        scrolled ? 'top-[73px] max-h-[calc(100vh-73px)]' : 'top-[88px] max-h-[calc(100vh-88px)]'
                     } left-0 right-0 bg-white border-t border-gray-100 flex flex-col p-6 lg:hidden shadow-2xl overflow-y-auto transition-[top] duration-500`}
                 >
                         {navItems.map((item) => {

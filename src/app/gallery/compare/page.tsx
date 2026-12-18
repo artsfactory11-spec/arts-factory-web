@@ -32,6 +32,7 @@ export default function ComparePage() {
     const confirm = useConfirm();
     const toast = useToast();
     const [liveMap, setLiveMap] = useState<Record<string, LiveCompareState>>({});
+    const [liveLoaded, setLiveLoaded] = useState(false);
 
     const idsKey = compareList.map((a) => a._id).join(',');
 
@@ -47,6 +48,7 @@ export default function ComparePage() {
                     next[a._id] = a;
                 }
                 setLiveMap(next);
+                setLiveLoaded(true);
             })
             .catch(() => {});
         return () => {
@@ -145,8 +147,12 @@ export default function ComparePage() {
                         const livePrice = live ? Number(live.price) || 0 : art.price;
                         const liveRentalPrice = live ? Number(live.rental_price) || 0 : art.rental_price || 0;
                         const liveStatus = live?.rental_status || 'available';
-                        const isUnavailable = Boolean(live && liveStatus !== 'available');
-                        const unavailableLabel = RENTAL_STATUS_LABEL[liveStatus] || '현재 주문 불가';
+                        // 삭제·비승인 작품은 조회 결과에서 빠지므로(live 없음) 조회 완료 후에는 비가용 처리
+                        const isMissing = liveLoaded && !live;
+                        const isUnavailable = isMissing || Boolean(live && liveStatus !== 'available');
+                        const unavailableLabel = isMissing
+                            ? '등록 종료된 작품'
+                            : RENTAL_STATUS_LABEL[liveStatus] || '현재 주문 불가';
                         return (
                             <motion.div
                                 key={art._id}

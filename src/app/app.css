@@ -72,9 +72,9 @@
     --accent-ink: #D4B06A;
   }
 
-  [class*="bg-white"],
+  [class*="bg-white"]:not([class*="bg-white/"]),
   [class*="bg-surface"],
-  [class*="bg-gray-50"],
+  [class*="bg-gray-50"]:not([class*="bg-gray-50/"]),
   [class*="bg-[#F4F1EE]"],
   [class*="bg-[#fafafa]"],
   [class*="bg-[#FAF9F6]"],
@@ -84,16 +84,18 @@
   }
 }
 
-/* 밝은 배경 골드 텍스트 WCAG AA(5.0:1+) 적용 (배경 bg-accent·테두리 border-accent는 기존 #C5A059 유지) */
-.text-accent,
-.text-\[\#C5A059\],
-.text-\[\#c5a059\] {
-  color: var(--accent-ink);
-}
+@layer utilities {
+  /* 밝은 배경 골드 텍스트 WCAG AA(5.0:1+) 적용 (배경 bg-accent·테두리 border-accent는 기존 #C5A059 유지). utilities 레이어 내부라 hover:/group-hover: 유틸리티가 정상 우선 */
+  .text-accent,
+  .text-\[\#C5A059\],
+  .text-\[\#c5a059\] {
+    color: var(--accent-ink);
+  }
 
-.hover\:text-accent:hover,
-.group:hover .group-hover\:text-accent {
-  color: var(--accent-ink);
+  .hover\:text-accent:hover,
+  .group:hover .group-hover\:text-accent {
+    color: var(--accent-ink);
+  }
 }
 
 @layer utilities {

@@ -990,7 +990,7 @@ ${companyName} 아트물류 전담팀입니다.
             {/* 고객 · 현장 첨부 사진 통합 관리 영역 (상담 파악 동선 상단 단일화) */}
             <div
                 id="admin-photo-manager"
-                className="bg-white p-6 rounded-3xl border border-[#C5A059]/30 shadow-sm space-y-4"
+                className="scroll-mt-24 bg-white p-6 rounded-3xl border border-[#C5A059]/30 shadow-sm space-y-4"
             >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3">
                     <div>

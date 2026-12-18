@@ -29,7 +29,7 @@ export interface IPartnerArtwork extends PartnerArtworkEditData {
 
 interface ArtworkListViewProps {
     artistId: string;
-    initialStatusFilter?: 'all' | 'approved' | 'pending' | 'rejected' | 'hidden';
+    initialStatusFilter?: 'all' | 'approved' | 'pending' | 'rejected';
     onNewClick: () => void;
     onEdit?: (art: IPartnerArtwork) => void;
 }
@@ -59,7 +59,7 @@ const ArtworkListView = ({
     const [loadError, setLoadError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
-    const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'rejected' | 'hidden'>(initialStatusFilter);
+    const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'rejected'>(initialStatusFilter);
     const [prevInitialStatus, setPrevInitialStatus] = useState(initialStatusFilter);
     if (prevInitialStatus !== initialStatusFilter) {
         setPrevInitialStatus(initialStatusFilter);
@@ -191,7 +191,6 @@ const ArtworkListView = ({
                         <option value="approved">노출 중</option>
                         <option value="pending">심사 대기</option>
                         <option value="rejected">반려됨</option>
-                        <option value="hidden">비공개</option>
                     </select>
                     <button
                         type="button"

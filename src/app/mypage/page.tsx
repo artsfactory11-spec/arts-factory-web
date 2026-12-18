@@ -237,7 +237,7 @@ export default async function MyPage() {
     const validWishlist = (user.wishlist || []).filter(Boolean);
 
     return (
-        <main className="min-h-screen bg-white pt-16 pb-20 px-6 lg:px-12">
+        <main className="min-h-screen bg-white pt-8 sm:pt-12 pb-20 px-6 lg:px-12">
             <div className="max-w-7xl mx-auto space-y-16 sm:space-y-20">
                 {/* 임시 비밀번호 변경 권장 배너 */}
                 {user.mustChangePassword && (

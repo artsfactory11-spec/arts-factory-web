@@ -4,7 +4,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Upload, X, Save, Calendar, AlertCircle } from 'lucide-react';
 import { upsertNotice } from '@/app/actions/notice';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
-import { getKstYmd } from '@/lib/kst';
 import Image from 'next/image';
 import { IBaseNotice } from '@/models/Notice';
 import { useToast } from '@/components/common/UIProvider';
@@ -21,8 +20,9 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
         _id: initialData?._id || null,
         title: initialData?.title || '',
         content: initialData?.content || '',
-        startDate: initialData?.startDate ? getKstYmd(new Date(initialData.startDate)) : '',
-        endDate: initialData?.endDate ? getKstYmd(new Date(initialData.endDate)) : '',
+        // 저장 규약(UTC 기준 YYYY-MM-DD → 종료일은 UTC 23:59:59.999)과 동일하게 UTC 날짜로 복원해 수정 저장 시 종료일이 밀리지 않도록 함
+        startDate: initialData?.startDate ? new Date(initialData.startDate).toISOString().slice(0, 10) : '',
+        endDate: initialData?.endDate ? new Date(initialData.endDate).toISOString().slice(0, 10) : '',
         isActive: initialData?.isActive ?? true,
         priority: initialData?.priority || 0,
         images: initialData?.images || []
