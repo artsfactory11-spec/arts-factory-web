@@ -257,7 +257,9 @@ export default async function ArtworkPage({ params }: Props) {
 
             <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16">
                 {/* 작품 이미지 영역 */}
-                <ArtworkImageViewer src={artwork.firebase_image_url} alt={artwork.title} />
+                <div className="lg:sticky lg:top-24 self-start">
+                    <ArtworkImageViewer src={artwork.firebase_image_url} alt={artwork.title} />
+                </div>
 
                 {/* 작품 상세 정보 영역 */}
                 <div className="flex flex-col">

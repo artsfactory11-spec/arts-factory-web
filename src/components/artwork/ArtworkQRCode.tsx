@@ -115,7 +115,7 @@ export default function ArtworkQRCode({ artworkId, title, artistName, price }: A
             <button
                 type="button"
                 onClick={() => setIsOpen(true)}
-                className="flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-black text-white hover:bg-zinc-800 rounded-full text-xs sm:text-sm font-bold transition-all shadow-md shadow-black/10"
+                className="flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-white text-charcoal border border-gray-200 hover:border-black hover:bg-gray-50 rounded-full text-xs sm:text-sm font-bold transition-all"
             >
                 <QrCode className="w-3.5 h-3.5" />
                 <span>QR 출력</span>

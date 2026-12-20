@@ -317,14 +317,14 @@ async function ArtistSpotlight() {
             </div>
           </RevealSection>
 
-          <div className="space-y-10 lg:space-y-12">
-            <RevealSection delay={0.3}>
+          <div className="space-y-8 lg:space-y-10">
+            <RevealSection delay={0.1}>
               <div className="space-y-6">
                 <span className="text-xs font-bold tracking-[0.25em] text-accent uppercase block">이달의 작가</span>
                 <h2 className="text-5xl sm:text-7xl lg:text-8xl font-serif font-light leading-[0.95] tracking-tighter">
                   {artist.name}
                 </h2>
-                <p className="text-lg lg:text-xl text-gray-300 font-serif leading-relaxed max-w-xl">
+                <p className="text-lg lg:text-xl text-gray-300 font-serif leading-relaxed max-w-xl line-clamp-4">
                   {displayBio}
                 </p>
               </div>
@@ -449,9 +449,9 @@ export default async function Home() {
       <NoticeModal initialNotices={activeNotices} />
       {/* 프리미엄 히어로 섹션 (첫 화면 대표 작품 + 듀얼 CTA) */}
       <ArtHeroWrapper stats={{ artworks: 0, artists: 0 }}>
-        <div className="flex items-center gap-6 mb-8 lg:mb-10">
-          <div className="w-16 h-[1px] bg-accent" />
-          <span className="text-xs font-bold uppercase tracking-[0.25em] text-accent">프리미엄 아트 큐레이션 · 렌탈 · 물류</span>
+        <div className="flex items-center gap-3 sm:gap-6 mb-8 lg:mb-10">
+          <div className="w-8 sm:w-16 h-[1px] bg-accent shrink-0" />
+          <span className="text-xs font-bold uppercase tracking-[0.12em] sm:tracking-[0.25em] text-accent whitespace-nowrap">프리미엄 아트 큐레이션 · 렌탈 · 물류</span>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">

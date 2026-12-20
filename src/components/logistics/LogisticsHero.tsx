@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { Calculator, ArrowRight, Shield, MessageSquareText } from 'lucide-react';
 
 export default function LogisticsHero() {
@@ -14,44 +13,32 @@ export default function LogisticsHero() {
 
             <div className="max-w-7xl mx-auto px-6 lg:px-12 relative z-10">
                 <div className="max-w-4xl">
-                    <motion.div
-                        initial={{ opacity: 0, y: 15 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.6 }}
+                    <div
                         className="inline-flex items-center gap-2 px-4 py-2 bg-white rounded-full border border-[#121212]/10 shadow-sm mb-6"
                     >
                         <Shield className="w-4 h-4 text-[#C5A059]" />
                         <span className="text-xs font-bold text-[#121212] uppercase tracking-wider">
                             작가협회 · 공공기관 · 갤러리 · 아트페어 전문 아트물류 파트너
                         </span>
-                    </motion.div>
+                    </div>
 
-                    <motion.h1
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.7, delay: 0.1 }}
+                    <h1
                         className="text-4xl sm:text-6xl lg:text-7xl font-serif font-bold text-[#121212] tracking-tight leading-[1.08] mb-6"
                     >
                         Art Logistics <br />
                         <span className="italic font-normal text-[#C5A059]">&amp;</span> Installation
-                    </motion.h1>
+                    </h1>
 
-                    <motion.p
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.7, delay: 0.2 }}
+                    <p
                         className="text-base sm:text-xl text-gray-700 leading-relaxed font-medium mb-10 max-w-3xl"
                     >
                         작품의 가치까지 안전하게 이동합니다. <br className="hidden sm:inline" />
                         안전 결박·완충 설비를 갖춘 <strong>미술품 전용 탑차</strong>와 전문 아트 핸들러가 함께하며,
                         대형(2.5톤 이상)·원거리 물량은 권역별 검증된 <strong>무진동 협력 차량</strong>을 연계해 합리적으로 대응합니다.
-                    </motion.p>
+                    </p>
 
                     {/* Consultation-First 2 Big Choice Cards */}
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.7, delay: 0.3 }}
+                    <div
                         className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-12 max-w-3xl"
                     >
                         <a
@@ -95,7 +82,7 @@ export default function LogisticsHero() {
                                 </p>
                             </div>
                         </Link>
-                    </motion.div>
+                    </div>
 
                     <div className="mb-10">
                         <Link
@@ -108,10 +95,7 @@ export default function LogisticsHero() {
                     </div>
 
                     {/* Realistic Trust Highlights Strip */}
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ duration: 0.8, delay: 0.4 }}
+                    <div
                         className="grid grid-cols-2 sm:grid-cols-4 gap-6 pt-10 border-t border-[#121212]/10"
                     >
                         <div>
@@ -146,7 +130,7 @@ export default function LogisticsHero() {
                                 관공서 비교견적·행정서류 완비
                             </span>
                         </div>
-                    </motion.div>
+                    </div>
                 </div>
             </div>
         </section>

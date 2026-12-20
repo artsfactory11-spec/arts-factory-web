@@ -141,7 +141,7 @@ export default function ArtworkItemCard({
                                 onUpdate(art.id, 'frameMaterial', 'none');
                             }
                         }}
-                        className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
+                        className="w-full h-10 truncate bg-white border border-gray-200 rounded-xl px-3 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
                     >
                         <option value="painting">평면 회화 (캔버스/판넬)</option>
                         <option value="glass_frame">유리 / 아크릴 액자</option>
@@ -172,7 +172,7 @@ export default function ArtworkItemCard({
                         onBlur={() => {
                             if (!art.quantity || art.quantity < 1) onUpdate(art.id, 'quantity', 1);
                         }}
-                        className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
+                        className="w-full h-10 bg-white border border-gray-200 rounded-xl px-3 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
                     />
                 </div>
 
@@ -193,7 +193,7 @@ export default function ArtworkItemCard({
                         value={art.declaredValue}
                         onChange={(e) => onUpdate(art.id, 'declaredValue', Math.max(0, parseInt(e.target.value, 10) || 0))}
                         placeholder="예: 1400 (1,400만 원)"
-                        className={`w-full bg-white border rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:outline-none ${
+                        className={`w-full h-10 bg-white border rounded-xl px-3 text-xs sm:text-sm font-medium focus:outline-none ${
                             isHighValue
                                 ? 'border-amber-500 focus:ring-1 focus:ring-amber-500 text-amber-900 bg-amber-50/30'
                                 : 'border-gray-200 focus:ring-1 focus:ring-[#C5A059]'
@@ -283,7 +283,7 @@ export default function ArtworkItemCard({
                                     id={`${prefix}-tier`}
                                     value={art.sizeTier}
                                     onChange={(e) => onUpdate(art.id, 'sizeTier', e.target.value as ArtworkItem['sizeTier'])}
-                                    className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
+                                    className="w-full h-10 truncate bg-white border border-gray-200 rounded-xl px-3 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
                                 >
                                     <option value="10">10호 이하 (~53cm)</option>
                                     <option value="30">30호 (~90cm)</option>
@@ -300,7 +300,7 @@ export default function ArtworkItemCard({
                                     placeholder="예: 116"
                                     value={art.width || ''}
                                     onChange={(e) => onUpdate(art.id, 'width', parseFloat(e.target.value) || undefined)}
-                                    className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
+                                    className="w-full h-10 bg-white border border-gray-200 rounded-xl px-3 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
                                 />
                             </div>
                             <div>
@@ -311,7 +311,7 @@ export default function ArtworkItemCard({
                                     placeholder="예: 91"
                                     value={art.height || ''}
                                     onChange={(e) => onUpdate(art.id, 'height', parseFloat(e.target.value) || undefined)}
-                                    className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
+                                    className="w-full h-10 bg-white border border-gray-200 rounded-xl px-3 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
                                 />
                             </div>
                             <div>
@@ -322,7 +322,7 @@ export default function ArtworkItemCard({
                                     placeholder="예: 3"
                                     value={art.depth || ''}
                                     onChange={(e) => onUpdate(art.id, 'depth', parseFloat(e.target.value) || undefined)}
-                                    className="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
+                                    className="w-full h-10 bg-white border border-gray-200 rounded-xl px-3 text-xs sm:text-sm font-medium focus:ring-1 focus:ring-[#C5A059] focus:outline-none"
                                 />
                             </div>
                         </div>

@@ -17,5 +17,9 @@ export default function FooterVisibilityWrapper({ children }: { children: React.
         isPartnerDashboard;
 
     if (isDashboardRoute) return null;
+    const hasMobileFixedBar = pathname === '/logistics/calculator' || pathname === '/cart';
+    if (hasMobileFixedBar) {
+        return <div className="pb-24 lg:pb-0 bg-charcoal">{children}</div>;
+    }
     return <>{children}</>;
 }

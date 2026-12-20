@@ -10,10 +10,10 @@ export function RevealSection({ children, delay = 0 }: { children: ReactNode, de
     }
     return (
         <motion.div
-            initial={{ opacity: 0, y: 50 }}
+            initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-100px" }}
-            transition={{ duration: 1, delay }}
+            viewport={{ once: true, amount: "some" }}
+            transition={{ duration: 0.45, delay: Math.min(delay, 0.15) }}
         >
             {children}
         </motion.div>

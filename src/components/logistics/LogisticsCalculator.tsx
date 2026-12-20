@@ -265,18 +265,20 @@ export default function LogisticsCalculator({ pricingConfig, consultPhone }: Log
                                     <button
                                         type="button"
                                         onClick={() => handleScopeChange('transport_and_dp')}
-                                        className={`p-4 rounded-2xl border text-left transition-all relative ${
+                                        className={`p-4 rounded-2xl border text-left transition-all ${
                                             serviceScope === 'transport_and_dp'
                                                 ? 'border-[#C5A059] bg-[#121212] text-white shadow-md ring-2 ring-[#C5A059]/30'
                                                 : 'border-gray-200 bg-white text-gray-800 hover:border-gray-300'
                                         }`}
                                     >
-                                        <span className="absolute top-2 right-2 px-2 py-0.5 bg-[#C5A059] text-[#121212] text-[11px] font-black rounded-full">
-                                            {dpMinHandlers}인 1조 필수
-                                        </span>
-                                        <span className="text-xs font-bold uppercase tracking-wider block opacity-70">
-                                            Transport + Display (DP)
-                                        </span>
+                                        <div className="flex items-start justify-between gap-2">
+                                            <span className="text-xs font-bold uppercase tracking-wider opacity-70 min-w-0">
+                                                Transport + Display (DP)
+                                            </span>
+                                            <span className="px-2 py-0.5 bg-[#C5A059] text-[#121212] text-[11px] font-black rounded-full shrink-0 whitespace-nowrap">
+                                                {dpMinHandlers}인 1조 필수
+                                            </span>
+                                        </div>
                                         <p className="text-base font-bold mt-1">전시 운송 + 벽면 설치 (DP)</p>
                                         <p className={`text-xs mt-1 ${serviceScope === 'transport_and_dp' ? 'text-[#C5A059]' : 'text-gray-600'}`}>
                                             2인 고정 + 1인 수평·큐레이션 레이저 시공

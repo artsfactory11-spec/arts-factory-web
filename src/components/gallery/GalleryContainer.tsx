@@ -84,7 +84,7 @@ const FILTER_LABELS: Record<string, string> = {
 };
 
 const SELECT_PILL_CLASS =
-    'rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-bold text-charcoal cursor-pointer hover:border-black focus:outline-none focus:ring-2 focus:ring-black/20 focus:border-black transition-all';
+    'rounded-full border border-gray-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-bold text-charcoal whitespace-nowrap shrink-0 cursor-pointer hover:border-black focus:outline-none focus:ring-2 focus:ring-black/20 focus:border-black transition-all';
 
 export default function GalleryContainer({
     initialArtworks,
