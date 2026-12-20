@@ -392,7 +392,7 @@ export default function PartnerBulkUploadView({
 
             {/* 입력 테이블 + 일괄 적용 바 */}
             {rows.length > 0 && (
-                <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+                <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-clip">
                     <div className="p-4 bg-gray-50/70 border-b border-gray-100 flex flex-wrap items-center gap-2 text-xs">
                         <span className="font-bold text-gray-700 shrink-0">미등록 행 일괄 적용:</span>
                         <select

@@ -2,17 +2,16 @@
 
 import { useState } from 'react';
 import { Copy, Check } from 'lucide-react';
+import { copyText } from '@/lib/clipboard';
 
 export default function CopyAccountButton({ text }: { text: string }) {
     const [copied, setCopied] = useState(false);
 
     const handleCopy = async () => {
-        try {
-            await navigator.clipboard.writeText(text);
+        const ok = await copyText(text);
+        if (ok) {
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
-        } catch {
-            // ignore clipboard failure
         }
     };
 

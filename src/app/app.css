@@ -62,15 +62,6 @@
     outline-offset: 2px;
   }
 
-  /* iOS Safari / 카카오톡 인앱 입력창 자동 줌인 방지 */
-  @media (max-width: 639px) {
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-    select,
-    textarea {
-      font-size: 16px;
-    }
-  }
-
   /* 모션 민감 사용자 환경 대응 */
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -108,6 +99,15 @@
   [class*="bg-[#F7F6F3]"],
   [class*="bg-[#FBF9F5]"] {
     --accent-ink: #83621A;
+  }
+}
+
+/* iOS Safari / 카카오톡 인앱 입력창 자동 줌인 방지 (unlayered: Tailwind @layer utilities의 text-sm/text-xs보다 우선) */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
   }
 }
 

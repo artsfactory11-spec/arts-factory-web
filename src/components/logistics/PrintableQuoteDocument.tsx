@@ -1,9 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { Printer } from 'lucide-react';
 import type { ArtworkItem, LogisticsCustomLineItem } from '@/lib/logistics-pricing';
 import { IN_APP_PRINT_NOTICE, isInAppBrowser, triggerSafePrint } from '@/lib/clipboard';
+
+const subscribeNoop = () => () => {};
+const getIsInAppSnapshot = () => isInAppBrowser();
+const getIsInAppServerSnapshot = () => false;
 
 export interface PrintableQuoteData {
     originRegion: string;
@@ -84,7 +88,13 @@ export default function PrintableQuoteDocument({
             ? '기본 벽면 걸이 및 위치 배치'
             : '설치 옵션';
 
-    const [inAppNotice, setInAppNotice] = useState(() => isInAppBrowser());
+    const isInAppClient = useSyncExternalStore(
+        subscribeNoop,
+        getIsInAppSnapshot,
+        getIsInAppServerSnapshot
+    );
+    const [manualInAppNotice, setManualInAppNotice] = useState(false);
+    const inAppNotice = isInAppClient || manualInAppNotice;
 
     return (
         <div className="space-y-6">
@@ -378,7 +388,7 @@ export default function PrintableQuoteDocument({
                 <div className="flex gap-4">
                     <button
                         type="button"
-                        onClick={() => triggerSafePrint((msg) => { setInAppNotice(true); console.info(msg); })}
+                        onClick={() => triggerSafePrint(() => setManualInAppNotice(true))}
                         className="flex-1 py-4 bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white font-bold text-sm rounded-full transition-all flex items-center justify-center gap-2"
                     >
                         <Printer className="w-4 h-4" />
