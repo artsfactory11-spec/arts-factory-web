@@ -186,7 +186,7 @@ const AdminSidebar = ({
             <aside
                 className={`fixed left-0 top-0 h-screen bg-white border-r border-gray-100 transition-all duration-300 z-50 flex flex-col ${
                     isCollapsed ? 'lg:w-20' : 'lg:w-64'
-                } w-64 ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
+                } w-64 ${mobileOpen ? 'translate-x-0 visible' : '-translate-x-full invisible lg:translate-x-0 lg:visible'}`}
             >
                 {/* Logo Section */}
                 <div className="p-6 pb-6 flex items-center justify-between flex-shrink-0">

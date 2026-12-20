@@ -105,7 +105,86 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
 
             {/* Content Area */}
             <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
-                <div className="overflow-x-auto">
+                {/* 모바일 카드 뷰 */}
+                <div className="md:hidden divide-y divide-gray-100">
+                    {loading ? (
+                        <div className="py-16 flex justify-center">
+                            <div className="w-6 h-6 border-2 border-black border-t-transparent rounded-full animate-spin" />
+                        </div>
+                    ) : filteredNotices.length === 0 ? (
+                        <div className="py-16 text-center text-gray-600 text-sm">등록된 공지사항이 없습니다.</div>
+                    ) : (
+                        filteredNotices.map((n) => {
+                            const todayKstYmd = new Intl.DateTimeFormat('en-CA', {
+                                timeZone: 'Asia/Seoul',
+                                year: 'numeric',
+                                month: '2-digit',
+                                day: '2-digit',
+                            }).format(new Date());
+                            const startYmd = new Date(n.startDate).toISOString().slice(0, 10);
+                            const endYmd = new Date(n.endDate).toISOString().slice(0, 10);
+                            let status = { label: '대기', color: 'bg-blue-50 text-blue-600' };
+                            if (!n.isActive) {
+                                status = { label: '비활성', color: 'bg-gray-100 text-gray-600' };
+                            } else if (todayKstYmd >= startYmd && todayKstYmd <= endYmd) {
+                                status = { label: '진행중', color: 'bg-green-50 text-green-600' };
+                            } else if (todayKstYmd > endYmd) {
+                                status = { label: '종료', color: 'bg-red-50 text-red-600' };
+                            }
+                            return (
+                                <div key={`m-${n._id}`} className="p-4 space-y-3 text-xs">
+                                    <div className="flex items-start gap-3">
+                                        <div className="w-14 h-14 rounded-lg bg-gray-100 overflow-hidden relative shrink-0">
+                                            {n.images && n.images.length > 0 ? (
+                                                <Image src={n.images[0].url} alt={n.title} fill sizes="56px" className="object-cover" />
+                                            ) : (
+                                                <div className="w-full h-full flex items-center justify-center text-[10px] text-gray-600 font-bold p-1 text-center">이미지 없음</div>
+                                            )}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <p className="font-bold text-sm text-gray-900 line-clamp-2">{n.title}</p>
+                                                <span className={`text-[10px] font-black px-2 py-0.5 rounded-md shrink-0 ${status.color}`}>
+                                                    {status.label}
+                                                </span>
+                                            </div>
+                                            <p className="text-gray-600 font-mono mt-1">{startYmd} ~ {endYmd}</p>
+                                            <p className="text-gray-500 mt-0.5">우선순위: {n.priority}</p>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center justify-end gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleToggleActive(n._id, n.isActive)}
+                                            aria-label={n.isActive ? '공지 비활성화' : '공지 활성화'}
+                                            className={`p-2 rounded-lg ${n.isActive ? 'text-green-600 bg-green-50' : 'text-gray-500 bg-gray-50'}`}
+                                        >
+                                            {n.isActive ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => onEdit(n)}
+                                            aria-label="공지 수정"
+                                            className="p-2 text-gray-700 bg-gray-50 rounded-lg"
+                                        >
+                                            <Edit2 className="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDelete(n._id)}
+                                            aria-label="공지 삭제"
+                                            className="p-2 text-red-500 bg-red-50 rounded-lg"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })
+                    )}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead className="bg-gray-50/50 border-b border-gray-100">
                             <tr>

@@ -141,6 +141,7 @@ function SignUpForm() {
                                         required
                                         name="name"
                                         type="text"
+                                        autoComplete="name"
                                         className="w-full bg-transparent border-b border-gray-200 py-3 pl-8 text-base focus:outline-none focus:border-charcoal transition-all"
                                         placeholder="홍길동"
                                     />
@@ -161,6 +162,8 @@ function SignUpForm() {
                                         required
                                         name="email"
                                         type="email"
+                                        autoComplete="email"
+                                        inputMode="email"
                                         className="w-full bg-transparent border-b border-gray-200 py-3 pl-8 text-base focus:outline-none focus:border-charcoal transition-all"
                                         placeholder="email@example.com"
                                     />
@@ -182,6 +185,7 @@ function SignUpForm() {
                                         minLength={8}
                                         name="password"
                                         type={showPassword ? 'text' : 'password'}
+                                        autoComplete="new-password"
                                         className="w-full bg-transparent border-b border-gray-200 py-3 pl-8 pr-12 text-base focus:outline-none focus:border-charcoal transition-all"
                                         placeholder="최소 8자 이상 입력"
                                     />
@@ -211,6 +215,7 @@ function SignUpForm() {
                                         minLength={8}
                                         name="confirmPassword"
                                         type={showPassword ? 'text' : 'password'}
+                                        autoComplete="new-password"
                                         className="w-full bg-transparent border-b border-gray-200 py-3 pl-8 text-base focus:outline-none focus:border-charcoal transition-all"
                                         placeholder="비밀번호를 한 번 더 입력해 주세요"
                                     />

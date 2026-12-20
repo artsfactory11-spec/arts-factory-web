@@ -1,9 +1,13 @@
 'use client';
 
-import { motion, useScroll, useTransform } from "framer-motion";
+import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { ReactNode } from "react";
 
 export function RevealSection({ children, delay = 0 }: { children: ReactNode, delay?: number }) {
+    const prefersReduced = useReducedMotion();
+    if (prefersReduced) {
+        return <div>{children}</div>;
+    }
     return (
         <motion.div
             initial={{ opacity: 0, y: 50 }}
@@ -17,8 +21,9 @@ export function RevealSection({ children, delay = 0 }: { children: ReactNode, de
 }
 
 export function ParallaxText({ text, speed = 200, className = "" }: { text: string, speed?: number, className?: string }) {
+    const prefersReduced = useReducedMotion();
     const { scrollY } = useScroll();
-    const y = useTransform(scrollY, [0, 2000], [0, speed]);
+    const y = useTransform(scrollY, [0, 2000], [0, prefersReduced ? 0 : speed]);
 
     return (
         <motion.div style={{ y }} className={className}>
@@ -28,8 +33,9 @@ export function ParallaxText({ text, speed = 200, className = "" }: { text: stri
 }
 
 export function ArtHeroWrapper({ children }: { children: ReactNode, stats?: { artworks: number, artists: number } }) {
+    const prefersReduced = useReducedMotion();
     const { scrollY } = useScroll();
-    const y = useTransform(scrollY, [0, 500], [0, 200]);
+    const y = useTransform(scrollY, [0, 500], [0, prefersReduced ? 0 : 200]);
 
     return (
         <header className="relative min-h-[85vh] lg:min-h-[90vh] py-12 lg:py-16 flex items-center px-6 lg:px-12 overflow-hidden bg-surface grain">

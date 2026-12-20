@@ -9,6 +9,7 @@ import {
     updateOrderTracking,
 } from '@/app/actions/order';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { Truck, Check, Search, Download, Eye, X, Loader2 } from 'lucide-react';
 
 interface OrderItem {
@@ -60,6 +61,8 @@ export default function OrderManagementView() {
     const [statusFilter, setStatusFilter] = useState<'all' | OrderItem['status']>('all');
     const [searchQuery, setSearchQuery] = useState('');
     const [detailOrder, setDetailOrder] = useState<OrderItem | null>(null);
+    const closeDetailOrder = useCallback(() => setDetailOrder(null), []);
+    const detailDialogRef = useFocusTrap<HTMLDivElement>(Boolean(detailOrder), closeDetailOrder);
 
     const loadOrders = useCallback(async () => {
         setIsLoading(true);
@@ -327,6 +330,7 @@ export default function OrderManagementView() {
                     <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                         type="text"
+                        aria-label="주문번호, 주문자, 입금자, 작품명 검색"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="주문번호, 주문자, 입금자, 작품명..."
@@ -335,7 +339,106 @@ export default function OrderManagementView() {
                 </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-gray-100 overflow-x-auto">
+            {/* 모바일 카드 뷰 */}
+            <div className="md:hidden bg-white rounded-2xl border border-gray-100 divide-y divide-gray-100">
+                {isLoading ? (
+                    <div className="p-8 text-center text-sm text-gray-500">불러오는 중...</div>
+                ) : filteredOrders.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-gray-600">조건에 맞는 주문 내역이 없습니다.</div>
+                ) : (
+                    filteredOrders.map((order) => (
+                        <div key={`m-${order._id}`} className="p-4 space-y-2.5 text-xs">
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                    <div className="font-mono font-bold text-gray-900">
+                                        {order.order_number || `#${order._id.substring(0, 8)}`}
+                                    </div>
+                                    <p className="text-gray-500 mt-0.5">{new Date(order.createdAt).toLocaleDateString('ko-KR')}</p>
+                                </div>
+                                <span className={`px-2 py-0.5 rounded text-[11px] font-bold whitespace-nowrap shrink-0 ${
+                                    order.status === 'pending_deposit'
+                                        ? 'bg-yellow-100 text-yellow-800'
+                                        : order.status === 'paid' || order.status === 'completed'
+                                        ? 'bg-green-100 text-green-700'
+                                        : order.status === 'shipping'
+                                        ? 'bg-blue-100 text-blue-700'
+                                        : 'bg-gray-100 text-gray-700'
+                                }`}>
+                                    {STATUS_LABELS[order.status] || order.status}
+                                </span>
+                            </div>
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                    <p className="font-bold text-sm text-gray-900">
+                                        {order.items[0]?.artwork_id?.title || order.items[0]?.artwork_snapshot?.title || '삭제된 작품'}
+                                        {order.items.length > 1 && ` 외 ${order.items.length - 1}건`}
+                                    </p>
+                                    <p className="text-gray-600 mt-0.5">
+                                        {!order.user_id && <span className="mr-1 px-1 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-black">비회원</span>}
+                                        {order.user_id?.name || order.shipping_address?.recipient || '비회원 고객'} · 입금자 {order.depositor_name}
+                                    </p>
+                                    {order.tracking_number && (
+                                        <p className="text-gray-600 font-mono mt-0.5">
+                                            {order.tracking_carrier || '자사 아트물류'} · {order.tracking_number}
+                                        </p>
+                                    )}
+                                </div>
+                                <span className="font-black text-sm text-black whitespace-nowrap tabular-nums shrink-0">
+                                    {order.total_amount.toLocaleString()}원
+                                </span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setDetailOrder(order)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-700 font-bold hover:bg-gray-200"
+                                >
+                                    <Eye className="w-3.5 h-3.5" /> 상세
+                                </button>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {order.status === 'pending_deposit' && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                disabled={busyId === order._id}
+                                                onClick={() => handleConfirmDeposit(order._id)}
+                                                className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-lg hover:bg-blue-700 disabled:opacity-40 inline-flex items-center gap-1"
+                                            >
+                                                {busyId === order._id && <Loader2 className="w-3 h-3 animate-spin" />}
+                                                입금 확인
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={busyId === order._id}
+                                                onClick={() => handleStatusChange(order._id, 'cancelled')}
+                                                className="px-2.5 py-1.5 bg-gray-100 text-gray-700 text-xs font-bold rounded-lg hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
+                                            >
+                                                취소
+                                            </button>
+                                        </>
+                                    )}
+                                    {order.status !== 'pending_deposit' && order.status !== 'cancelled' && (
+                                        <select
+                                            aria-label="주문 상태 변경"
+                                            disabled={busyId === order._id}
+                                            value={order.status}
+                                            onChange={(e) => handleStatusChange(order._id, e.target.value as OrderItem['status'])}
+                                            className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white font-semibold disabled:opacity-40"
+                                        >
+                                            <option value="paid">결제 완료</option>
+                                            <option value="shipping">배송 중</option>
+                                            <option value="completed">완료</option>
+                                            <option value="cancelled">취소됨</option>
+                                        </select>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    ))
+                )}
+            </div>
+
+            <div className="hidden md:block bg-white rounded-2xl border border-gray-100 overflow-x-auto">
                 <table className="w-full text-left min-w-[920px]">
                     <thead className="bg-gray-50 border-b border-gray-100 text-xs uppercase text-gray-600 font-bold">
                         <tr>
@@ -539,8 +642,19 @@ export default function OrderManagementView() {
 
             {/* 주문 상세 모달 (다건 품목 · 전체 주소 · 비회원 이메일 · 취소 사유 확인) */}
             {detailOrder && (
-                <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[88vh] overflow-y-auto">
+                <div
+                    className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+                    onClick={closeDetailOrder}
+                >
+                    <div
+                        ref={detailDialogRef}
+                        tabIndex={-1}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="주문 상세"
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90dvh] overflow-y-auto overscroll-contain"
+                    >
                         <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-4">
                             <div>
                                 <span className="font-mono text-xs font-bold text-gray-500">

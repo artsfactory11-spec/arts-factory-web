@@ -5,6 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { createOrder } from '@/app/actions/order';
 import { trackGaEvent } from '@/lib/analytics';
+import { copyText } from '@/lib/clipboard';
+import { useToast } from '@/components/common/UIProvider';
 import { getArtworkById } from '@/app/actions/artwork';
 import { getArtworksByIds } from '@/app/actions/wishlist';
 import { getMyAccountInfo } from '@/app/actions/user';
@@ -40,6 +42,7 @@ function CheckoutContent() {
     const searchParams = useSearchParams();
     const { data: session, status: authStatus } = useSession();
     const { items: cartItems, hydrated: cartHydrated, removeItem, clearCart, syncPrices } = useCart();
+    const toast = useToast();
 
     const mode = searchParams.get('mode');
     const isCartMode = mode === 'cart';
@@ -341,23 +344,25 @@ function CheckoutContent() {
 
     const handleCopyAccount = async () => {
         if (!bankInfo) return;
-        try {
-            await navigator.clipboard.writeText(bankInfo.accountNumber);
+        const ok = await copyText(bankInfo.accountNumber);
+        if (ok) {
             setCopiedAccount(true);
+            toast.success('계좌번호가 복사되었습니다.');
             setTimeout(() => setCopiedAccount(false), 2000);
-        } catch {
-            // ignore
+        } else {
+            toast.error('복사에 실패했습니다. 길게 눌러 복사해 주세요.');
         }
     };
 
     const handleCopyOrderNo = async () => {
         if (!orderNumber) return;
-        try {
-            await navigator.clipboard.writeText(orderNumber);
+        const ok = await copyText(orderNumber);
+        if (ok) {
             setCopiedOrderNo(true);
+            toast.success('주문번호가 복사되었습니다.');
             setTimeout(() => setCopiedOrderNo(false), 2000);
-        } catch {
-            // ignore
+        } else {
+            toast.error('복사에 실패했습니다. 길게 눌러 복사해 주세요.');
         }
     };
 
@@ -367,7 +372,7 @@ function CheckoutContent() {
                 <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
                     <Check className="w-8 h-8 text-green-600" />
                 </div>
-                <h2 className="text-3xl font-serif mb-3">주문이 접수되었습니다!</h2>
+                <h1 className="text-3xl font-serif mb-3">주문이 접수되었습니다!</h1>
                 {orderNumber && (
                     <div className="space-y-2 mb-4">
                         <div className="inline-flex items-center gap-2 bg-gray-100 px-4 py-1.5 rounded-full">
@@ -603,6 +608,7 @@ function CheckoutContent() {
                                     <input
                                         id="checkout-recipient"
                                         type="text"
+                                        autoComplete="name"
                                         required
                                         className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none transition-colors"
                                         value={formData.recipient}
@@ -615,6 +621,8 @@ function CheckoutContent() {
                                     <input
                                         id="checkout-phone"
                                         type="tel"
+                                        autoComplete="tel"
+                                        inputMode="tel"
                                         required
                                         className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none transition-colors"
                                         value={formData.phone}
@@ -630,6 +638,8 @@ function CheckoutContent() {
                                     <input
                                         id="checkout-guest-email"
                                         type="email"
+                                        autoComplete="email"
+                                        inputMode="email"
                                         className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none transition-colors"
                                         value={formData.guestEmail}
                                         onChange={(e) => setFormData({ ...formData, guestEmail: e.target.value })}
@@ -644,6 +654,8 @@ function CheckoutContent() {
                                     <input
                                         id="checkout-zipcode"
                                         type="text"
+                                        autoComplete="postal-code"
+                                        inputMode="numeric"
                                         required
                                         className="w-32 px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none bg-gray-50"
                                         value={formData.zipCode}
@@ -659,6 +671,7 @@ function CheckoutContent() {
                                 <input
                                     id="checkout-address"
                                     type="text"
+                                    autoComplete="street-address"
                                     required
                                     aria-label="기본 주소"
                                     className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none"
@@ -703,6 +716,7 @@ function CheckoutContent() {
                             <input
                                 id="checkout-depositor"
                                 type="text"
+                                autoComplete="name"
                                 required
                                 className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:border-black outline-none"
                                 value={formData.depositorName}
@@ -781,6 +795,11 @@ function CheckoutContent() {
                             ? '주문 접수 중...'
                             : `₩ ${totalPrice.toLocaleString()} 주문 접수하기 (무통장 입금)`}
                     </button>
+                    {(!agreedTerms || !agreedPrivacy) && !isLoading && !isArtworkLoading && (
+                        <p className="text-xs text-gray-600 text-center">
+                            필수 이용약관 및 개인정보 수집·이용에 모두 동의해 주세요.
+                        </p>
+                    )}
                 </form>
             </div>
         </div>

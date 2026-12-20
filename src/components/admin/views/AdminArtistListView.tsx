@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     Search,
@@ -23,6 +23,7 @@ import { toggleArtistSpotlight, updatePartnerStatus, deleteArtist } from '@/app/
 import { deleteStorageFileByUrl } from '@/lib/upload';
 import { Check, X, Trash2 } from 'lucide-react';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 
 export interface IArtist {
     _id: string;
@@ -72,14 +73,8 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
     const [rejectTarget, setRejectTarget] = useState<IArtist | null>(null);
     const [rejectReason, setRejectReason] = useState('');
 
-    useEffect(() => {
-        if (!rejectTarget) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setRejectTarget(null);
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [rejectTarget]);
+    const closeRejectModal = useCallback(() => setRejectTarget(null), []);
+    const rejectDialogRef = useFocusTrap<HTMLDivElement>(Boolean(rejectTarget), closeRejectModal);
 
     const statusCounts = useMemo(
         () => ({
@@ -228,6 +223,7 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600 group-focus-within:text-black transition-colors" />
                         <input
                             type="text"
+                            aria-label="작가명, 이메일, 전문분야 검색"
                             placeholder="작가명, 이메일, 전문분야 검색"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
@@ -421,14 +417,16 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
             {rejectTarget && (
                 <div
                     className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-                    onClick={() => setRejectTarget(null)}
+                    onClick={closeRejectModal}
                 >
                     <div
+                        ref={rejectDialogRef}
+                        tabIndex={-1}
                         role="dialog"
                         aria-modal="true"
                         aria-label="파트너 신청 반려 사유 입력"
                         onClick={(e) => e.stopPropagation()}
-                        className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5"
+                        className="bg-white rounded-3xl max-w-lg w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-6 sm:p-8 shadow-2xl space-y-5"
                     >
                         <div className="flex items-start justify-between gap-3">
                             <div>

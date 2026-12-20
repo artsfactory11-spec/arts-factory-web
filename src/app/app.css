@@ -71,6 +71,18 @@
     }
   }
 
+  /* 모션 민감 사용자 환경 대응 */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
   /* WCAG AA 명도 대비 보장: 밝은 배경에서는 딥골드(#83621A, 대비 5.0:1+), 어두운 배경에서는 밝은 골드(#D4B06A, 대비 9.8:1+) 자동 적용 */
   footer,
   .glass-dark,

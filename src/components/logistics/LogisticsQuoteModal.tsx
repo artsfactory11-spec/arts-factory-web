@@ -8,6 +8,8 @@ import { X, Send, CheckCircle2, Printer, Building2, User, Phone, Mail, Calendar,
 import { useSession } from 'next-auth/react';
 import { createLogisticsQuote } from '@/app/actions/logistics';
 import { trackGaEvent } from '@/lib/analytics';
+import { copyText } from '@/lib/clipboard';
+import { useToast } from '@/components/common/UIProvider';
 import { getSettings } from '@/app/actions/settings';
 import { getMyAccountInfo } from '@/app/actions/user';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
@@ -65,6 +67,7 @@ interface LogisticsQuoteModalProps {
 
 export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'form', consultPhone, quoteData }: LogisticsQuoteModalProps) {
     const { status: authStatus } = useSession();
+    const toast = useToast();
     const [activeTab, setActiveTab] = useState<'form' | 'print'>(initialTab);
     const [status, setStatus] = useState<'idle' | 'submitting' | 'success' | 'error'>('idle');
     const [errorMessage, setErrorMessage] = useState('');
@@ -356,11 +359,15 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                             접수 견적번호: <span className="text-accent">{savedQuoteNumber}</span>
                                             <button
                                                 type="button"
-                                                onClick={() => {
-                                                    navigator.clipboard.writeText(savedQuoteNumber).then(() => {
+                                                onClick={async () => {
+                                                    const ok = await copyText(savedQuoteNumber);
+                                                    if (ok) {
                                                         setCopiedNo(true);
+                                                        toast.success('접수 견적번호가 복사되었습니다.');
                                                         setTimeout(() => setCopiedNo(false), 2000);
-                                                    }).catch(() => {});
+                                                    } else {
+                                                        toast.error('복사에 실패했습니다. 길게 눌러 복사해 주세요.');
+                                                    }
                                                 }}
                                                 className="ml-1 text-[#121212] hover:text-accent inline-flex items-center gap-0.5"
                                                 aria-label="접수 견적번호 복사"
@@ -421,6 +428,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                 <input
                                                     id="quote-org"
                                                     type="text"
+                                                    autoComplete="organization"
                                                     required
                                                     value={formData.organization}
                                                     onChange={(e) => setFormData({ ...formData, organization: e.target.value })}
@@ -436,6 +444,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                 <input
                                                     id="quote-name"
                                                     type="text"
+                                                    autoComplete="name"
                                                     required
                                                     value={formData.name}
                                                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -451,6 +460,8 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                 <input
                                                     id="quote-phone"
                                                     type="tel"
+                                                    autoComplete="tel"
+                                                    inputMode="tel"
                                                     required
                                                     value={formData.phone}
                                                     onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
@@ -466,6 +477,8 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                 <input
                                                     id="quote-email"
                                                     type="email"
+                                                    autoComplete="email"
+                                                    inputMode="email"
                                                     required
                                                     value={formData.email}
                                                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -538,7 +551,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                 {attachedPhotos.length < 5 ? (
                                                     <>
                                                         <label
-                                                            className={`group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold cursor-pointer transition-colors ${
+                                                            className={`group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
                                                                 uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
                                                             }`}
                                                         >
@@ -550,11 +563,11 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                                 capture="environment"
                                                                 disabled={uploadingPhotos}
                                                                 onChange={(e) => handleAttachPhotos(e, 'camera')}
-                                                                className="hidden"
+                                                                className="sr-only"
                                                             />
                                                         </label>
                                                         <label
-                                                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F1EE] hover:bg-[#e5dfd8] text-[#121212] text-xs font-bold cursor-pointer transition-colors ${
+                                                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F4F1EE] hover:bg-[#e5dfd8] text-[#121212] text-xs font-bold cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
                                                                 uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
                                                             }`}
                                                         >
@@ -566,7 +579,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                                 multiple
                                                                 disabled={uploadingPhotos}
                                                                 onChange={(e) => handleAttachPhotos(e, 'file')}
-                                                                className="hidden"
+                                                                className="sr-only"
                                                             />
                                                         </label>
                                                     </>
@@ -593,9 +606,9 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                                 void deleteStorageFileByUrl(p.url);
                                                                 setAttachedPhotos((prev) => prev.filter((_, i) => i !== idx));
                                                             }}
-                                                            className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-red-600"
+                                                            className="absolute top-1 right-1 p-1.5 rounded-full bg-black/75 text-white hover:bg-red-600 transition-colors"
                                                         >
-                                                            <Trash2 className="w-3 h-3" />
+                                                            <Trash2 className="w-3.5 h-3.5" />
                                                         </button>
                                                     </div>
                                                 ))}
@@ -653,6 +666,11 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                             </>
                                         )}
                                     </button>
+                                    {!agreedPrivacy && status !== 'submitting' && !uploadingPhotos && (
+                                        <p className="text-xs text-gray-600 text-center">
+                                            개인정보 및 첨부 사진 수집·이용에 동의해 주세요.
+                                        </p>
+                                    )}
                                 </form>
                             )
                         ) : (

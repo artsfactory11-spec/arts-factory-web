@@ -11,7 +11,7 @@ import {
     formatPriceInput,
     parsePriceInput,
 } from '@/lib/artwork-form';
-import { Upload, Image as ImageIcon, Loader2, CheckCircle2, ChevronDown, ArrowLeft } from 'lucide-react';
+import { Upload, Image as ImageIcon, Loader2, CheckCircle2, ChevronDown, ArrowLeft, Camera } from 'lucide-react';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -402,6 +402,42 @@ export default function UploadForm({ artistId, initialData, hideTitle = false, o
                             <p className="text-xs text-gray-500 mt-3 font-light italic">장기 보존과 로딩 속도를 위해 자동으로 WebP 변환이 수행됩니다 (TIFF 지원)</p>
                         </div>
                     )}
+                </div>
+
+                {/* 모바일/키보드 빠른 첨부 2버튼 */}
+                <div className="flex flex-wrap items-center gap-2 -mt-4">
+                    <label
+                        className={`group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
+                            uploading ? 'opacity-60 pointer-events-none' : ''
+                        }`}
+                    >
+                        <Camera className="w-4 h-4 text-[#C5A059] group-hover:text-black transition-colors" />
+                        사진 촬영
+                        <input
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            disabled={uploading}
+                            onChange={handleFileChange}
+                            className="sr-only"
+                        />
+                    </label>
+                    <label
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-300 hover:border-black text-black text-xs font-bold cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
+                            uploading ? 'opacity-60 pointer-events-none' : ''
+                        }`}
+                    >
+                        <ImageIcon className="w-4 h-4 text-[#8C6D2E]" />
+                        파일 선택
+                        <input
+                            type="file"
+                            accept="image/*, .tif, .tiff"
+                            disabled={uploading}
+                            onChange={handleFileChange}
+                            className="sr-only"
+                        />
+                    </label>
+                    <span className="text-[11px] text-gray-500">모바일 후면 카메라 직접 촬영 · WebP 자동 경량 압축</span>
                 </div>
 
                 {/* 진행 바 */}

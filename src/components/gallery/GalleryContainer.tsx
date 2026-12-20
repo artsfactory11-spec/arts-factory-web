@@ -366,6 +366,7 @@ export default function GalleryContainer({
                         ref={searchInputRef}
                         id="gallery-search"
                         type="text"
+                        aria-label="작품명 또는 작가명 검색"
                         placeholder="작품명 또는 작가명을 검색해보세요..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}

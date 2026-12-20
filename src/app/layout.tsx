@@ -11,6 +11,7 @@ import CompareTray from "@/components/gallery/CompareTray";
 import GoogleAnalytics from "@/components/layout/GoogleAnalytics";
 import ImageProtection from "@/components/common/ImageProtection";
 import { UIProvider } from "@/components/common/UIProvider";
+import MotionProvider from "@/components/common/MotionProvider";
 
 const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://artsfactory.co.kr";
 
@@ -61,7 +62,14 @@ export default function RootLayout({
         />
       </head>
       <body className="font-sans antialiased text-[#121212] bg-[#F4F1EE]">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[200] focus:px-4 focus:py-2.5 focus:rounded-xl focus:bg-black focus:text-white focus:text-sm focus:font-bold focus:shadow-xl"
+        >
+          본문 바로가기
+        </a>
         <GoogleAnalytics ga_id={gaId} />
+        <MotionProvider>
         <UIProvider>
           <CartProvider>
             <CompareProvider>
@@ -79,6 +87,7 @@ export default function RootLayout({
             </CompareProvider>
           </CartProvider>
         </UIProvider>
+        </MotionProvider>
       </body>
     </html>
   );

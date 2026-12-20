@@ -234,6 +234,7 @@ function InquiryFormContent() {
                                         id="name"
                                         required
                                         type="text"
+                                        autoComplete="name"
                                         value={formData.name}
                                         onChange={e => setFormData({ ...formData, name: e.target.value })}
                                         className="w-full bg-gray-50 border border-gray-200 rounded-2xl py-3.5 pl-10 pr-4 text-sm focus:bg-white focus:outline-none focus:border-charcoal transition-all"
@@ -252,6 +253,8 @@ function InquiryFormContent() {
                                         id="phone"
                                         required
                                         type="tel"
+                                        autoComplete="tel"
+                                        inputMode="tel"
                                         value={formData.phone}
                                         onChange={e => setFormData({ ...formData, phone: e.target.value })}
                                         className="w-full bg-gray-50 border border-gray-200 rounded-2xl py-3.5 pl-10 pr-4 text-sm focus:bg-white focus:outline-none focus:border-charcoal transition-all"
@@ -270,6 +273,8 @@ function InquiryFormContent() {
                                         id="email"
                                         required
                                         type="email"
+                                        autoComplete="email"
+                                        inputMode="email"
                                         value={formData.email}
                                         onChange={e => setFormData({ ...formData, email: e.target.value })}
                                         className="w-full bg-gray-50 border border-gray-200 rounded-2xl py-3.5 pl-10 pr-4 text-sm focus:bg-white focus:outline-none focus:border-charcoal transition-all"
@@ -287,6 +292,7 @@ function InquiryFormContent() {
                                     <input
                                         id="organization"
                                         type="text"
+                                        autoComplete="organization"
                                         value={formData.organization}
                                         onChange={e => setFormData({ ...formData, organization: e.target.value })}
                                         className="w-full bg-gray-50 border border-gray-200 rounded-2xl py-3.5 pl-10 pr-4 text-sm focus:bg-white focus:outline-none focus:border-charcoal transition-all"
@@ -365,6 +371,11 @@ function InquiryFormContent() {
                                     </>
                                 )}
                             </button>
+                            {!agreedPrivacy && status !== 'submitting' && (
+                                <p className="text-xs text-gray-600 text-center">
+                                    상담 접수를 위해 개인정보 수집 및 이용에 동의해 주세요.
+                                </p>
+                            )}
                             <p className="text-xs text-gray-500 font-medium">
                                 영업일 기준 24시간 이내에 전담 큐레이터가 답변드립니다.
                             </p>

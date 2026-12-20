@@ -275,14 +275,14 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
                             </select>
                         </div>
                         <div className="flex items-center justify-end pt-8">
-                            <label htmlFor="is_published" className="flex items-center gap-3 cursor-pointer group">
+                            <label htmlFor="is_published" className="flex items-center gap-3 cursor-pointer group focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-black rounded-full px-1 py-0.5">
                                 <input
                                     id="is_published"
                                     type="checkbox"
                                     name="is_published"
                                     checked={formData.is_published}
                                     onChange={handleInputChange}
-                                    className="hidden"
+                                    className="sr-only"
                                 />
                                 <div className={`w-12 h-6 rounded-full transition-all relative ${formData.is_published ? 'bg-black' : 'bg-gray-200'}`}>
                                     <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${formData.is_published ? 'left-7' : 'left-1'}`} />

@@ -282,8 +282,48 @@ const SalesStatusView = ({
                         <p className="text-xs text-gray-500 mt-1">작품 주문의 입금이 확인되면 이곳에 자동으로 집계됩니다.</p>
                     </div>
                 ) : (
-                    <div className="overflow-x-auto print:overflow-visible">
-                        <table className="w-full text-left">
+                    <>
+                        {/* 모바일 카드 뷰 */}
+                        <div className="md:hidden print:hidden divide-y divide-gray-100">
+                            {filteredTransactions.map((tx) => (
+                                <div key={`m-${tx.id}`} className="p-4 space-y-2 text-xs">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold ${
+                                                    tx.type === 'purchase' ? 'bg-purple-50 text-purple-700' : 'bg-blue-50 text-blue-700'
+                                                }`}>
+                                                    {tx.type === 'purchase' ? <CreditCard className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
+                                                    {tx.type === 'purchase' ? '판매' : '렌탈'}
+                                                </span>
+                                                <span className="text-gray-500">{tx.date}</span>
+                                            </div>
+                                            <p className="font-bold text-sm text-gray-900">{tx.artworkTitle}</p>
+                                            <p className="text-gray-600 mt-0.5">
+                                                {tx.buyer}
+                                                {tx.orderNumber && <span className="ml-1.5 font-mono text-gray-500">({tx.orderNumber})</span>}
+                                            </p>
+                                        </div>
+                                        <div className="text-right shrink-0">
+                                            <p className="font-black text-sm text-gray-900 tabular-nums">{tx.amount.toLocaleString()}원</p>
+                                            <span className={`inline-flex items-center gap-1 text-[11px] font-bold mt-1 ${
+                                                tx.status.startsWith('정산 확정') || tx.status === '정산 완료' ? 'text-green-700' : 'text-orange-700'
+                                            }`}>
+                                                {tx.status.startsWith('정산 확정') || tx.status === '정산 완료' ? (
+                                                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                                ) : (
+                                                    <Clock className="w-3 h-3 shrink-0" />
+                                                )}
+                                                {tx.status}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="hidden md:block print:block overflow-x-auto print:overflow-visible">
+                            <table className="w-full text-left">
                             <thead>
                                 <tr className="bg-gray-50/50 border-b border-gray-100">
                                     <th className="px-6 sm:px-8 print:px-3 py-4 print:py-2 text-xs font-bold text-gray-600 uppercase tracking-wider">구분</th>
@@ -342,7 +382,8 @@ const SalesStatusView = ({
                                 ))}
                             </tbody>
                         </table>
-                    </div>
+                        </div>
+                    </>
                 )}
             </div>
 

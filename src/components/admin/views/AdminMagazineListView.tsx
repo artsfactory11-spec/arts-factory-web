@@ -111,6 +111,7 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600 group-focus-within:text-black transition-colors" />
                     <input
                         type="text"
+                        aria-label="기사 제목 또는 카테고리 검색"
                         placeholder="기사 제목 또는 카테고리 검색"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
@@ -127,7 +128,77 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
             </div>
 
             <div className="bg-white rounded-[32px] border border-gray-100 shadow-sm overflow-hidden">
-                <div className="overflow-x-auto">
+                {/* 모바일 카드 뷰 */}
+                {!loading && filteredMagazines.length > 0 && (
+                    <div className="md:hidden divide-y divide-gray-100">
+                        {filteredMagazines.map((mag) => (
+                            <div key={`m-${mag._id}`} className="p-4 space-y-3 text-xs">
+                                <div className="flex items-start gap-3">
+                                    <div className="relative w-20 h-14 rounded-lg overflow-hidden bg-gray-100 shrink-0">
+                                        {mag.thumbnail_url && (
+                                            <Image src={mag.thumbnail_url} alt={mag.title} fill sizes="80px" className="object-cover" />
+                                        )}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <p className="font-bold text-gray-900 text-sm line-clamp-2">{mag.title}</p>
+                                        <div className="flex flex-wrap items-center gap-2 mt-1 text-gray-600">
+                                            <span className="px-2 py-0.5 bg-gray-100 text-gray-700 font-bold rounded-full">{mag.category}</span>
+                                            <span>{new Date(mag.createdAt).toLocaleDateString()}</span>
+                                            <span className="inline-flex items-center gap-1 tabular-nums">
+                                                <Eye className="w-3.5 h-3.5" /> {mag.view_count || 0}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    {mag.is_published ? (
+                                        <span className="flex items-center gap-1 font-black text-green-600">
+                                            <CheckCircle2 className="w-3.5 h-3.5" /> 공개 중
+                                        </span>
+                                    ) : (
+                                        <span className="flex items-center gap-1 font-black text-gray-500">
+                                            <XCircle className="w-3.5 h-3.5" /> 비공개
+                                        </span>
+                                    )}
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleToggleFeatured(mag._id, !mag.isFeatured)}
+                                            disabled={loadingId === mag._id}
+                                            aria-label="홈페이지 추천 기사 토글"
+                                            className={`p-2 rounded-lg border ${
+                                                mag.isFeatured
+                                                    ? 'bg-yellow-50 text-yellow-500 border-yellow-100'
+                                                    : 'bg-gray-50 text-gray-500 border-gray-100'
+                                            }`}
+                                        >
+                                            <Star fill={mag.isFeatured ? "currentColor" : "none"} className="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => onEdit(mag)}
+                                            aria-label="기사 수정"
+                                            className="p-2 bg-gray-50 text-gray-700 rounded-lg"
+                                        >
+                                            <Edit2 className="w-4 h-4" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={loadingId === mag._id}
+                                            onClick={() => handleDelete(mag._id)}
+                                            aria-label="기사 삭제"
+                                            className="p-2 bg-red-50 text-red-500 rounded-lg disabled:opacity-40"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-gray-50/50 border-b border-gray-50">

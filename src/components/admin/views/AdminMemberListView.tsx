@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getAdminMembers, issueTemporaryPassword } from '@/app/actions/admin';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { Search, KeyRound, Copy, Check, ShieldAlert, Users, X } from 'lucide-react';
 
 interface AdminMemberRow {
@@ -33,6 +34,8 @@ export default function AdminMemberListView() {
         tempPassword: string;
     } | null>(null);
     const [copied, setCopied] = useState(false);
+    const closeIssuedModal = useCallback(() => setIssuedModal(null), []);
+    const issuedDialogRef = useFocusTrap<HTMLDivElement>(Boolean(issuedModal), closeIssuedModal);
 
     const loadMembers = async () => {
         setLoading(true);
@@ -170,6 +173,7 @@ export default function AdminMemberListView() {
                     <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                         type="text"
+                        aria-label="회원 이름, 이메일, 연락처 검색"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="이름, 이메일, 연락처 검색..."
@@ -178,8 +182,70 @@ export default function AdminMemberListView() {
                 </div>
             </div>
 
-            {/* 테이블 */}
-            <div className="bg-white rounded-2xl border border-gray-100 overflow-x-auto">
+            {/* 모바일 카드 뷰 */}
+            <div className="md:hidden bg-white rounded-2xl border border-gray-100 divide-y divide-gray-100">
+                {loading ? (
+                    <div className="p-10 text-center text-sm text-gray-500">회원 목록을 불러오는 중입니다...</div>
+                ) : filtered.length === 0 ? (
+                    <div className="p-10 text-center text-sm text-gray-600">
+                        <Users className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                        검색 조건에 맞는 회원이 없습니다.
+                    </div>
+                ) : (
+                    filtered.map((m) => (
+                        <div key={`m-${m._id}`} className="p-4 space-y-2.5">
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                    <div className="font-bold text-sm text-gray-900 flex flex-wrap items-center gap-1.5">
+                                        <span>{m.name}</span>
+                                        {m.mustChangePassword && (
+                                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                                                임시비번 사용중
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="text-xs text-gray-600 truncate">{m.email}</p>
+                                </div>
+                                <span
+                                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
+                                        m.role === 'partner'
+                                            ? 'bg-black text-white'
+                                            : m.status === 'pending'
+                                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                            : 'bg-gray-100 text-gray-700'
+                                    }`}
+                                >
+                                    {m.role === 'partner'
+                                        ? '작가(파트너)'
+                                        : m.status === 'pending'
+                                        ? '파트너 심사대기'
+                                        : '일반 회원'}
+                                </span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
+                                <span>{m.phone || '연락처 미등록'}</span>
+                                <span className="tabular-nums">
+                                    주문 <strong className="text-black">{m.orderCount}</strong> · 문의 <strong className="text-black">{m.inquiryCount}</strong> · {new Date(m.createdAt).toLocaleDateString('ko-KR')}
+                                </span>
+                            </div>
+                            <div className="flex justify-end pt-1">
+                                <button
+                                    type="button"
+                                    disabled={busyId === m._id}
+                                    onClick={() => handleIssueTempPassword(m)}
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-black hover:text-white text-gray-800 rounded-xl text-xs font-bold transition-colors disabled:opacity-50"
+                                >
+                                    <KeyRound className="w-3.5 h-3.5" />
+                                    임시 비밀번호 발급
+                                </button>
+                            </div>
+                        </div>
+                    ))
+                )}
+            </div>
+
+            {/* 테이블 (데스크톱) */}
+            <div className="hidden md:block bg-white rounded-2xl border border-gray-100 overflow-x-auto">
                 <table className="w-full text-left min-w-[820px]">
                     <thead className="bg-gray-50 border-b border-gray-100 text-xs uppercase text-gray-600 font-bold">
                         <tr>
@@ -266,8 +332,19 @@ export default function AdminMemberListView() {
 
             {/* 임시 비밀번호 1회 안내 모달 */}
             {issuedModal && (
-                <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5">
+                <div
+                    className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+                    onClick={closeIssuedModal}
+                >
+                    <div
+                        ref={issuedDialogRef}
+                        tabIndex={-1}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="임시 비밀번호 발급 완료"
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-white rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-6 sm:p-8 shadow-2xl space-y-5"
+                    >
                         <div className="flex items-start justify-between gap-3">
                             <div className="flex items-center gap-2.5">
                                 <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">

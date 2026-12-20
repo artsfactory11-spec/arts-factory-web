@@ -1037,12 +1037,12 @@ ${companyName} 아트물류 전담팀입니다.
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         <label
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold cursor-pointer transition-colors ${
+                            className={`group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
                                 uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
                             }`}
                             title="모바일에서 후면 카메라를 즉시 실행해 촬영하며 WebP로 자동 압축됩니다"
                         >
-                            <Camera className="w-4 h-4 text-[#C5A059]" />
+                            <Camera className="w-4 h-4 text-[#C5A059] group-hover:text-black transition-colors" />
                             {uploadingPhotos ? photoProgressText || 'WebP 압축 중...' : '사진 촬영'}
                             <input
                                 type="file"
@@ -1050,11 +1050,11 @@ ${companyName} 아트물류 전담팀입니다.
                                 capture="environment"
                                 disabled={uploadingPhotos}
                                 onChange={(e) => handlePhotoUpload(e, 'camera')}
-                                className="hidden"
+                                className="sr-only"
                             />
                         </label>
                         <label
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-300 hover:border-black text-black text-xs font-bold cursor-pointer transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-300 hover:border-black text-black text-xs font-bold cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
                                 uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
                             }`}
                             title="앨범 또는 폴더에서 여러 장을 선택해 WebP로 자동 압축 업로드합니다"
@@ -1067,7 +1067,7 @@ ${companyName} 아트물류 전담팀입니다.
                                 multiple
                                 disabled={uploadingPhotos}
                                 onChange={(e) => handlePhotoUpload(e, 'file')}
-                                className="hidden"
+                                className="sr-only"
                             />
                         </label>
                     </div>
@@ -1114,7 +1114,7 @@ ${companyName} 아트물류 전담팀입니다.
                                             type="button"
                                             onClick={() => handleDeletePhoto(photo.url)}
                                             aria-label="사진 삭제"
-                                            className="p-1 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
+                                            className="p-2 -m-1 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
                                         >
                                             <Trash2 className="w-3.5 h-3.5" />
                                         </button>

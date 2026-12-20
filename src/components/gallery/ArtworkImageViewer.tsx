@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Maximize2, X } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -16,18 +16,6 @@ export default function ArtworkImageViewer({ src, alt }: ArtworkImageViewerProps
 
     const closeFullscreen = useCallback(() => setIsFullscreen(false), []);
     const dialogRef = useFocusTrap<HTMLDivElement>(isFullscreen, closeFullscreen);
-
-    // 전체화면 시 스크롤 방지 (언마운트 시 정리 포함)
-    useEffect(() => {
-        if (isFullscreen) {
-            document.body.style.overflow = 'hidden';
-        } else {
-            document.body.style.overflow = '';
-        }
-        return () => {
-            document.body.style.overflow = '';
-        };
-    }, [isFullscreen]);
 
     return (
         <>

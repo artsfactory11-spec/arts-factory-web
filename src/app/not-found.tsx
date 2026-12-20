@@ -15,7 +15,7 @@ export default function NotFound() {
                     transition={{ duration: 1.2, ease: "easeOut" }}
                     className="absolute inset-0 flex items-center justify-center -z-10"
                 >
-                    <h1 className="text-[25vw] font-serif font-black leading-none text-gray-50 select-none">404</h1>
+                    <p aria-hidden="true" className="text-[25vw] font-serif font-black leading-none text-gray-50 select-none">404</p>
                 </motion.div>
 
                 <div className="space-y-10">
@@ -30,9 +30,9 @@ export default function NotFound() {
                                 <Search className="w-8 h-8" />
                             </div>
                         </div>
-                        <h2 className="text-3xl md:text-5xl font-serif font-bold tracking-tighter text-black">
+                        <h1 className="text-3xl md:text-5xl font-serif font-bold tracking-tighter text-black">
                             요청하신 페이지를 찾을 수 없습니다.
-                        </h2>
+                        </h1>
                         <p className="text-gray-600 text-base sm:text-lg max-w-lg mx-auto leading-relaxed">
                             페이지 주소가 변경되었거나 삭제된 작품 경로일 수 있습니다. <br className="hidden md:block" />
                             아래 메뉴를 통해 원하시는 작품과 서비스를 탐색해 보세요.

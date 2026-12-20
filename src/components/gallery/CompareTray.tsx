@@ -31,7 +31,7 @@ export default function CompareTray() {
                     initial={{ y: 100, opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
                     exit={{ y: 100, opacity: 0 }}
-                    className="fixed bottom-4 sm:bottom-8 left-1/2 -translate-x-1/2 z-40 w-full max-w-4xl px-4 sm:px-6"
+                    className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] sm:bottom-8 left-1/2 -translate-x-1/2 z-40 w-full max-w-4xl px-4 sm:px-6"
                 >
                     <div className="bg-black/95 text-white rounded-[28px] sm:rounded-[40px] shadow-2xl overflow-hidden border border-white/10 backdrop-blur-xl">
                         <div className="px-4 sm:px-8 py-4 sm:py-5 flex items-center justify-between gap-3 sm:gap-6">
@@ -68,7 +68,7 @@ export default function CompareTray() {
                                         <button
                                             type="button"
                                             onClick={() => removeFromCompare(art._id)}
-                                            className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 text-white rounded-full flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all"
+                                            className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-all"
                                             title="삭제"
                                             aria-label={`${art.title} 비교 목록에서 제거`}
                                         >
@@ -102,7 +102,8 @@ export default function CompareTray() {
                                         title="작품 2점 이상을 선택하면 비교 화면으로 이동할 수 있습니다"
                                         className="flex items-center gap-2 px-4 sm:px-6 py-3 sm:py-3.5 rounded-full text-xs font-black tracking-wider bg-white/10 text-white/60 cursor-not-allowed"
                                     >
-                                        2점 이상 선택 시 비교
+                                        <span className="sm:hidden">{compareList.length}/2 선택</span>
+                                        <span className="hidden sm:inline">2점 이상 선택 시 비교</span>
                                     </button>
                                 )}
                             </div>

@@ -130,7 +130,7 @@ export default function GalleryItem({ artwork }: GalleryItemProps) {
 
                 {/* 제어 버튼 영역 (모바일 상시 노출, 데스크톱 호버 노출) */}
                 <div
-                    className={`absolute top-3.5 right-3.5 z-20 flex flex-col gap-2 transition-all duration-300 opacity-100 md:opacity-0 md:group-hover:opacity-100 ${
+                    className={`absolute top-3.5 right-3.5 z-20 flex flex-col gap-2 transition-all duration-300 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 ${
                         isHovered ? 'md:translate-y-0 md:opacity-100' : 'md:translate-y-1'
                     }`}
                 >

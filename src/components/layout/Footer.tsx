@@ -41,7 +41,7 @@ export default async function Footer() {
                         {/* Brand & Terms */}
                         <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
                             <h2 className="text-2xl font-serif font-light tracking-tighter text-white">{s.siteName}</h2>
-                            <nav className="flex flex-wrap gap-x-5 gap-y-2 text-xs lg:text-[13px] font-bold tracking-wider text-gray-300">
+                            <nav aria-label="푸터 메뉴" className="flex flex-wrap gap-x-5 gap-y-2 text-xs lg:text-[13px] font-bold tracking-wider text-gray-300">
                                 <Link href="/about" className="hover:text-accent transition-colors">소개</Link>
                                 <Link href="/logistics" className="hover:text-accent transition-colors">아트물류</Link>
                                 <Link href="/orders/track" className="hover:text-accent transition-colors">비회원 주문조회</Link>
@@ -120,24 +120,24 @@ export default async function Footer() {
                         </div>
 
                         <div className="flex items-center gap-8">
-                            <div className="flex gap-5">
+                            <div className="flex gap-2">
                                 {snsLinks.instagram && (
-                                    <a href={snsLinks.instagram} target="_blank" rel="noopener noreferrer" title="인스타그램" aria-label="인스타그램" className="text-gray-400 hover:text-accent transition-colors">
+                                    <a href={snsLinks.instagram} target="_blank" rel="noopener noreferrer" title="인스타그램" aria-label="인스타그램" className="p-2.5 text-gray-400 hover:text-accent transition-colors">
                                         <Instagram className="w-4 h-4" />
                                     </a>
                                 )}
                                 {snsLinks.blog && (
-                                    <a href={snsLinks.blog} target="_blank" rel="noopener noreferrer" title="네이버 블로그" aria-label="네이버 블로그" className="text-gray-400 hover:text-accent transition-colors">
+                                    <a href={snsLinks.blog} target="_blank" rel="noopener noreferrer" title="네이버 블로그" aria-label="네이버 블로그" className="p-2.5 text-gray-400 hover:text-accent transition-colors">
                                         <Chrome className="w-4 h-4" />
                                     </a>
                                 )}
                                 {snsLinks.youtube && (
-                                    <a href={snsLinks.youtube} target="_blank" rel="noopener noreferrer" title="유튜브" aria-label="유튜브" className="text-gray-400 hover:text-accent transition-colors">
+                                    <a href={snsLinks.youtube} target="_blank" rel="noopener noreferrer" title="유튜브" aria-label="유튜브" className="p-2.5 text-gray-400 hover:text-accent transition-colors">
                                         <Youtube className="w-4 h-4" />
                                     </a>
                                 )}
                                 {snsLinks.kakaotalk && (
-                                    <a href={snsLinks.kakaotalk} target="_blank" rel="noopener noreferrer" title="카카오톡" aria-label="카카오톡" className="text-gray-400 hover:text-accent transition-colors">
+                                    <a href={snsLinks.kakaotalk} target="_blank" rel="noopener noreferrer" title="카카오톡" aria-label="카카오톡" className="p-2.5 text-gray-400 hover:text-accent transition-colors">
                                         <MessageCircle className="w-4 h-4" />
                                     </a>
                                 )}

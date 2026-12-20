@@ -24,6 +24,7 @@ import { REGION_LABELS, TRIP_TYPE_LABELS } from '@/lib/logistics-pricing';
 import { signLogisticsContract } from '@/app/actions/logistics';
 import { deleteStorageFileByUrl, uploadDataUrlAsWebP } from '@/lib/upload';
 import { trackGaEvent } from '@/lib/analytics';
+import { copyText, triggerSafePrint } from '@/lib/clipboard';
 import { getKstYmd } from '@/lib/kst';
 import { useToast } from '@/components/common/UIProvider';
 import PrintableQuoteDocument from './PrintableQuoteDocument';
@@ -146,13 +147,13 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
     const bankDisplay = `${settings?.bankName || 'IBK기업은행'} ${settings?.accountNumber || '187-082975-01-013'} (${settings?.accountHolder || '예술공장'})`;
 
     const handleCopyAccount = async () => {
-        try {
-            await navigator.clipboard.writeText(bankDisplay);
+        const ok = await copyText(bankDisplay);
+        if (ok) {
             setCopiedAccount(true);
             toast.success('입금 계좌번호가 클립보드에 복사되었습니다.');
             setTimeout(() => setCopiedAccount(false), 2500);
-        } catch {
-            toast.error('계좌번호 복사에 실패했습니다.');
+        } else {
+            toast.error('복사에 실패했습니다. 길게 눌러 복사해 주세요.');
         }
     };
 
@@ -396,7 +397,7 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
 
                             <button
                                 type="button"
-                                onClick={() => window.print()}
+                                onClick={() => triggerSafePrint((msg) => toast.info(msg))}
                                 className="w-full py-3.5 rounded-2xl bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors"
                             >
                                 <Printer className="w-4 h-4" />

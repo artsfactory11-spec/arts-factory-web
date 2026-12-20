@@ -148,6 +148,7 @@ export default function Navbar() {
     return (
         <>
         <nav
+            aria-label="주 메뉴"
             className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
                 scrolled
                     ? 'py-4 bg-white/85 backdrop-blur-xl border-b border-gray-100 shadow-[0_4px_30px_rgba(0,0,0,0.04)]'
@@ -170,6 +171,7 @@ export default function Navbar() {
                             <Link
                                 key={item.href}
                                 href={item.href}
+                                aria-current={active ? 'page' : undefined}
                                 className={`text-sm lg:text-[15px] font-bold tracking-tight transition-colors relative ${
                                     active ? 'text-charcoal' : 'text-gray-700 hover:text-charcoal'
                                 }`}
@@ -300,8 +302,8 @@ export default function Navbar() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -16 }}
                     className={`fixed z-50 ${
-                        scrolled ? 'top-[73px] max-h-[calc(100vh-73px)]' : 'top-[88px] max-h-[calc(100vh-88px)]'
-                    } left-0 right-0 bg-white border-t border-gray-100 flex flex-col p-6 lg:hidden shadow-2xl overflow-y-auto transition-[top] duration-500`}
+                        scrolled ? 'top-[73px] max-h-[calc(100dvh-73px)]' : 'top-[88px] max-h-[calc(100dvh-88px)]'
+                    } left-0 right-0 bg-white border-t border-gray-100 flex flex-col p-6 lg:hidden shadow-2xl overflow-y-auto overscroll-contain transition-[top] duration-500`}
                 >
                         {navItems.map((item) => {
                             const active = isItemActive(pathname, item.matchPrefixes);
@@ -309,6 +311,7 @@ export default function Navbar() {
                                 <Link
                                     key={item.href}
                                     href={item.href}
+                                    aria-current={active ? 'page' : undefined}
                                     className={`py-4 text-xl font-serif tracking-tight border-b border-gray-50 ${
                                         active ? 'text-black font-semibold' : 'text-gray-600'
                                     }`}

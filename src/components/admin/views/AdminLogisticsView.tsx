@@ -29,7 +29,7 @@ import {
     TRIP_TYPE_LABELS,
 } from '@/lib/logistics-pricing';
 import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
-import { useToast } from '@/components/common/UIProvider';
+import { useConfirm, useToast } from '@/components/common/UIProvider';
 import { getKstMonthKey } from '@/lib/kst';
 import AdminLogisticsDetailPanel, {
     LOGISTICS_STATUS_META,
@@ -51,7 +51,25 @@ interface LogisticsSummary {
 export default function AdminLogisticsView() {
     const router = useRouter();
     const toast = useToast();
+    const confirm = useConfirm();
     const [activeTab, setActiveTab] = useState<'quotes' | 'survey' | 'schedule' | 'finance' | 'config'>('quotes');
+    const [surveyDirty, setSurveyDirty] = useState(false);
+
+    const handleTabChange = async (nextTab: 'quotes' | 'survey' | 'schedule' | 'finance' | 'config', targetSurveyId?: string | null) => {
+        if (activeTab === 'survey' && nextTab !== 'survey' && surveyDirty) {
+            const ok = await confirm({
+                title: '미저장 실사 내역이 있습니다',
+                message: '저장하지 않은 입력 내용과 현장 사진이 사라질 수 있습니다. 다른 탭으로 이동할까요?',
+                confirmText: '이동',
+                cancelText: '취소',
+                danger: true,
+            });
+            if (!ok) return;
+            setSurveyDirty(false);
+        }
+        if (targetSurveyId !== undefined) setSurveyTargetId(targetSurveyId);
+        setActiveTab(nextTab);
+    };
     const [quotes, setQuotes] = useState<SerializedLogisticsQuote[]>([]);
     const [pricingConfig, setPricingConfig] = useState<LogisticsPricingConfig>({ ...DEFAULT_LOGISTICS_CONFIG });
     const [partnerVehicles, setPartnerVehicles] = useState<PartnerVehicleItem[]>([]);
@@ -324,7 +342,7 @@ export default function AdminLogisticsView() {
                         type="button"
                         role="tab"
                         aria-selected={activeTab === 'quotes'}
-                        onClick={() => setActiveTab('quotes')}
+                        onClick={() => handleTabChange('quotes')}
                         className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                             activeTab === 'quotes'
                                 ? 'bg-black text-white shadow-sm'
@@ -338,10 +356,7 @@ export default function AdminLogisticsView() {
                         type="button"
                         role="tab"
                         aria-selected={activeTab === 'survey'}
-                        onClick={() => {
-                            setSurveyTargetId(null);
-                            setActiveTab('survey');
-                        }}
+                        onClick={() => handleTabChange('survey', null)}
                         className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                             activeTab === 'survey'
                                 ? 'bg-[#C5A059] text-black shadow-sm'
@@ -355,7 +370,7 @@ export default function AdminLogisticsView() {
                         type="button"
                         role="tab"
                         aria-selected={activeTab === 'schedule'}
-                        onClick={() => setActiveTab('schedule')}
+                        onClick={() => handleTabChange('schedule')}
                         className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                             activeTab === 'schedule'
                                 ? 'bg-black text-white shadow-sm'
@@ -369,7 +384,7 @@ export default function AdminLogisticsView() {
                         type="button"
                         role="tab"
                         aria-selected={activeTab === 'finance'}
-                        onClick={() => setActiveTab('finance')}
+                        onClick={() => handleTabChange('finance')}
                         className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                             activeTab === 'finance'
                                 ? 'bg-black text-white shadow-sm'
@@ -383,7 +398,7 @@ export default function AdminLogisticsView() {
                         type="button"
                         role="tab"
                         aria-selected={activeTab === 'config'}
-                        onClick={() => setActiveTab('config')}
+                        onClick={() => handleTabChange('config')}
                         className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                             activeTab === 'config'
                                 ? 'bg-black text-white shadow-sm'
@@ -413,6 +428,7 @@ export default function AdminLogisticsView() {
                     partnerVehicles={partnerVehicles}
                     onSaved={(saved) => handleQuoteUpdated(saved)}
                     onOpenDetail={(id) => setSelectedQuoteId(id)}
+                    onDirtyChange={setSurveyDirty}
                 />
             ) : activeTab === 'finance' ? (
                 <AdminLogisticsFinanceTab
@@ -556,8 +572,87 @@ export default function AdminLogisticsView() {
                                 </p>
                             </div>
                         ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left text-xs sm:text-sm">
+                            <>
+                                {/* 모바일 카드 뷰 */}
+                                <div className="md:hidden divide-y divide-gray-100">
+                                    {filteredQuotes.map((q) => {
+                                        const meta = LOGISTICS_STATUS_META[q.status];
+                                        const displayTotal = q.final_quote?.totalWithVat ?? q.estimated_quote.totalWithVat;
+                                        return (
+                                            <div
+                                                key={`m-${q._id}`}
+                                                onClick={() => setSelectedQuoteId(q._id)}
+                                                className="p-4 space-y-2.5 active:bg-gray-50 cursor-pointer"
+                                            >
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="font-mono text-xs font-black text-black flex flex-wrap items-center gap-1.5">
+                                                            <span>{q.quote_number}</span>
+                                                            {q.intake_type && (
+                                                                <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-sans text-[10px] font-bold">
+                                                                    {INTAKE_TYPE_LABELS[q.intake_type]}
+                                                                </span>
+                                                            )}
+                                                            {q.requires_site_survey && (
+                                                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-sans text-[10px] font-black">
+                                                                    실사
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <p className="font-bold text-sm text-black mt-0.5 truncate">{q.organization}</p>
+                                                        <p className="text-xs text-gray-600">
+                                                            {q.name} · {q.phone} · {new Date(q.createdAt).toLocaleDateString('ko-KR')}
+                                                        </p>
+                                                    </div>
+                                                    <div className="text-right shrink-0">
+                                                        <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`}>
+                                                            {meta.label}
+                                                        </span>
+                                                        {q.contract?.signed_at && (
+                                                            <span className="block text-[10px] text-emerald-700 font-black mt-1">
+                                                                전자서명 완료
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-700">
+                                                    <span>
+                                                        {REGION_LABELS[q.origin_region]} → {REGION_LABELS[q.dest_region]} · {TRIP_TYPE_LABELS[q.trip_type]} · {q.total_pieces}점
+                                                    </span>
+                                                    <span className="font-mono font-black text-black tabular-nums">
+                                                        ₩{displayTotal.toLocaleString()}
+                                                    </span>
+                                                </div>
+                                                <div className="flex items-center justify-end gap-1.5 pt-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setSurveyTargetId(q._id);
+                                                            setActiveTab('survey');
+                                                        }}
+                                                        className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-600 text-amber-900 hover:text-white text-xs font-bold transition-colors"
+                                                    >
+                                                        실사
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setSelectedQuoteId(q._id);
+                                                        }}
+                                                        className="px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors"
+                                                    >
+                                                        상세·답변
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="hidden md:block overflow-x-auto">
+                                    <table className="w-full text-left text-xs sm:text-sm">
                                     <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-600 font-bold">
                                         <tr>
                                             <th className="p-4">견적번호 / 접수일</th>
@@ -685,7 +780,8 @@ export default function AdminLogisticsView() {
                                         })}
                                     </tbody>
                                 </table>
-                            </div>
+                                </div>
+                            </>
                         )}
                     </div>
                 </>

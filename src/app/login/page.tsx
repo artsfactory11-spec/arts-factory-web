@@ -100,6 +100,8 @@ function LoginForm() {
                                     id="login-email"
                                     required
                                     type="email"
+                                    autoComplete="email"
+                                    inputMode="email"
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     className="w-full bg-transparent border-b border-gray-200 py-3 pl-8 text-base focus:outline-none focus:border-charcoal transition-all"
@@ -121,6 +123,7 @@ function LoginForm() {
                                     id="login-password"
                                     required
                                     type={showPassword ? 'text' : 'password'}
+                                    autoComplete="current-password"
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     className="w-full bg-transparent border-b border-gray-200 py-3 pl-8 pr-10 text-base focus:outline-none focus:border-charcoal transition-all"

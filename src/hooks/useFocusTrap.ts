@@ -1,16 +1,20 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { useBodyScrollLock } from '@/hooks/useBodyScrollLock';
 
 const FOCUSABLE_SELECTOR =
     'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function useFocusTrap<T extends HTMLElement = HTMLDivElement>(
     isOpen: boolean,
-    onClose?: () => void
+    onClose?: () => void,
+    lockScroll = true
 ) {
     const containerRef = useRef<T>(null);
     const onCloseRef = useRef(onClose);
+
+    useBodyScrollLock(isOpen && lockScroll);
 
     useEffect(() => {
         onCloseRef.current = onClose;

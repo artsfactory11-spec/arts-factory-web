@@ -339,7 +339,35 @@ export default function AdminLogisticsFinanceTab({
                     </div>
                 </div>
 
-                <div className="overflow-x-auto border border-gray-200 rounded-2xl">
+                {/* 모바일 카드 뷰 */}
+                <div className="md:hidden space-y-2.5">
+                    {pipelineRows.map((row) => (
+                        <div key={`m-${row.seg}`} className="p-4 rounded-2xl border border-gray-200 bg-white space-y-2 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-bold text-sm text-black">{row.label}</span>
+                                <span className="font-mono font-bold text-gray-600 tabular-nums">{row.count}건 · 평균 ₩{row.avgTicket.toLocaleString()}</span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 tabular-nums">
+                                <span className="text-gray-600">매출 <strong className="font-mono text-black">₩{row.sales.toLocaleString()}</strong></span>
+                                <span className="text-amber-800">원가 <strong className="font-mono">₩{row.directCost.toLocaleString()}</strong></span>
+                                <span className="text-emerald-700 font-black">순수익 <strong className="font-mono">₩{row.netProfit.toLocaleString()}</strong></span>
+                            </div>
+                        </div>
+                    ))}
+                    <div className="p-4 rounded-2xl border-2 border-gray-200 bg-gray-50 space-y-2 text-xs font-black">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-black">합계 ({selectedMonth})</span>
+                            <span className="font-mono tabular-nums">{monthlyTotals.count}건</span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 tabular-nums">
+                            <span className="text-black">매출 <strong className="font-mono">₩{monthlyTotals.sales.toLocaleString()}</strong></span>
+                            <span className="text-amber-800">원가 <strong className="font-mono">₩{monthlyTotals.directCost.toLocaleString()}</strong></span>
+                            <span className="text-emerald-700">순수익 <strong className="font-mono">₩{monthlyTotals.netProfit.toLocaleString()}</strong></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="hidden md:block overflow-x-auto border border-gray-200 rounded-2xl">
                     <table className="w-full text-xs sm:text-sm text-left">
                         <thead className="bg-gray-50 border-b border-gray-200 text-xs text-gray-600 font-bold">
                             <tr>

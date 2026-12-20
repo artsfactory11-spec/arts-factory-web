@@ -110,7 +110,7 @@ export default function NoticeModal({ initialNotices }: NoticeModalProps) {
                         initial={{ opacity: 0, scale: 0.92, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.92, y: 20 }}
-                        className="relative w-full max-w-[400px] bg-white rounded-[36px] shadow-2xl overflow-hidden"
+                        className="relative w-full max-w-[400px] max-h-[90dvh] overflow-y-auto overscroll-contain bg-white rounded-[36px] shadow-2xl"
                     >
                         <div className="absolute top-5 right-5 z-20">
                             <button
@@ -185,8 +185,10 @@ export default function NoticeModal({ initialNotices }: NoticeModalProps) {
                                             onClick={() => setCurrentIndex(idx)}
                                             title={`공지사항 ${idx + 1}로 이동`}
                                             aria-label={`공지사항 ${idx + 1}로 이동`}
-                                            className={`h-1.5 rounded-full transition-all ${idx === currentIndex ? 'bg-black w-4' : 'bg-gray-300 w-1.5'}`}
-                                        />
+                                            className="p-2 -m-1 flex items-center justify-center"
+                                        >
+                                            <span className={`block h-1.5 rounded-full transition-all ${idx === currentIndex ? 'bg-black w-4' : 'bg-gray-300 w-1.5'}`} />
+                                        </button>
                                     ))}
                                 </div>
                             )}

@@ -13,7 +13,7 @@ import {
     parsePriceInput,
 } from '@/lib/artwork-form';
 import { useToast } from '@/components/common/UIProvider';
-import { Upload, Trash2, CheckCircle2, AlertCircle, Loader2, Layers, ImageIcon } from 'lucide-react';
+import { Upload, Trash2, CheckCircle2, AlertCircle, Loader2, Layers, ImageIcon, Camera } from 'lucide-react';
 
 interface BulkRow {
     id: string;
@@ -62,6 +62,17 @@ export default function PartnerBulkUploadView({
             });
         };
     }, []);
+
+    const hasPendingRows = rows.some((r) => r.status !== 'done');
+    useEffect(() => {
+        if (!hasPendingRows) return;
+        const onBeforeUnload = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = '';
+        };
+        window.addEventListener('beforeunload', onBeforeUnload);
+        return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    }, [hasPendingRows]);
 
     const handleFilesSelected = (files: FileList | null) => {
         if (!files || files.length === 0) return;
@@ -329,13 +340,53 @@ export default function PartnerBulkUploadView({
                         type="file"
                         multiple
                         accept="image/*,.tif,.tiff"
-                        className="hidden"
+                        className="sr-only"
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => {
                             handleFilesSelected(e.target.files);
                             e.target.value = '';
                         }}
                     />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <label
+                        className={`group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
+                            isSubmitting ? 'opacity-60 pointer-events-none' : ''
+                        }`}
+                    >
+                        <Camera className="w-4 h-4 text-[#C5A059] group-hover:text-black transition-colors" />
+                        사진 촬영
+                        <input
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            disabled={isSubmitting}
+                            onChange={(e) => {
+                                handleFilesSelected(e.target.files);
+                                e.target.value = '';
+                            }}
+                            className="sr-only"
+                        />
+                    </label>
+                    <label
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-300 hover:border-black text-black text-xs font-bold cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
+                            isSubmitting ? 'opacity-60 pointer-events-none' : ''
+                        }`}
+                    >
+                        <ImageIcon className="w-4 h-4 text-[#8C6D2E]" />
+                        파일 선택 ({rows.length}/30)
+                        <input
+                            type="file"
+                            multiple
+                            accept="image/*,.tif,.tiff"
+                            disabled={isSubmitting}
+                            onChange={(e) => {
+                                handleFilesSelected(e.target.files);
+                                e.target.value = '';
+                            }}
+                            className="sr-only"
+                        />
+                    </label>
                 </div>
             </div>
 
@@ -452,76 +503,97 @@ export default function PartnerBulkUploadView({
                                 )}
 
                                 <div className="grid grid-cols-3 gap-2">
-                                    <input
-                                        type="number"
-                                        min={0}
-                                        step="any"
-                                        disabled={row.status === 'done' || isSubmitting}
-                                        value={row.ho}
-                                        onChange={(e) => updateRow(row.id, 'ho', e.target.value)}
-                                        placeholder="호수"
-                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg"
-                                    />
-                                    <input
-                                        type="number"
-                                        min={0}
-                                        step="any"
-                                        disabled={row.status === 'done' || isSubmitting}
-                                        value={row.width}
-                                        onChange={(e) => updateRow(row.id, 'width', e.target.value)}
-                                        placeholder="가로(cm)"
-                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg"
-                                    />
-                                    <input
-                                        type="number"
-                                        min={0}
-                                        step="any"
-                                        disabled={row.status === 'done' || isSubmitting}
-                                        value={row.height}
-                                        onChange={(e) => updateRow(row.id, 'height', e.target.value)}
-                                        placeholder="세로(cm)"
-                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg"
-                                    />
+                                    <div>
+                                        <span className="block text-[10px] font-bold text-gray-500 mb-0.5">호수</span>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step="any"
+                                            disabled={row.status === 'done' || isSubmitting}
+                                            value={row.ho}
+                                            onChange={(e) => updateRow(row.id, 'ho', e.target.value)}
+                                            placeholder="호수"
+                                            className="w-full px-2.5 py-1.5 border border-gray-200 rounded-lg"
+                                        />
+                                    </div>
+                                    <div>
+                                        <span className="block text-[10px] font-bold text-gray-500 mb-0.5">가로(cm)</span>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step="any"
+                                            disabled={row.status === 'done' || isSubmitting}
+                                            value={row.width}
+                                            onChange={(e) => updateRow(row.id, 'width', e.target.value)}
+                                            placeholder="가로"
+                                            className="w-full px-2.5 py-1.5 border border-gray-200 rounded-lg"
+                                        />
+                                    </div>
+                                    <div>
+                                        <span className="block text-[10px] font-bold text-gray-500 mb-0.5">세로(cm)</span>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            step="any"
+                                            disabled={row.status === 'done' || isSubmitting}
+                                            value={row.height}
+                                            onChange={(e) => updateRow(row.id, 'height', e.target.value)}
+                                            placeholder="세로"
+                                            className="w-full px-2.5 py-1.5 border border-gray-200 rounded-lg"
+                                        />
+                                    </div>
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-2">
-                                    <input
-                                        type="text"
-                                        disabled={row.status === 'done' || isSubmitting}
-                                        value={row.material}
-                                        onChange={(e) => updateRow(row.id, 'material', e.target.value)}
-                                        placeholder="재료 (예: 캔버스에 유채)"
-                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg"
-                                    />
-                                    <input
-                                        type="text"
-                                        disabled={row.status === 'done' || isSubmitting}
-                                        value={row.year}
-                                        onChange={(e) => updateRow(row.id, 'year', e.target.value)}
-                                        placeholder="제작연도"
-                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg"
-                                    />
+                                    <div>
+                                        <span className="block text-[10px] font-bold text-gray-500 mb-0.5">재료</span>
+                                        <input
+                                            type="text"
+                                            disabled={row.status === 'done' || isSubmitting}
+                                            value={row.material}
+                                            onChange={(e) => updateRow(row.id, 'material', e.target.value)}
+                                            placeholder="예: 캔버스에 유채"
+                                            className="w-full px-2.5 py-1.5 border border-gray-200 rounded-lg"
+                                        />
+                                    </div>
+                                    <div>
+                                        <span className="block text-[10px] font-bold text-gray-500 mb-0.5">제작연도</span>
+                                        <input
+                                            type="text"
+                                            disabled={row.status === 'done' || isSubmitting}
+                                            value={row.year}
+                                            onChange={(e) => updateRow(row.id, 'year', e.target.value)}
+                                            placeholder="예: 2026"
+                                            className="w-full px-2.5 py-1.5 border border-gray-200 rounded-lg"
+                                        />
+                                    </div>
                                 </div>
 
                                 <div className="grid grid-cols-2 gap-2">
-                                    <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        disabled={row.status === 'done' || isSubmitting}
-                                        value={row.price}
-                                        onChange={(e) => updateRow(row.id, 'price', e.target.value)}
-                                        placeholder="판매가 (원)"
-                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg font-mono"
-                                    />
-                                    <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        disabled={row.status === 'done' || isSubmitting}
-                                        value={row.rental_price}
-                                        onChange={(e) => updateRow(row.id, 'rental_price', e.target.value)}
-                                        placeholder="월 렌탈료 (원)"
-                                        className="px-2.5 py-1.5 border border-gray-200 rounded-lg font-mono"
-                                    />
+                                    <div>
+                                        <span className="block text-[10px] font-bold text-gray-500 mb-0.5">판매가(원)</span>
+                                        <input
+                                            type="text"
+                                            inputMode="numeric"
+                                            disabled={row.status === 'done' || isSubmitting}
+                                            value={row.price}
+                                            onChange={(e) => updateRow(row.id, 'price', e.target.value)}
+                                            placeholder="판매가"
+                                            className="w-full px-2.5 py-1.5 border border-gray-200 rounded-lg font-mono"
+                                        />
+                                    </div>
+                                    <div>
+                                        <span className="block text-[10px] font-bold text-gray-500 mb-0.5">월 렌탈료(원)</span>
+                                        <input
+                                            type="text"
+                                            inputMode="numeric"
+                                            disabled={row.status === 'done' || isSubmitting}
+                                            value={row.rental_price}
+                                            onChange={(e) => updateRow(row.id, 'rental_price', e.target.value)}
+                                            placeholder="월 렌탈료"
+                                            className="w-full px-2.5 py-1.5 border border-gray-200 rounded-lg font-mono"
+                                        />
+                                    </div>
                                 </div>
                             </div>
                         ))}
@@ -709,6 +781,24 @@ export default function PartnerBulkUploadView({
                             ))}
                         </tbody>
                     </table>
+                    </div>
+
+                    {/* 하단 고정 일괄 신청 바 */}
+                    <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur border-t border-gray-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3">
+                        <span className="text-xs font-bold text-gray-700 tabular-nums">
+                            완료 {doneCount} / 전체 {rows.length}점
+                        </span>
+                        <button
+                            type="button"
+                            disabled={isSubmitting || doneCount === rows.length}
+                            onClick={handleUploadAll}
+                            className="px-5 py-2.5 bg-black text-white rounded-xl text-xs font-bold hover:bg-gray-800 disabled:bg-gray-300 transition-colors inline-flex items-center justify-center gap-2 shrink-0"
+                        >
+                            {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                            {isSubmitting
+                                ? `등록 진행 중 (${doneCount}/${rows.length})`
+                                : `${rows.length - doneCount}점 일괄 심사 신청`}
+                        </button>
                     </div>
                 </div>
             )}

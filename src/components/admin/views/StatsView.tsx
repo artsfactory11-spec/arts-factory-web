@@ -46,9 +46,10 @@ interface RecentActivityItem {
 }
 
 const StatCard = ({ title, value, icon: Icon, unit = "", color, onClick }: StatCardProps) => (
-    <div
+    <button
+        type="button"
         onClick={onClick}
-        className="bg-white p-8 rounded-3xl border border-gray-100 shadow-sm hover:shadow-md transition-all cursor-pointer group relative overflow-hidden"
+        className="w-full text-left bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-sm hover:shadow-md transition-all cursor-pointer group relative overflow-hidden"
     >
         <div className={`absolute top-0 right-0 w-32 h-32 -mr-8 -mt-8 bg-gradient-to-br ${color} opacity-[0.03] rounded-full group-hover:scale-110 transition-transform duration-500`} />
 
@@ -56,17 +57,17 @@ const StatCard = ({ title, value, icon: Icon, unit = "", color, onClick }: StatC
             <div className="p-4 rounded-2xl bg-gray-50 group-hover:bg-black group-hover:text-white transition-colors">
                 <Icon className="w-6 h-6" />
             </div>
-            <ArrowUpRight className="w-5 h-5 text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+            <ArrowUpRight className="w-5 h-5 text-gray-500 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" />
         </div>
 
         <div className="space-y-1">
             <p className="text-xs sm:text-sm font-bold text-gray-600 uppercase tracking-widest">{title}</p>
             <div className="flex items-baseline gap-1">
-                <span className="text-4xl font-black tracking-tighter text-black">{value.toLocaleString()}</span>
+                <span className="text-4xl font-black tracking-tighter text-black tabular-nums">{value.toLocaleString()}</span>
                 <span className="text-sm font-bold text-gray-600">{unit}</span>
             </div>
         </div>
-    </div>
+    </button>
 );
 
 const StatsView = ({ stats, setView }: StatsViewProps) => {

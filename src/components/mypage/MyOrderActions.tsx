@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Copy, Check, XCircle, Loader2 } from 'lucide-react';
 import { cancelMyPendingOrder } from '@/app/actions/order';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
+import { copyText } from '@/lib/clipboard';
 
 export default function MyOrderActions({
     orderId,
@@ -23,13 +24,13 @@ export default function MyOrderActions({
 
     const handleCopy = async () => {
         if (!bankInfo?.accountNumber) return;
-        try {
-            await navigator.clipboard.writeText(bankInfo.accountNumber);
+        const ok = await copyText(bankInfo.accountNumber);
+        if (ok) {
             setCopied(true);
             toast.success('입금 계좌번호가 복사되었습니다.');
             setTimeout(() => setCopied(false), 2000);
-        } catch {
-            toast.error('복사에 실패했습니다.');
+        } else {
+            toast.error('복사에 실패했습니다. 길게 눌러 복사해 주세요.');
         }
     };
 

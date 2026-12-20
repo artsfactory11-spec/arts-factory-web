@@ -104,7 +104,7 @@ export function UIProvider({ children }: { children: React.ReactNode }) {
             <div
                 aria-live="polite"
                 aria-atomic="true"
-                className="fixed bottom-6 right-6 z-[120] flex flex-col gap-3 max-w-sm w-[calc(100vw-3rem)] pointer-events-none print:hidden"
+                className="fixed top-20 right-4 sm:top-auto sm:bottom-6 sm:right-6 z-[120] flex flex-col gap-3 max-w-sm w-[calc(100vw-2rem)] sm:w-[calc(100vw-3rem)] pointer-events-none print:hidden"
             >
                 {toasts.map((t) => (
                     <div
@@ -130,7 +130,7 @@ export function UIProvider({ children }: { children: React.ReactNode }) {
                             type="button"
                             onClick={() => dismissToast(t.id)}
                             aria-label="알림 닫기"
-                            className="text-white/60 hover:text-white transition-colors"
+                            className="p-2 -m-1.5 text-white/70 hover:text-white transition-colors shrink-0"
                         >
                             <X className="w-4 h-4" />
                         </button>

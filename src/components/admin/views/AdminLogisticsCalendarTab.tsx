@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import {
     Calendar as CalendarIcon,
@@ -39,6 +39,15 @@ interface CalendarEventItem {
     isSigned: boolean;
 }
 
+const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
+const subscribeMobileQuery = (cb: () => void) => {
+    const mq = window.matchMedia(MOBILE_MEDIA_QUERY);
+    mq.addEventListener('change', cb);
+    return () => mq.removeEventListener('change', cb);
+};
+const getIsMobileSnapshot = () => window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+const getIsMobileServerSnapshot = () => false;
+
 export default function AdminLogisticsCalendarTab({
     quotes,
     consultPhone,
@@ -46,7 +55,13 @@ export default function AdminLogisticsCalendarTab({
     onQuoteUpdated,
 }: AdminLogisticsCalendarTabProps) {
     const toast = useToast();
-    const [viewMode, setViewMode] = useState<'calendar' | 'list'>('calendar');
+    const isMobile = useSyncExternalStore(
+        subscribeMobileQuery,
+        getIsMobileSnapshot,
+        getIsMobileServerSnapshot
+    );
+    const [viewModeOverride, setViewMode] = useState<'calendar' | 'list' | null>(null);
+    const viewMode: 'calendar' | 'list' = viewModeOverride ?? (isMobile ? 'list' : 'calendar');
     const [filterMode, setFilterMode] = useState<'all' | 'signed' | 'active'>('all');
     const [currentMonth, setCurrentMonth] = useState(() => {
         const now = new Date();

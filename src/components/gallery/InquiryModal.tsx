@@ -155,7 +155,7 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
                         initial={{ opacity: 0, scale: 0.95, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                        className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-xl max-h-[90vh] overflow-y-auto bg-white rounded-[32px] sm:rounded-[40px] shadow-2xl z-[9999]"
+                        className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-xl max-h-[90dvh] overflow-y-auto overscroll-contain bg-white rounded-[32px] sm:rounded-[40px] shadow-2xl z-[9999]"
                     >
                         {status === 'success' ? (
                             <div className="p-10 sm:p-12 text-center flex flex-col items-center space-y-6">
@@ -207,7 +207,7 @@ const InquiryModal = ({ isOpen, onClose, artwork, defaultType }: InquiryModalPro
                                 {/* Form */}
                                 <form onSubmit={handleSubmit} className="p-6 sm:p-10 space-y-5">
                                     {status === 'error' && errorMessage && (
-                                        <div className="p-4 bg-red-50 border border-red-100 rounded-2xl text-xs font-semibold text-red-600">
+                                        <div role="alert" className="p-4 bg-red-50 border border-red-100 rounded-2xl text-xs font-semibold text-red-600">
                                             {errorMessage}
                                         </div>
                                     )}

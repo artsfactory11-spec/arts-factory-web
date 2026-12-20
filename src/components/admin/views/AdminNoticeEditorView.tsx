@@ -295,6 +295,9 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                                     <span className="text-xs font-bold text-gray-300">노출 활성화</span>
                                     <button
                                         type="button"
+                                        role="switch"
+                                        aria-checked={formData.isActive}
+                                        aria-label="공지사항 노출 활성화"
                                         onClick={() => setFormData(prev => ({ ...prev, isActive: !prev.isActive }))}
                                         title={formData.isActive ? '비활성화하기' : '활성화하기'}
                                         className={`w-12 h-6 rounded-full relative transition-colors duration-300 ${formData.isActive ? 'bg-accent' : 'bg-white/20'}`}

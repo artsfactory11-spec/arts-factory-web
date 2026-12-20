@@ -94,7 +94,7 @@ export default function ArtworkSlider({ artworks }: ArtworkSliderProps) {
                         <ChevronLeft className="w-5 h-5" />
                     </button>
 
-                    <div className="flex gap-2">
+                    <div className="flex gap-1">
                         {Array.from({ length: totalPages }).map((_, idx) => (
                             <button
                                 type="button"
@@ -102,12 +102,17 @@ export default function ArtworkSlider({ artworks }: ArtworkSliderProps) {
                                 onClick={() => setCurrentIndex(idx)}
                                 title={`${idx + 1}페이지로 이동`}
                                 aria-label={`${idx + 1}페이지로 이동`}
-                                className={`h-2 rounded-full transition-all duration-300 ${
-                                    idx === safeIndex
-                                        ? 'w-8 bg-black'
-                                        : 'w-2 bg-gray-300 hover:bg-gray-400'
-                                }`}
-                            />
+                                aria-current={idx === safeIndex ? 'true' : undefined}
+                                className="p-2 flex items-center justify-center"
+                            >
+                                <span
+                                    className={`block h-2 rounded-full transition-all duration-300 ${
+                                        idx === safeIndex
+                                            ? 'w-8 bg-black'
+                                            : 'w-2 bg-gray-300 hover:bg-gray-400'
+                                    }`}
+                                />
+                            </button>
                         ))}
                     </div>
 

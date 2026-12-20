@@ -16,5 +16,5 @@ export default function MainContentWrapper({ children }: { children: React.React
         (pathname?.startsWith('/admin') && pathname !== '/admin/login') ||
         isPartnerDashboard;
 
-    return <div className={isDashboardRoute ? '' : 'pt-20 print:pt-0'}>{children}</div>;
+    return <div id="main-content" className={isDashboardRoute ? '' : 'pt-20 print:pt-0'}>{children}</div>;
 }

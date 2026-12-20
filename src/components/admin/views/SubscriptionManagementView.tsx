@@ -9,6 +9,7 @@ import {
     extendSubscriptionPeriod,
 } from '@/app/actions/subscription';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { Search, History, X } from 'lucide-react';
 
 interface SubscriptionItem {
@@ -45,6 +46,8 @@ export default function SubscriptionManagementView() {
     const [statusFilter, setStatusFilter] = useState<'all' | SubscriptionItem['status']>('all');
     const [searchQuery, setSearchQuery] = useState('');
     const [historySub, setHistorySub] = useState<SubscriptionItem | null>(null);
+    const closeHistorySub = useCallback(() => setHistorySub(null), []);
+    const historyDialogRef = useFocusTrap<HTMLDivElement>(Boolean(historySub), closeHistorySub);
 
     const loadSubscriptions = useCallback(async () => {
         setIsLoading(true);
@@ -205,6 +208,7 @@ export default function SubscriptionManagementView() {
                     <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                         type="text"
+                        aria-label="작품명, 고객명, 연락처 검색"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="작품명, 고객명, 연락처 검색..."
@@ -213,7 +217,89 @@ export default function SubscriptionManagementView() {
                 </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-gray-100 overflow-x-auto">
+            {/* 모바일 카드 뷰 */}
+            <div className="md:hidden bg-white rounded-2xl border border-gray-100 divide-y divide-gray-100">
+                {isLoading ? (
+                    <div className="p-8 text-center text-sm text-gray-500">불러오는 중...</div>
+                ) : filtered.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-gray-600">조건에 맞는 구독 내역이 없습니다.</div>
+                ) : (
+                    filtered.map((sub) => (
+                        <div key={`m-${sub._id}`} className="p-4 space-y-2.5 text-xs">
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                    <p className="font-bold text-sm text-gray-900 truncate">{sub.artwork_id?.title || '작품 정보 없음'}</p>
+                                    <p className="text-gray-600 mt-0.5">
+                                        {!sub.user_id && <span className="mr-1 px-1 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-black">비회원</span>}
+                                        {sub.user_id?.name || sub.guest_name || '비회원 고객'} · {sub.billing_cycle === 'monthly' ? '월 정기' : '연 정기'}
+                                    </p>
+                                </div>
+                                <span className={`px-2 py-0.5 rounded text-[11px] font-bold whitespace-nowrap shrink-0 ${
+                                    sub.status === 'active'
+                                        ? 'bg-green-100 text-green-700'
+                                        : sub.status === 'overdue'
+                                        ? 'bg-red-100 text-red-700'
+                                        : sub.status === 'pending_approve'
+                                        ? 'bg-amber-100 text-amber-800'
+                                        : 'bg-gray-100 text-gray-700'
+                                }`}>
+                                    {SUB_LABELS[sub.status] || sub.status}
+                                </span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-gray-600 tabular-nums">
+                                <span className="font-black text-sm text-black">{sub.monthly_fee.toLocaleString()}원/월</span>
+                                <span>다음 결제: {sub.next_payment_due ? new Date(sub.next_payment_due).toLocaleDateString('ko-KR') : '-'}</span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setHistorySub(sub)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-700 font-bold"
+                                >
+                                    <History className="w-3.5 h-3.5" /> 입금 {sub.deposit_history?.length ?? 0}회
+                                </button>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    {(sub.status === 'active' || sub.status === 'overdue') && (
+                                        <button
+                                            type="button"
+                                            disabled={busyId === sub._id}
+                                            onClick={() => handleRecordDeposit(sub)}
+                                            className="px-2.5 py-1.5 bg-black text-white rounded-lg font-bold disabled:opacity-40"
+                                        >
+                                            월 입금
+                                        </button>
+                                    )}
+                                    {sub.status !== 'cancelled' && (
+                                        <button
+                                            type="button"
+                                            disabled={busyId === sub._id}
+                                            onClick={() => handleExtend(sub)}
+                                            className="px-2.5 py-1.5 bg-gray-100 text-gray-800 rounded-lg font-bold disabled:opacity-40"
+                                        >
+                                            +3개월
+                                        </button>
+                                    )}
+                                    <select
+                                        aria-label="구독 상태 변경"
+                                        disabled={busyId === sub._id}
+                                        value={sub.status}
+                                        onChange={(e) => handleStatusChange(sub, e.target.value as SubscriptionItem['status'])}
+                                        className="text-xs border border-gray-200 rounded-lg px-2 py-1.5 bg-white font-semibold"
+                                    >
+                                        <option value="pending_approve">승인 대기</option>
+                                        <option value="active">이용 중</option>
+                                        <option value="overdue">연체</option>
+                                        <option value="ended">만료 종료</option>
+                                        <option value="cancelled">해지</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    ))
+                )}
+            </div>
+
+            <div className="hidden md:block bg-white rounded-2xl border border-gray-100 overflow-x-auto">
                 <table className="w-full text-left min-w-[920px]">
                     <thead className="bg-gray-50 border-b border-gray-100 text-xs uppercase text-gray-600 font-bold">
                         <tr>
@@ -338,8 +424,19 @@ export default function SubscriptionManagementView() {
 
             {/* 월별 입금 이력 모달 */}
             {historySub && (
-                <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[85vh] overflow-y-auto">
+                <div
+                    className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+                    onClick={closeHistorySub}
+                >
+                    <div
+                        ref={historyDialogRef}
+                        tabIndex={-1}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="월 렌탈료 입금 이력"
+                        onClick={(e) => e.stopPropagation()}
+                        className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5 max-h-[90dvh] overflow-y-auto overscroll-contain"
+                    >
                         <div className="flex items-start justify-between gap-3 border-b border-gray-100 pb-3">
                             <div>
                                 <h3 className="text-lg font-bold text-gray-900">월 렌탈료 입금 이력</h3>

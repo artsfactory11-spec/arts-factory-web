@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Printer } from 'lucide-react';
 import type { ArtworkItem, LogisticsCustomLineItem } from '@/lib/logistics-pricing';
+import { IN_APP_PRINT_NOTICE, isInAppBrowser, triggerSafePrint } from '@/lib/clipboard';
 
 export interface PrintableQuoteData {
     originRegion: string;
@@ -82,6 +83,8 @@ export default function PrintableQuoteDocument({
             : quoteData.installation === 'basic'
             ? '기본 벽면 걸이 및 위치 배치'
             : '설치 옵션';
+
+    const [inAppNotice, setInAppNotice] = useState(() => isInAppBrowser());
 
     return (
         <div className="space-y-6">
@@ -363,15 +366,25 @@ export default function PrintableQuoteDocument({
                 </div>
             </div>
 
-            <div className="flex gap-4 print:hidden">
-                <button
-                    type="button"
-                    onClick={() => window.print()}
-                    className="flex-1 py-4 bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white font-bold text-sm rounded-full transition-all flex items-center justify-center gap-2"
-                >
-                    <Printer className="w-4 h-4" />
-                    지금 인쇄 / PDF 다운로드
-                </button>
+            <div className="space-y-3 print:hidden">
+                {inAppNotice && (
+                    <div
+                        role="status"
+                        className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 leading-relaxed"
+                    >
+                        {IN_APP_PRINT_NOTICE}
+                    </div>
+                )}
+                <div className="flex gap-4">
+                    <button
+                        type="button"
+                        onClick={() => triggerSafePrint((msg) => { setInAppNotice(true); console.info(msg); })}
+                        className="flex-1 py-4 bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white font-bold text-sm rounded-full transition-all flex items-center justify-center gap-2"
+                    >
+                        <Printer className="w-4 h-4" />
+                        지금 인쇄 / PDF 다운로드
+                    </button>
+                </div>
             </div>
         </div>
     );

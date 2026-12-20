@@ -91,7 +91,7 @@ export default function CartPage() {
         .join(', ');
 
     return (
-        <main className="min-h-screen bg-white pt-6 sm:pt-10 pb-28 px-6 lg:px-12">
+        <main className="min-h-screen bg-white pt-6 sm:pt-10 pb-36 lg:pb-28 px-6 lg:px-12">
             <div className="max-w-6xl mx-auto">
                 <header className="mb-12 flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-black pb-6">
                     <div>
@@ -346,6 +346,36 @@ export default function CartPage() {
                     </div>
                 )}
             </div>
+
+            {/* 모바일 하단 고정 결제 CTA 바 */}
+            {hydrated && items.length > 0 && (
+                <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#121212]/95 backdrop-blur-md text-white border-t border-white/10 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <span className="text-[11px] font-bold text-gray-300 block">
+                                {hasRental ? '초회 입금 예정' : '총 입금 예정'} ({items.length}점)
+                            </span>
+                            <span className="text-lg font-black text-accent tabular-nums">
+                                ₩ {totalAmount.toLocaleString()}
+                            </span>
+                        </div>
+                        <Link
+                            href={cannotCheckout ? '#' : '/checkout?mode=cart'}
+                            onClick={(e) => {
+                                if (cannotCheckout) e.preventDefault();
+                            }}
+                            className={`px-5 py-3 rounded-full text-xs font-black shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+                                cannotCheckout
+                                    ? 'bg-gray-700 text-gray-300 cursor-not-allowed'
+                                    : 'bg-white text-black hover:bg-accent hover:text-charcoal'
+                            }`}
+                        >
+                            <span>일괄 주문·렌탈 신청</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                    </div>
+                </div>
+            )}
         </main>
     );
 }

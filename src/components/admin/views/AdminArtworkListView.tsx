@@ -28,6 +28,7 @@ import {
 } from '@/app/actions/admin';
 import { deleteArtwork } from '@/app/actions/artwork';
 import { deleteStorageFileByUrl } from '@/lib/upload';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
 
 export interface IAdminArtwork {
@@ -104,14 +105,8 @@ const AdminArtworkListView = ({
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [bulkBusy, setBulkBusy] = useState(false);
 
-    useEffect(() => {
-        if (!rejectTarget) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setRejectTarget(null);
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [rejectTarget]);
+    const closeRejectModal = useCallback(() => setRejectTarget(null), []);
+    const rejectDialogRef = useFocusTrap<HTMLDivElement>(Boolean(rejectTarget), closeRejectModal);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -465,6 +460,7 @@ const AdminArtworkListView = ({
                         <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600 group-focus-within:text-black transition-colors" />
                         <input
                             type="text"
+                            aria-label="전체 작품명, 작가명, 장르, 재료 검색"
                             placeholder="전체 작품명, 작가명, 장르, 재료 검색..."
                             value={searchInput}
                             onChange={(e) => setSearchInput(e.target.value)}
@@ -524,7 +520,143 @@ const AdminArtworkListView = ({
 
             {/* Table */}
             <div className="bg-white rounded-[32px] border border-gray-100 shadow-sm overflow-hidden">
-                <div className="overflow-x-auto">
+                {/* 모바일 카드 뷰 */}
+                <div className="md:hidden divide-y divide-gray-100">
+                    {isFetching ? (
+                        <div className="py-16 text-center text-gray-500 text-sm">
+                            <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2" />
+                            작품 목록을 조회하는 중입니다...
+                        </div>
+                    ) : (
+                        artworks.map((art) => (
+                            <div key={`m-${art._id}`} className="p-4 space-y-3 text-xs">
+                                <div className="flex items-start gap-3">
+                                    <input
+                                        type="checkbox"
+                                        aria-label={`${art.title} 선택`}
+                                        checked={selectedIds.includes(art._id)}
+                                        onChange={() => handleToggleSelectOne(art._id)}
+                                        className="mt-1 w-4 h-4 rounded border-gray-300 shrink-0"
+                                    />
+                                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-gray-50 border border-gray-100 relative shrink-0">
+                                        <Image src={art.firebase_image_url} alt={art.title} fill className="object-cover" sizes="64px" />
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-start justify-between gap-2">
+                                            <p className="font-bold text-gray-900 text-sm truncate">{art.title}</p>
+                                            <span
+                                                className={`px-2 py-0.5 text-[10px] font-black rounded-full border shrink-0 ${
+                                                    art.status === 'approved'
+                                                        ? 'bg-green-50 text-green-700 border-green-100'
+                                                        : art.status === 'rejected'
+                                                        ? 'bg-red-50 text-red-700 border-red-100'
+                                                        : 'bg-yellow-50 text-yellow-700 border-yellow-100'
+                                                }`}
+                                            >
+                                                {art.status === 'approved' ? '승인' : art.status === 'rejected' ? '반려' : '대기'}
+                                            </span>
+                                        </div>
+                                        <p className="text-gray-600 mt-0.5">{art.artist_id?.name || '미정'} · {art.category}{art.size ? ` · ${art.size}` : ''}</p>
+                                        <div className="flex flex-wrap items-center gap-2 mt-1 tabular-nums">
+                                            <span className="font-black text-gray-900">{(art.price || 0) > 0 ? `₩${art.price.toLocaleString()}` : '별도 문의'}</span>
+                                            <span className="font-bold text-blue-600">{(art.rental_price || 0) > 0 ? `월 ₩${art.rental_price.toLocaleString()}` : '렌탈 문의'}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                {art.status === 'rejected' && art.rejection_reason && (
+                                    <p className="text-[11px] text-red-600 bg-red-50 rounded-lg px-2.5 py-1.5">사유: {art.rejection_reason}</p>
+                                )}
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <select
+                                            value={art.rental_status || 'available'}
+                                            onChange={(e) =>
+                                                handleUpdateRentalStatus(
+                                                    art._id,
+                                                    e.target.value as NonNullable<IAdminArtwork['rental_status']>
+                                                )
+                                            }
+                                            aria-label="거래/렌탈 상태 변경"
+                                            className="px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-bold"
+                                        >
+                                            <option value="available">대여·구매 가능</option>
+                                            <option value="processing">예약·상담중</option>
+                                            <option value="rented">렌탈중</option>
+                                            <option value="sold">판매 완료</option>
+                                            <option value="unavailable">이용 불가</option>
+                                        </select>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleToggleCurated(art._id, !art.isCurated)}
+                                            aria-label="큐레이션 추천 상태 변경"
+                                            className={`p-2 rounded-lg border ${
+                                                art.isCurated
+                                                    ? 'bg-yellow-50 text-yellow-500 border-yellow-200'
+                                                    : 'bg-gray-50 text-gray-400 border-gray-100'
+                                            }`}
+                                        >
+                                            <Star fill={art.isCurated ? 'currentColor' : 'none'} className="w-4 h-4" strokeWidth={art.isCurated ? 0 : 2} />
+                                        </button>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                        {(art.status === 'pending' || art.status === 'rejected') && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleUpdateStatus(art._id, 'approved')}
+                                                aria-label="승인"
+                                                className="p-2 bg-green-50 text-green-600 rounded-lg"
+                                            >
+                                                <Check className="w-4 h-4" />
+                                            </button>
+                                        )}
+                                        {(art.status === 'pending' || art.status === 'approved') && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setRejectTarget(art);
+                                                    setRejectReason(art.rejection_reason || '');
+                                                }}
+                                                aria-label="반려"
+                                                className="p-2 bg-amber-50 text-amber-700 rounded-lg"
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </button>
+                                        )}
+                                        {onEdit && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onEdit(art)}
+                                                aria-label="수정"
+                                                className="p-2 bg-blue-50 text-blue-600 rounded-lg"
+                                            >
+                                                <Edit3 className="w-4 h-4" />
+                                            </button>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDelete(art)}
+                                            aria-label="삭제"
+                                            disabled={loadingId === art._id}
+                                            className="p-2 bg-red-50 text-red-600 rounded-lg"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                        <Link
+                                            href={`/artwork/${art._id}`}
+                                            target="_blank"
+                                            aria-label="작품 상세 보기"
+                                            className="p-2 bg-gray-50 text-gray-600 rounded-lg"
+                                        >
+                                            <ExternalLink className="w-4 h-4" />
+                                        </Link>
+                                    </div>
+                                </div>
+                            </div>
+                        ))
+                    )}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left min-w-[960px]">
                         <thead>
                             <tr className="bg-gray-50/70 border-b border-gray-100">
@@ -774,14 +906,16 @@ const AdminArtworkListView = ({
             {rejectTarget && (
                 <div
                     className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-                    onClick={() => setRejectTarget(null)}
+                    onClick={closeRejectModal}
                 >
                     <div
+                        ref={rejectDialogRef}
+                        tabIndex={-1}
                         role="dialog"
                         aria-modal="true"
                         aria-label="작품 보완 요청 사유 입력"
                         onClick={(e) => e.stopPropagation()}
-                        className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5"
+                        className="bg-white rounded-3xl max-w-lg w-full max-h-[90dvh] overflow-y-auto overscroll-contain p-6 sm:p-8 shadow-2xl space-y-5"
                     >
                         <div className="flex items-start justify-between gap-3">
                             <div>

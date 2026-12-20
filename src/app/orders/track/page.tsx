@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { lookupGuestOrder, cancelGuestPendingOrder } from '@/app/actions/order';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
 import { ORDER_STATUS_META } from '@/lib/status-meta';
+import { copyText } from '@/lib/clipboard';
 import { Search, Copy, Check, Truck, XCircle, Package } from 'lucide-react';
 
 interface TrackedOrder {
@@ -73,13 +74,13 @@ function OrderTrackContent() {
 
     const handleCopyAccount = async () => {
         if (!order?.bank_info?.accountNumber) return;
-        try {
-            await navigator.clipboard.writeText(order.bank_info.accountNumber);
+        const ok = await copyText(order.bank_info.accountNumber);
+        if (ok) {
             setCopiedAccount(true);
             toast.success('입금 계좌번호가 복사되었습니다.');
             setTimeout(() => setCopiedAccount(false), 2000);
-        } catch {
-            // ignore
+        } else {
+            toast.error('복사에 실패했습니다. 길게 눌러 복사해 주세요.');
         }
     };
 

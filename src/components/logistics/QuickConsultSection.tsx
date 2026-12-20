@@ -32,6 +32,8 @@ import {
 } from '@/lib/logistics-pricing';
 import { createQuickLogisticsConsult } from '@/app/actions/logistics';
 import { trackGaEvent } from '@/lib/analytics';
+import { copyText } from '@/lib/clipboard';
+import { useToast } from '@/components/common/UIProvider';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
 import { getKstYmd } from '@/lib/kst';
 
@@ -45,6 +47,7 @@ export default function QuickConsultSection({
     const displayPhone = consultPhone.trim() || DEFAULT_LOGISTICS_CONSULT_PHONE;
     const telHref = formatTelHref(displayPhone);
     const { status: authStatus } = useSession();
+    const toast = useToast();
     const [copiedQuoteNo, setCopiedQuoteNo] = useState(false);
     const [customerSegment, setCustomerSegment] = useState<CustomerSegment>('association');
     const [servicePackage, setServicePackage] = useState<ServicePackage>('transport_dp');
@@ -241,11 +244,15 @@ export default function QuickConsultSection({
                                 접수번호: <span className="text-accent">{quoteNumber}</span>
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        navigator.clipboard.writeText(quoteNumber).then(() => {
+                                    onClick={async () => {
+                                        const ok = await copyText(quoteNumber);
+                                        if (ok) {
                                             setCopiedQuoteNo(true);
+                                            toast.success('접수번호가 복사되었습니다.');
                                             setTimeout(() => setCopiedQuoteNo(false), 2000);
-                                        }).catch(() => {});
+                                        } else {
+                                            toast.error('복사에 실패했습니다. 길게 눌러 복사해 주세요.');
+                                        }
                                     }}
                                     className="ml-1 inline-flex items-center gap-0.5 text-[#121212] hover:text-accent"
                                     aria-label="접수번호 복사"
@@ -364,6 +371,7 @@ export default function QuickConsultSection({
                                     <input
                                         id="qc-org"
                                         type="text"
+                                        autoComplete="organization"
                                         required
                                         value={organization}
                                         onChange={(e) => setOrganization(e.target.value)}
@@ -381,6 +389,7 @@ export default function QuickConsultSection({
                                     <input
                                         id="qc-name"
                                         type="text"
+                                        autoComplete="name"
                                         required
                                         value={name}
                                         onChange={(e) => setName(e.target.value)}
@@ -398,6 +407,8 @@ export default function QuickConsultSection({
                                     <input
                                         id="qc-phone"
                                         type="tel"
+                                        autoComplete="tel"
+                                        inputMode="tel"
                                         required
                                         value={phone}
                                         onChange={(e) => setPhone(e.target.value)}
@@ -415,6 +426,8 @@ export default function QuickConsultSection({
                                     <input
                                         id="qc-email"
                                         type="email"
+                                        autoComplete="email"
+                                        inputMode="email"
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
                                         placeholder="curator@art.kr"
@@ -546,7 +559,7 @@ export default function QuickConsultSection({
                                     {photos.length < 5 ? (
                                         <>
                                             <label
-                                                className={`group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-xs font-bold text-white cursor-pointer transition-colors ${
+                                                className={`group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-xs font-bold text-white cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
                                                     uploading ? 'opacity-60 pointer-events-none' : ''
                                                 }`}
                                                 title="모바일에서 카메라를 바로 실행해 촬영하며, 웹 규격(WebP)으로 자동 압축됩니다"
@@ -559,11 +572,11 @@ export default function QuickConsultSection({
                                                     capture="environment"
                                                     disabled={uploading}
                                                     onChange={(e) => handleUploadPhotos(e, 'camera')}
-                                                    className="hidden"
+                                                    className="sr-only"
                                                 />
                                             </label>
                                             <label
-                                                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-300 hover:border-[#C5A059] text-xs font-bold text-[#121212] cursor-pointer transition-colors ${
+                                                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-gray-300 hover:border-[#C5A059] text-xs font-bold text-[#121212] cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
                                                     uploading ? 'opacity-60 pointer-events-none' : ''
                                                 }`}
                                                 title="앨범 또는 기기에 저장된 사진 여러 장을 선택하며, 웹 규격(WebP)으로 자동 압축됩니다"
@@ -576,7 +589,7 @@ export default function QuickConsultSection({
                                                     multiple
                                                     disabled={uploading}
                                                     onChange={(e) => handleUploadPhotos(e, 'file')}
-                                                    className="hidden"
+                                                    className="sr-only"
                                                 />
                                             </label>
                                         </>
@@ -618,9 +631,9 @@ export default function QuickConsultSection({
                                                     void deleteStorageFileByUrl(p.url);
                                                     setPhotos((prev) => prev.filter((_, i) => i !== idx));
                                                 }}
-                                                className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-red-600"
+                                                className="absolute top-1 right-1 p-1.5 rounded-full bg-black/75 text-white hover:bg-red-600 transition-colors"
                                             >
-                                                <Trash2 className="w-3 h-3" />
+                                                <Trash2 className="w-3.5 h-3.5" />
                                             </button>
                                         </div>
                                     ))}

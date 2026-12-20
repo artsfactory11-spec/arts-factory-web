@@ -143,7 +143,7 @@ export default function ArtworkQRCode({ artworkId, title, artistName, price }: A
                             initial={{ opacity: 0, scale: 0.9, y: 20 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-sm bg-white rounded-[32px] sm:rounded-[40px] p-7 sm:p-10 z-[70] shadow-2xl"
+                            className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-sm max-h-[90dvh] overflow-y-auto overscroll-contain bg-white rounded-[32px] sm:rounded-[40px] p-7 sm:p-10 z-[70] shadow-2xl"
                         >
                             <button
                                 type="button"

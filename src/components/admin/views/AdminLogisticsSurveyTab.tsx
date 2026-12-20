@@ -72,6 +72,7 @@ interface AdminLogisticsSurveyTabProps {
     partnerVehicles: PartnerVehicleItem[];
     onSaved: (saved: SerializedLogisticsQuote) => void;
     onOpenDetail: (id: string) => void;
+    onDirtyChange?: (dirty: boolean) => void;
 }
 
 const DEFAULT_ARTWORK = (): ArtworkItem => ({
@@ -94,6 +95,7 @@ export default function AdminLogisticsSurveyTab({
     partnerVehicles,
     onSaved,
     onOpenDetail,
+    onDirtyChange,
 }: AdminLogisticsSurveyTabProps) {
     const toast = useToast();
     const confirm = useConfirm();
@@ -208,9 +210,29 @@ export default function AdminLogisticsSurveyTab({
             : 'quoted'
     );
     const [saving, setSaving] = useState(false);
+    const [isDirty, setIsDirty] = useState(false);
     const [savedResult, setSavedResult] = useState<{ quoteId: string; quoteNumber: string; signToken: string } | null>(
         null
     );
+
+    const hasUnsavedChanges = isDirty || newPhotos.length > 0;
+    useEffect(() => {
+        onDirtyChange?.(hasUnsavedChanges);
+    }, [hasUnsavedChanges, onDirtyChange]);
+    useEffect(() => {
+        return () => {
+            onDirtyChange?.(false);
+        };
+    }, [onDirtyChange]);
+    useEffect(() => {
+        if (!hasUnsavedChanges) return;
+        const onBeforeUnload = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = '';
+        };
+        window.addEventListener('beforeunload', onBeforeUnload);
+        return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    }, [hasUnsavedChanges]);
 
     const [selectedPartnerVehicleId, setSelectedPartnerVehicleId] = useState('');
     const newPhotosRef = useRef(newPhotos);
@@ -251,6 +273,7 @@ export default function AdminLogisticsSurveyTab({
         setSelectedPartnerVehicleId('');
         setSavedResult(null);
         setNewPhotos([]);
+        setIsDirty(false);
         const q = quotes.find((item) => item._id === quoteId);
         if (!q) {
             setOrganization('');
@@ -403,6 +426,7 @@ export default function AdminLogisticsSurveyTab({
     };
 
     const handleAddCustomItem = () => {
+        setIsDirty(true);
         setCustomItems((prev) => [
             ...prev,
             {
@@ -591,6 +615,7 @@ export default function AdminLogisticsSurveyTab({
             onSaved(res.quote);
             setSelectedQuoteId(res.quote._id);
             setNewPhotos([]);
+            setIsDirty(false);
             setSavedResult({
                 quoteId: res.quote._id,
                 quoteNumber: res.quote.quote_number,
@@ -613,7 +638,7 @@ export default function AdminLogisticsSurveyTab({
     };
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} onChangeCapture={() => setIsDirty(true)} className="space-y-6">
             {/* Header & Existing Quote Selector */}
             <div className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -1197,12 +1222,12 @@ export default function AdminLogisticsSurveyTab({
                     </h4>
                     <div className="flex flex-wrap items-center gap-2">
                         <label
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-xs font-bold text-white cursor-pointer transition-colors ${
+                            className={`group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-xs font-bold text-white cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
                                 uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
                             }`}
                             title="모바일에서 후면 카메라를 즉시 실행해 촬영하며 WebP로 자동 압축됩니다"
                         >
-                            <Camera className="w-4 h-4 text-[#C5A059]" />
+                            <Camera className="w-4 h-4 text-[#C5A059] group-hover:text-black transition-colors" />
                             {uploadingPhotos ? uploadProgressText || 'WebP 압축 중...' : '사진 촬영'}
                             <input
                                 type="file"
@@ -1210,11 +1235,11 @@ export default function AdminLogisticsSurveyTab({
                                 capture="environment"
                                 disabled={uploadingPhotos}
                                 onChange={(e) => handleCapturePhotos(e, 'camera')}
-                                className="hidden"
+                                className="sr-only"
                             />
                         </label>
                         <label
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F4F1EE] hover:bg-[#e5dfd8] text-xs font-bold text-black cursor-pointer transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F4F1EE] hover:bg-[#e5dfd8] text-xs font-bold text-black cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
                                 uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
                             }`}
                             title="앨범 또는 폴더에서 여러 장을 선택해 WebP로 자동 압축 첨부합니다"
@@ -1227,7 +1252,7 @@ export default function AdminLogisticsSurveyTab({
                                 multiple
                                 disabled={uploadingPhotos}
                                 onChange={(e) => handleCapturePhotos(e, 'file')}
-                                className="hidden"
+                                className="sr-only"
                             />
                         </label>
                         <button
@@ -1250,133 +1275,157 @@ export default function AdminLogisticsSurveyTab({
                     {artworks.map((a, idx) => (
                         <div
                             key={a.id}
-                            className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200 grid grid-cols-2 sm:grid-cols-12 gap-2 items-center text-xs"
+                            className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200 grid grid-cols-2 sm:grid-cols-12 gap-2 items-end text-xs"
                         >
-                            <input
-                                type="text"
-                                value={a.title}
-                                onChange={(e) =>
-                                    setArtworks((prev) =>
-                                        prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x))
-                                    )
-                                }
-                                placeholder="작품명"
-                                className="col-span-2 sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white font-bold"
-                            />
-                            <select
-                                value={a.type}
-                                onChange={(e) => {
-                                    const nextType = e.target.value as ArtworkItem['type'];
-                                    setArtworks((prev) =>
-                                        prev.map((x, i) => {
-                                            if (i !== idx) return x;
-                                            let nextFrame = x.frameMaterial;
-                                            if (nextType === 'glass_frame' && (!nextFrame || nextFrame === 'none')) {
-                                                nextFrame = 'glass';
-                                            } else if (nextType === 'sculpture' || nextType === 'installation') {
-                                                nextFrame = 'none';
-                                            }
-                                            return { ...x, type: nextType, frameMaterial: nextFrame };
-                                        })
-                                    );
-                                }}
-                                className="col-span-1 sm:col-span-2 px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            >
-                                <option value="painting">평면 회화</option>
-                                <option value="glass_frame">유리/아크릴</option>
-                                <option value="sculpture">도자/조각</option>
-                                <option value="installation">대형/설치</option>
-                            </select>
-                            <select
-                                value={a.frameMaterial || 'none'}
-                                onChange={(e) =>
-                                    setArtworks((prev) =>
-                                        prev.map((x, i) =>
-                                            i === idx ? { ...x, frameMaterial: e.target.value as FrameMaterial } : x
+                            <div className="col-span-2 sm:col-span-2">
+                                <span className="block sm:hidden text-[10px] font-bold text-gray-500 mb-0.5">작품명</span>
+                                <input
+                                    type="text"
+                                    value={a.title}
+                                    onChange={(e) =>
+                                        setArtworks((prev) =>
+                                            prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x))
                                         )
-                                    )
-                                }
-                                className="col-span-1 sm:col-span-2 px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            >
-                                {Object.entries(FRAME_MATERIAL_LABELS).map(([k, l]) => (
-                                    <option key={k} value={k}>{l}</option>
-                                ))}
-                            </select>
-                            <input
-                                type="number"
-                                placeholder="가로cm"
-                                value={a.width || ''}
-                                onChange={(e) => {
-                                    const nextW = Number(e.target.value) || undefined;
-                                    setArtworks((prev) =>
-                                        prev.map((x, i) =>
-                                            i === idx
-                                                ? {
-                                                      ...x,
-                                                      width: nextW,
-                                                      sizeTier:
-                                                          nextW || x.height
-                                                              ? inferSizeTierFromDims(nextW, x.height)
-                                                              : x.sizeTier,
-                                                  }
-                                                : x
+                                    }
+                                    placeholder="작품명"
+                                    className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white font-bold"
+                                />
+                            </div>
+                            <div className="col-span-1 sm:col-span-2">
+                                <span className="block sm:hidden text-[10px] font-bold text-gray-500 mb-0.5">유형</span>
+                                <select
+                                    value={a.type}
+                                    onChange={(e) => {
+                                        const nextType = e.target.value as ArtworkItem['type'];
+                                        setArtworks((prev) =>
+                                            prev.map((x, i) => {
+                                                if (i !== idx) return x;
+                                                let nextFrame = x.frameMaterial;
+                                                if (nextType === 'glass_frame' && (!nextFrame || nextFrame === 'none')) {
+                                                    nextFrame = 'glass';
+                                                } else if (nextType === 'sculpture' || nextType === 'installation') {
+                                                    nextFrame = 'none';
+                                                }
+                                                return { ...x, type: nextType, frameMaterial: nextFrame };
+                                            })
+                                        );
+                                    }}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                >
+                                    <option value="painting">평면 회화</option>
+                                    <option value="glass_frame">유리/아크릴</option>
+                                    <option value="sculpture">도자/조각</option>
+                                    <option value="installation">대형/설치</option>
+                                </select>
+                            </div>
+                            <div className="col-span-1 sm:col-span-2">
+                                <span className="block sm:hidden text-[10px] font-bold text-gray-500 mb-0.5">액자</span>
+                                <select
+                                    value={a.frameMaterial || 'none'}
+                                    onChange={(e) =>
+                                        setArtworks((prev) =>
+                                            prev.map((x, i) =>
+                                                i === idx ? { ...x, frameMaterial: e.target.value as FrameMaterial } : x
+                                            )
                                         )
-                                    );
-                                }}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                placeholder="세로cm"
-                                value={a.height || ''}
-                                onChange={(e) => {
-                                    const nextH = Number(e.target.value) || undefined;
-                                    setArtworks((prev) =>
-                                        prev.map((x, i) =>
-                                            i === idx
-                                                ? {
-                                                      ...x,
-                                                      height: nextH,
-                                                      sizeTier:
-                                                          x.width || nextH
-                                                              ? inferSizeTierFromDims(x.width, nextH)
-                                                              : x.sizeTier,
-                                                  }
-                                                : x
+                                    }
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                >
+                                    {Object.entries(FRAME_MATERIAL_LABELS).map(([k, l]) => (
+                                        <option key={k} value={k}>{l}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <span className="block sm:hidden text-[10px] font-bold text-gray-500 mb-0.5">가로(cm)</span>
+                                <input
+                                    type="number"
+                                    placeholder="가로cm"
+                                    value={a.width || ''}
+                                    onChange={(e) => {
+                                        const nextW = Number(e.target.value) || undefined;
+                                        setArtworks((prev) =>
+                                            prev.map((x, i) =>
+                                                i === idx
+                                                    ? {
+                                                          ...x,
+                                                          width: nextW,
+                                                          sizeTier:
+                                                              nextW || x.height
+                                                                  ? inferSizeTierFromDims(nextW, x.height)
+                                                                  : x.sizeTier,
+                                                      }
+                                                    : x
+                                            )
+                                        );
+                                    }}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <span className="block sm:hidden text-[10px] font-bold text-gray-500 mb-0.5">세로(cm)</span>
+                                <input
+                                    type="number"
+                                    placeholder="세로cm"
+                                    value={a.height || ''}
+                                    onChange={(e) => {
+                                        const nextH = Number(e.target.value) || undefined;
+                                        setArtworks((prev) =>
+                                            prev.map((x, i) =>
+                                                i === idx
+                                                    ? {
+                                                          ...x,
+                                                          height: nextH,
+                                                          sizeTier:
+                                                              x.width || nextH
+                                                                  ? inferSizeTierFromDims(x.width, nextH)
+                                                                  : x.sizeTier,
+                                                      }
+                                                    : x
+                                            )
+                                        );
+                                    }}
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                />
+                            </div>
+                            <div>
+                                <span className="block sm:hidden text-[10px] font-bold text-gray-500 mb-0.5">수량</span>
+                                <input
+                                    type="number"
+                                    min={1}
+                                    placeholder="수량"
+                                    value={a.quantity}
+                                    onChange={(e) =>
+                                        setArtworks((prev) =>
+                                            prev.map((x, i) => (i === idx ? { ...x, quantity: Math.max(1, Number(e.target.value) || 1) } : x))
                                         )
-                                    );
-                                }}
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white"
-                            />
-                            <input
-                                type="number"
-                                min={1}
-                                placeholder="수량"
-                                value={a.quantity}
-                                onChange={(e) =>
-                                    setArtworks((prev) =>
-                                        prev.map((x, i) => (i === idx ? { ...x, quantity: Math.max(1, Number(e.target.value) || 1) } : x))
-                                    )
-                                }
-                                className="px-2 py-1.5 rounded-lg border border-gray-200 bg-white font-bold"
-                            />
-                            <CurrencyInput
-                                placeholder="평가(만)"
-                                aria-label="작품 평가액(만원)"
-                                value={a.declaredValue}
-                                onChange={(val) =>
-                                    setArtworks((prev) =>
-                                        prev.map((x, i) => (i === idx ? { ...x, declaredValue: Math.max(0, val) } : x))
-                                    )
-                                }
-                                className="col-span-1 sm:col-span-2 px-2 py-1.5 rounded-lg border border-gray-200 bg-white font-mono"
-                            />
+                                    }
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white font-bold"
+                                />
+                            </div>
+                            <div className="col-span-1 sm:col-span-2">
+                                <span className="block sm:hidden text-[10px] font-bold text-gray-500 mb-0.5">평가액(만원)</span>
+                                <CurrencyInput
+                                    placeholder="평가(만)"
+                                    aria-label="작품 평가액(만원)"
+                                    value={a.declaredValue}
+                                    onChange={(val) =>
+                                        setArtworks((prev) =>
+                                            prev.map((x, i) => (i === idx ? { ...x, declaredValue: Math.max(0, val) } : x))
+                                        )
+                                    }
+                                    className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white font-mono"
+                                />
+                            </div>
                             <div className="flex justify-end">
                                 {artworks.length > 1 && (
                                     <button
                                         type="button"
                                         aria-label="작품 삭제"
-                                        onClick={() => setArtworks((prev) => prev.filter((_, i) => i !== idx))}
+                                        onClick={() => {
+                                            setIsDirty(true);
+                                            setArtworks((prev) => prev.filter((_, i) => i !== idx));
+                                        }}
                                         className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50"
                                     >
                                         <Trash2 className="w-4 h-4" />
@@ -1619,46 +1668,61 @@ export default function AdminLogisticsSurveyTab({
                     ) : (
                         <div className="space-y-2">
                             {customItems.map((ci) => (
-                                <div key={ci.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center text-xs">
-                                    <input
-                                        type="text"
-                                        value={ci.label}
-                                        onChange={(e) => handleUpdateCustomItem(ci.id, 'label', e.target.value)}
-                                        placeholder="항목명 (예: 1박2일 3인 출장 숙박·식대)"
-                                        className="sm:col-span-4 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white font-bold"
-                                    />
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        value={ci.quantity}
-                                        onChange={(e) =>
-                                            handleUpdateCustomItem(ci.id, 'quantity', Math.max(1, Number(e.target.value) || 1))
-                                        }
-                                        className="sm:col-span-1 px-2 py-1.5 rounded-lg border border-gray-200 bg-white font-mono"
-                                    />
-                                    <CurrencyInput
-                                        allowNegative
-                                        value={ci.unitPrice}
-                                        onChange={(val) => handleUpdateCustomItem(ci.id, 'unitPrice', val)}
-                                        placeholder="단가(음수=할인)"
-                                        aria-label="자유 항목 단가"
-                                        className="sm:col-span-2 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white font-mono font-bold"
-                                    />
-                                    <input
-                                        type="text"
-                                        value={ci.note || ''}
-                                        onChange={(e) => handleUpdateCustomItem(ci.id, 'note', e.target.value)}
-                                        placeholder="비고"
-                                        className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white"
-                                    />
-                                    <div className="sm:col-span-1 text-right font-mono font-bold text-black">
+                                <div key={ci.id} className="grid grid-cols-2 sm:grid-cols-12 gap-2 items-end text-xs">
+                                    <div className="col-span-2 sm:col-span-4">
+                                        <span className="block sm:hidden text-[10px] font-bold text-gray-500 mb-0.5">항목명</span>
+                                        <input
+                                            type="text"
+                                            value={ci.label}
+                                            onChange={(e) => handleUpdateCustomItem(ci.id, 'label', e.target.value)}
+                                            placeholder="항목명 (예: 1박2일 3인 출장 숙박·식대)"
+                                            className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white font-bold"
+                                        />
+                                    </div>
+                                    <div className="col-span-1 sm:col-span-1">
+                                        <span className="block sm:hidden text-[10px] font-bold text-gray-500 mb-0.5">수량</span>
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            value={ci.quantity}
+                                            onChange={(e) =>
+                                                handleUpdateCustomItem(ci.id, 'quantity', Math.max(1, Number(e.target.value) || 1))
+                                            }
+                                            className="w-full px-2 py-1.5 rounded-lg border border-gray-200 bg-white font-mono"
+                                        />
+                                    </div>
+                                    <div className="col-span-1 sm:col-span-2">
+                                        <span className="block sm:hidden text-[10px] font-bold text-gray-500 mb-0.5">단가(음수=할인)</span>
+                                        <CurrencyInput
+                                            allowNegative
+                                            value={ci.unitPrice}
+                                            onChange={(val) => handleUpdateCustomItem(ci.id, 'unitPrice', val)}
+                                            placeholder="단가(음수=할인)"
+                                            aria-label="자유 항목 단가"
+                                            className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white font-mono font-bold"
+                                        />
+                                    </div>
+                                    <div className="col-span-2 sm:col-span-3">
+                                        <span className="block sm:hidden text-[10px] font-bold text-gray-500 mb-0.5">비고</span>
+                                        <input
+                                            type="text"
+                                            value={ci.note || ''}
+                                            onChange={(e) => handleUpdateCustomItem(ci.id, 'note', e.target.value)}
+                                            placeholder="비고"
+                                            className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white"
+                                        />
+                                    </div>
+                                    <div className="col-span-1 sm:col-span-1 text-left sm:text-right font-mono font-bold text-black tabular-nums py-1.5">
                                         ₩{ci.amount.toLocaleString()}
                                     </div>
-                                    <div className="sm:col-span-1 flex justify-end">
+                                    <div className="col-span-1 sm:col-span-1 flex justify-end">
                                         <button
                                             type="button"
                                             aria-label="자유 항목 삭제"
-                                            onClick={() => setCustomItems((prev) => prev.filter((x) => x.id !== ci.id))}
+                                            onClick={() => {
+                                                setIsDirty(true);
+                                                setCustomItems((prev) => prev.filter((x) => x.id !== ci.id));
+                                            }}
                                             className="p-1.5 rounded-lg text-gray-400 hover:text-red-600"
                                         >
                                             <Trash2 className="w-4 h-4" />
@@ -1697,7 +1761,7 @@ export default function AdminLogisticsSurveyTab({
                     </div>
                 </div>
 
-                <div className="p-5 rounded-2xl bg-[#121212] text-white flex flex-wrap items-center justify-between gap-4">
+                <div className="sticky bottom-0 z-20 p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] rounded-2xl bg-[#121212]/95 backdrop-blur text-white shadow-xl flex flex-wrap items-center justify-between gap-3 sm:gap-4">
                     <div className="flex flex-wrap items-center gap-6 text-xs">
                         <div>
                             <span className="text-gray-400 block">공급가액 (VAT 별도)</span>

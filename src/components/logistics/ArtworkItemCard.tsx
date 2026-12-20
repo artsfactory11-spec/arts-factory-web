@@ -469,7 +469,7 @@ export default function ArtworkItemCard({
                             {photos.length < 3 ? (
                                 <>
                                     <label
-                                        className={`group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold cursor-pointer transition-colors ${
+                                        className={`group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
                                             uploading ? 'opacity-60 pointer-events-none' : ''
                                         }`}
                                         title="모바일에서 카메라를 바로 실행해 촬영하며 WebP로 자동 압축됩니다"
@@ -482,11 +482,11 @@ export default function ArtworkItemCard({
                                             capture="environment"
                                             disabled={uploading}
                                             onChange={handleUploadArtworkPhotos}
-                                            className="hidden"
+                                            className="sr-only"
                                         />
                                     </label>
                                     <label
-                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-gray-300 hover:border-[#C5A059] text-[#121212] text-xs font-bold cursor-pointer transition-colors ${
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-gray-300 hover:border-[#C5A059] text-[#121212] text-xs font-bold cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-[#8C6D2E] focus-within:ring-offset-2 ${
                                             uploading ? 'opacity-60 pointer-events-none' : ''
                                         }`}
                                         title="기기에 저장된 작품 사진을 선택하며 WebP로 자동 압축됩니다"
@@ -499,7 +499,7 @@ export default function ArtworkItemCard({
                                             multiple
                                             disabled={uploading}
                                             onChange={handleUploadArtworkPhotos}
-                                            className="hidden"
+                                            className="sr-only"
                                         />
                                     </label>
                                 </>
@@ -539,9 +539,9 @@ export default function ArtworkItemCard({
                                         type="button"
                                         aria-label="작품 사진 삭제"
                                         onClick={() => handleRemovePhoto(idx)}
-                                        className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white hover:bg-red-600"
+                                        className="absolute top-1 right-1 p-1.5 rounded-full bg-black/75 text-white hover:bg-red-600 transition-colors"
                                     >
-                                        <Trash2 className="w-3 h-3" />
+                                        <Trash2 className="w-3.5 h-3.5" />
                                     </button>
                                 </div>
                             ))}

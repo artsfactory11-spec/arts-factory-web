@@ -158,7 +158,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                         <form onSubmit={handleProfileSave} className="max-w-2xl space-y-6">
                             {profileMessage && (
                                 <div
-                                    role="status"
+                                    role={profileMessage.type === 'err' ? 'alert' : 'status'}
                                     className={`p-4 rounded-xl text-sm font-medium flex items-center gap-2 ${
                                         profileMessage.type === 'ok'
                                             ? 'bg-green-50 text-green-700 border border-green-100'
@@ -176,6 +176,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                                     <input
                                         id="my-name"
                                         type="text"
+                                        autoComplete="name"
                                         required
                                         value={profileForm.name}
                                         onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
@@ -187,6 +188,8 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                                     <input
                                         id="my-phone"
                                         type="tel"
+                                        autoComplete="tel"
+                                        inputMode="tel"
                                         value={profileForm.phone}
                                         onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
                                         placeholder="010-0000-0000"
@@ -201,6 +204,8 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                                     <input
                                         id="my-zip"
                                         type="text"
+                                        autoComplete="postal-code"
+                                        inputMode="numeric"
                                         value={profileForm.zipCode}
                                         onChange={(e) => setProfileForm({ ...profileForm, zipCode: e.target.value })}
                                         placeholder="우편번호"
@@ -215,6 +220,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                                 <input
                                     id="my-addr"
                                     type="text"
+                                    autoComplete="street-address"
                                     aria-label="기본 배송지"
                                     value={profileForm.address}
                                     onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
@@ -250,7 +256,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                         <form onSubmit={handlePasswordSave} className="max-w-md space-y-5">
                             {pwMessage && (
                                 <div
-                                    role="status"
+                                    role={pwMessage.type === 'err' ? 'alert' : 'status'}
                                     className={`p-4 rounded-xl text-sm font-medium ${
                                         pwMessage.type === 'ok'
                                             ? 'bg-green-50 text-green-700 border border-green-100'
@@ -266,6 +272,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                                 <input
                                     id="pw-current"
                                     type="password"
+                                    autoComplete="current-password"
                                     required
                                     value={pwForm.currentPassword}
                                     onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
@@ -277,6 +284,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                                 <input
                                     id="pw-new"
                                     type="password"
+                                    autoComplete="new-password"
                                     required
                                     minLength={8}
                                     value={pwForm.newPassword}
@@ -289,6 +297,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                                 <input
                                     id="pw-confirm"
                                     type="password"
+                                    autoComplete="new-password"
                                     required
                                     minLength={8}
                                     value={pwForm.confirmPassword}
@@ -356,6 +365,11 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                                 {withdrawing && <Loader2 className="w-4 h-4 animate-spin" />}
                                 회원탈퇴 진행
                             </button>
+                            {!withdrawAgreed && !withdrawing && (
+                                <p className="text-xs text-gray-600">
+                                    회원탈퇴 유의사항 확인 및 동의에 체크해 주세요.
+                                </p>
+                            )}
                         </form>
                     )}
                 </div>

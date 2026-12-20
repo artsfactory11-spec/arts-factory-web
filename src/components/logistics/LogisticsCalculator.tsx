@@ -197,9 +197,9 @@ export default function LogisticsCalculator({ pricingConfig, consultPhone }: Log
                     <span className="text-xs font-bold text-[#C5A059] uppercase tracking-[0.25em] block mb-3">
                         Real-time Estimation
                     </span>
-                    <h2 className="text-3xl sm:text-4xl lg:text-5xl font-serif font-bold text-[#121212] tracking-tight">
+                    <h1 className="text-3xl sm:text-4xl lg:text-5xl font-serif font-bold text-[#121212] tracking-tight">
                         실시간 아트 물류 자동 견적 계산기
-                    </h2>
+                    </h1>
                     <p className="text-sm sm:text-base text-gray-700 mt-4 leading-relaxed font-medium">
                         작품 유형별 세부 실측 치수와 이동 환경을 선택하시면 즉시 투입 차량, 전문 인력 및 항목별 예상 견적을 확인할 수 있습니다.
                     </p>
@@ -719,7 +719,7 @@ export default function LogisticsCalculator({ pricingConfig, consultPhone }: Log
             </div>
 
             {/* 모바일 하단 고정 실시간 예상 견적 요약 바 */}
-            <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#121212]/95 backdrop-blur-md text-white border-t border-white/10 px-4 py-3 shadow-2xl">
+            <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#121212]/95 backdrop-blur-md text-white border-t border-white/10 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-2xl">
                 <div className="flex items-center justify-between gap-3">
                     <div>
                         <span className="text-[11px] font-bold text-gray-300 block">예상 견적 (VAT 포함)</span>
