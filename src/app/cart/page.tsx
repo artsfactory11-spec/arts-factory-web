@@ -155,13 +155,13 @@ export default function CartPage() {
                                 return (
                                     <div
                                         key={item.artworkId}
-                                        className={`flex flex-col sm:flex-row gap-5 p-5 bg-white border rounded-3xl shadow-sm ${
+                                        className={`flex flex-row gap-3.5 sm:gap-5 p-4 sm:p-5 bg-white border rounded-3xl shadow-sm ${
                                             isUnavailable ? 'border-red-200 bg-red-50/30' : 'border-gray-100'
                                         }`}
                                     >
                                         <Link
                                             href={`/artwork/${item.artworkId}`}
-                                            className="w-full sm:w-32 aspect-square relative rounded-2xl overflow-hidden bg-[#F7F6F3] shrink-0 p-2.5"
+                                            className="w-24 h-24 sm:w-32 sm:h-32 relative rounded-2xl overflow-hidden bg-[#F7F6F3] shrink-0 p-2 sm:p-2.5"
                                         >
                                             {item.imageUrl && (
                                                 <div className="relative w-full h-full">
@@ -169,6 +169,7 @@ export default function CartPage() {
                                                         src={item.imageUrl}
                                                         alt={item.title}
                                                         fill
+                                                        sizes="(max-width: 640px) 96px, 128px"
                                                         className="object-contain"
                                                     />
                                                 </div>
@@ -197,7 +198,7 @@ export default function CartPage() {
                                                     type="button"
                                                     onClick={() => removeItem(item.artworkId)}
                                                     aria-label={`${item.title} 삭제`}
-                                                    className="p-2 text-gray-400 hover:text-red-500 rounded-full hover:bg-red-50 transition-colors"
+                                                    className="p-2 text-gray-500 hover:text-red-500 rounded-full hover:bg-red-50 transition-colors"
                                                 >
                                                     <Trash2 className="w-4 h-4" />
                                                 </button>
@@ -277,7 +278,7 @@ export default function CartPage() {
                                         <span className="text-sm text-gray-300">
                                             {hasRental ? '초회 입금 예정 합계' : '총 입금 예정 금액'}
                                         </span>
-                                        <span className="text-2xl sm:text-3xl font-black text-accent">
+                                        <span className="text-2xl sm:text-3xl font-black text-accent tabular-nums">
                                             ₩ {totalAmount.toLocaleString()}
                                         </span>
                                     </div>
@@ -297,7 +298,7 @@ export default function CartPage() {
                                             </div>
                                         </div>
                                     )}
-                                    <p className="text-xs text-gray-400 mt-3 leading-relaxed">
+                                    <p className="text-xs text-gray-300 mt-3 leading-relaxed">
                                         무통장 입금 · 세금계산서 발행 지원.{' '}
                                         {hasRental
                                             ? '렌탈 작품은 첫 달 요금 선납 후 월 정기 결제로 진행됩니다.'

@@ -281,7 +281,7 @@ export default function OrderManagementView() {
     return (
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
-                <h2 className="text-2xl font-serif font-bold">주문 관리 (입금 · 배송 · 운송장)</h2>
+                <h2 className="text-lg sm:text-xl font-bold text-gray-900">주문 관리 (입금 · 배송 · 운송장)</h2>
                 <div className="flex items-center gap-3">
                     <button
                         type="button"
@@ -526,7 +526,7 @@ export default function OrderManagementView() {
                                                 </select>
                                             )}
                                             {order.status === 'cancelled' && (
-                                                <span className="text-xs text-gray-400 font-medium">취소 완료</span>
+                                                <span className="text-xs text-gray-500 font-medium">취소 완료</span>
                                             )}
                                         </div>
                                     </td>

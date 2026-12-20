@@ -521,7 +521,7 @@ function CheckoutContent() {
                                             </div>
                                         </div>
                                     ) : (
-                                        <div className="w-20 h-20 bg-gray-100 rounded-2xl flex items-center justify-center text-gray-400 text-xs shrink-0">
+                                        <div className="w-20 h-20 bg-gray-100 rounded-2xl flex items-center justify-center text-gray-500 text-xs shrink-0">
                                             이미지
                                         </div>
                                     )}

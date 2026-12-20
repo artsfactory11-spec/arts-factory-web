@@ -89,7 +89,7 @@ export default function ComparePage() {
                 <p className="text-gray-600 mb-10 text-sm sm:text-base">갤러리에서 관심 있는 작품을 최대 4점까지 담아 비교해 보세요.</p>
                 <Link
                     href="/gallery"
-                    className="px-10 py-4 bg-black text-white rounded-full text-sm font-bold hover:bg-accent transition-colors"
+                    className="px-10 py-4 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
                 >
                     갤러리로 돌아가기
                 </Link>
@@ -167,6 +167,7 @@ export default function ComparePage() {
                                             src={art.firebase_image_url}
                                             alt={art.title}
                                             fill
+                                            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                                             className="object-contain"
                                         />
                                     </Link>
@@ -277,7 +278,7 @@ export default function ComparePage() {
                                         onClick={() => handleSaveToWishlist(art._id)}
                                         className={`w-full py-3 border rounded-full flex items-center justify-center gap-2 transition-colors ${
                                             isSaved
-                                                ? 'bg-accent text-white border-accent'
+                                                ? 'bg-accent text-charcoal border-accent'
                                                 : 'border-gray-200 hover:bg-gray-50 text-charcoal'
                                         }`}
                                     >

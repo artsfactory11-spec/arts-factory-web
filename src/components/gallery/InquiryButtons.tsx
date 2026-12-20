@@ -56,7 +56,7 @@ const InquiryButtons = ({ artwork }: InquiryButtonsProps) => {
                     {canPurchase ? (
                         <Link
                             href={`/checkout?artworkId=${encodeURIComponent(artwork.id)}&type=purchase`}
-                            className="py-4 bg-black text-white hover:bg-accent hover:text-charcoal transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
+                            className="py-4 rounded-2xl bg-black text-white hover:bg-accent hover:text-charcoal transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
                         >
                             바로 구매 신청
                         </Link>
@@ -64,7 +64,7 @@ const InquiryButtons = ({ artwork }: InquiryButtonsProps) => {
                         <button
                             type="button"
                             onClick={() => openModal('purchase')}
-                            className="py-4 bg-black text-white hover:bg-accent hover:text-charcoal transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
+                            className="py-4 rounded-2xl bg-black text-white hover:bg-accent hover:text-charcoal transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
                         >
                             구매 가격 문의
                         </button>
@@ -73,7 +73,7 @@ const InquiryButtons = ({ artwork }: InquiryButtonsProps) => {
                     {canRental ? (
                         <Link
                             href={`/checkout?artworkId=${encodeURIComponent(artwork.id)}&type=rental`}
-                            className="py-4 bg-[#C5A059] text-black hover:bg-[#b08e4c] transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
+                            className="py-4 rounded-2xl bg-[#C5A059] text-black hover:bg-[#b08e4c] transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
                         >
                             바로 렌탈 신청
                         </Link>
@@ -81,7 +81,7 @@ const InquiryButtons = ({ artwork }: InquiryButtonsProps) => {
                         <button
                             type="button"
                             onClick={() => openModal('rental')}
-                            className="py-4 bg-[#C5A059] text-black hover:bg-[#b08e4c] transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
+                            className="py-4 rounded-2xl bg-[#C5A059] text-black hover:bg-[#b08e4c] transition-all duration-300 uppercase tracking-wider text-xs sm:text-sm font-bold text-center"
                         >
                             렌탈 가격 문의
                         </button>
@@ -95,7 +95,7 @@ const InquiryButtons = ({ artwork }: InquiryButtonsProps) => {
                             <button
                                 type="button"
                                 onClick={() => handleAddToCart('purchase')}
-                                className="py-3 bg-gray-100 text-charcoal hover:bg-gray-200 transition-colors text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                                className="py-3 rounded-2xl bg-gray-100 text-charcoal hover:bg-gray-200 transition-colors text-xs font-bold inline-flex items-center justify-center gap-1.5"
                             >
                                 {cartItem?.type === 'purchase' ? (
                                     <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -109,7 +109,7 @@ const InquiryButtons = ({ artwork }: InquiryButtonsProps) => {
                             <button
                                 type="button"
                                 onClick={() => handleAddToCart('rental')}
-                                className="py-3 bg-gray-100 text-charcoal hover:bg-gray-200 transition-colors text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                                className="py-3 rounded-2xl bg-gray-100 text-charcoal hover:bg-gray-200 transition-colors text-xs font-bold inline-flex items-center justify-center gap-1.5"
                             >
                                 {cartItem?.type === 'rental' ? (
                                     <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -135,14 +135,14 @@ const InquiryButtons = ({ artwork }: InquiryButtonsProps) => {
                     <button
                         type="button"
                         onClick={() => openModal('purchase')}
-                        className="py-3.5 border border-black text-black hover:bg-black hover:text-white transition-all duration-300 uppercase tracking-wider text-xs font-bold"
+                        className="py-3.5 rounded-2xl border border-black text-black hover:bg-black hover:text-white transition-all duration-300 uppercase tracking-wider text-xs font-bold"
                     >
                         구매 상담 문의
                     </button>
                     <button
                         type="button"
                         onClick={() => openModal('rental')}
-                        className="py-3.5 border border-gray-300 text-gray-800 hover:border-black hover:text-black transition-all duration-300 uppercase tracking-wider text-xs font-bold"
+                        className="py-3.5 rounded-2xl border border-gray-300 text-gray-800 hover:border-black hover:text-black transition-all duration-300 uppercase tracking-wider text-xs font-bold"
                     >
                         렌탈·기업 상담 문의
                     </button>

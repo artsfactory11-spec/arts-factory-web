@@ -455,12 +455,12 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
 
                 {/* Step 2: Images */}
                 <div className="bg-white p-6 rounded-[32px] border border-gray-100 shadow-sm relative overflow-hidden group">
-                    <div className="absolute top-0 left-0 w-1.5 bg-blue-500 h-full" />
+                    <div className="absolute top-0 left-0 w-1.5 bg-accent h-full" />
                     <div className="flex items-center gap-3 mb-4">
                         <div className="w-8 h-8 bg-gray-50 rounded-lg flex items-center justify-center font-black text-xs text-black border border-gray-100">2</div>
                         <h3 className="text-base font-bold">이미지 파일 벌크 업로드</h3>
                     </div>
-                    <label className={`flex flex-col items-center justify-center h-24 border-2 border-dashed border-gray-100 rounded-2xl transition-all ${items.length > 0 ? 'hover:border-blue-500 cursor-pointer' : 'opacity-50 cursor-not-allowed'} group-hover:bg-gray-50/50`}>
+                    <label className={`flex flex-col items-center justify-center h-24 border-2 border-dashed border-gray-100 rounded-2xl transition-all ${items.length > 0 ? 'hover:border-accent cursor-pointer' : 'opacity-50 cursor-not-allowed'} group-hover:bg-gray-50/50`}>
                         <Images className="w-6 h-6 text-gray-500 mb-1" />
                         <span className="text-xs font-bold text-gray-700">이미지 폴더 내 전체 선택</span>
                         <input
@@ -480,7 +480,7 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
 
             {/* Step 3: Preview and Match */}
             {items.length > 0 && (
-                <div className="bg-white rounded-[40px] border border-gray-100 shadow-sm overflow-hidden animate-in slide-in-from-top-4 duration-500">
+                <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden animate-in slide-in-from-top-4 duration-500">
                     <div className="px-8 py-6 border-b border-gray-50 flex items-center justify-between bg-gray-50/30">
                         <div className="flex items-center gap-3">
                             <h3 className="text-xl font-bold">업로드 검토 및 매칭</h3>
@@ -517,7 +517,7 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
                                             <div className="text-xs text-gray-600 uppercase tracking-tighter mt-1">
                                                 {item.category} | {item.style} | {item.subject} | {item.space}
                                             </div>
-                                            <div className="text-xs text-blue-500 font-black mt-1">
+                                            <div className="text-xs text-accent font-black mt-1 tabular-nums">
                                                 {item.width}x{item.height}cm ({item.ho}호) / ₩{item.price.toLocaleString()}
                                             </div>
                                             {item.description && (
@@ -553,7 +553,7 @@ export default function BulkUploadView({ users }: BulkUploadViewProps) {
                                                     <CheckCircle2 className="w-4 h-4" /> 등록 완료
                                                 </div>
                                             ) : item.status === 'uploading' ? (
-                                                <div className="flex items-center gap-2 text-blue-600 text-xs font-black uppercase tracking-widest">
+                                                <div className="flex items-center gap-2 text-accent text-xs font-black">
                                                     <Loader2 className="w-4 h-4 animate-spin" /> 처리 중
                                                 </div>
                                             ) : item.status === 'error' ? (

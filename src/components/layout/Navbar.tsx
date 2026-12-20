@@ -154,9 +154,9 @@ export default function Navbar() {
                     : 'py-6 bg-white/60 backdrop-blur-md'
             }`}
         >
-            <div className="max-w-7xl mx-auto px-6 lg:px-12 flex justify-between items-center">
-                <Link href="/" className="group">
-                    <span className="text-2xl font-serif font-bold tracking-tighter text-charcoal transition-colors duration-500">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 flex justify-between items-center">
+                <Link href="/" className="group shrink-0">
+                    <span className="text-lg sm:text-2xl font-serif font-bold tracking-tighter text-charcoal transition-colors duration-500 whitespace-nowrap">
                         ARTS FACTORY
                     </span>
                     <div className="h-px w-0 group-hover:w-full bg-accent transition-all duration-500 mt-0.5" />
@@ -224,7 +224,7 @@ export default function Navbar() {
                         <NotificationBell />
                         <Link
                             href="/inquiry"
-                            className="px-6 py-2.5 bg-charcoal text-white text-sm font-bold hover:bg-accent transition-all duration-500 shadow-lg shadow-charcoal/10 rounded-full"
+                            className="px-6 py-2.5 bg-charcoal text-white text-sm font-bold hover:bg-accent hover:text-charcoal transition-all duration-500 shadow-lg shadow-charcoal/10 rounded-full"
                         >
                             문의하기
                         </Link>
@@ -232,7 +232,7 @@ export default function Navbar() {
                 </div>
 
                 {/* Mobile & Tablet Quick Actions + Toggle */}
-                <div className="flex items-center gap-2.5 lg:hidden">
+                <div className="flex items-center gap-1 sm:gap-2 lg:hidden">
                     <Link
                         href="/gallery?focus=search"
                         className="text-gray-700 hover:text-charcoal p-1.5"

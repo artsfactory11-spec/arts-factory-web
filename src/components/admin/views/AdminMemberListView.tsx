@@ -237,7 +237,7 @@ export default function AdminMemberListView() {
                                         </span>
                                     </td>
                                     <td className="px-5 py-4 text-sm text-gray-700">
-                                        {m.phone || <span className="text-gray-400">미등록</span>}
+                                        {m.phone || <span className="text-gray-500">미등록</span>}
                                     </td>
                                     <td className="px-5 py-4 text-xs text-gray-700">
                                         주문 <strong className="text-black">{m.orderCount}</strong>건 · 문의{' '}

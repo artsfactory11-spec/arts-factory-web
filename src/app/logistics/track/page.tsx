@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { lookupPublicLogisticsQuote } from '@/app/actions/logistics';
 import { REGION_LABELS, Region, TRIP_TYPE_LABELS, TripType } from '@/lib/logistics-pricing';
+import { LOGISTICS_STATUS_META } from '@/lib/status-meta';
 import { Search, Truck, CheckCircle2, FileSignature, Calendar, MessageSquare } from 'lucide-react';
 
 interface PublicLogisticsQuote {
@@ -53,16 +54,6 @@ const STEPS: { key: PublicLogisticsQuote['status']; label: string }[] = [
     { key: 'in_transit', label: '운송·설치 진행' },
     { key: 'completed', label: '작업 완료' },
 ];
-
-const STATUS_LABEL: Record<string, string> = {
-    pending: '상담·견적 접수',
-    reviewing: '담당자 검토 중',
-    quoted: '상세 견적 안내 완료',
-    confirmed: '배차·계약 확정',
-    in_transit: '운송·설치 진행 중',
-    completed: '운송·설치 완료',
-    cancelled: '취소됨',
-};
 
 function LogisticsTrackContent() {
     const searchParams = useSearchParams();
@@ -170,15 +161,9 @@ function LogisticsTrackContent() {
                                 <div className="flex flex-wrap items-center gap-2 mb-1.5">
                                     <span className="font-mono text-xs font-bold text-gray-600">{quote.quote_number}</span>
                                     <span
-                                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                                            quote.status === 'cancelled'
-                                                ? 'bg-gray-100 text-gray-600'
-                                                : quote.status === 'completed' || quote.status === 'confirmed'
-                                                ? 'bg-emerald-100 text-emerald-800'
-                                                : 'bg-amber-100 text-amber-800'
-                                        }`}
+                                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${LOGISTICS_STATUS_META[quote.status]?.badgeClass || 'bg-gray-100 text-gray-800'}`}
                                     >
-                                        {STATUS_LABEL[quote.status] || quote.status}
+                                        {LOGISTICS_STATUS_META[quote.status]?.label || quote.status}
                                     </span>
                                 </div>
                                 <h2 className="text-lg font-bold text-charcoal">
@@ -193,7 +178,7 @@ function LogisticsTrackContent() {
                                     <span className="text-xs font-bold text-gray-500 block">
                                         {confirmedTotal !== undefined ? '상세 안내 금액 (VAT 포함)' : '예상 견적 (VAT 포함)'}
                                     </span>
-                                    <span className="text-2xl font-serif font-bold text-charcoal">
+                                    <span className="text-2xl font-serif font-bold text-charcoal tabular-nums">
                                         ₩ {displayTotal.toLocaleString()}
                                     </span>
                                 </div>
@@ -211,7 +196,7 @@ function LogisticsTrackContent() {
                                             className={`p-2.5 rounded-xl text-center border text-[11px] font-bold transition-colors ${
                                                 done
                                                     ? 'bg-charcoal text-white border-charcoal'
-                                                    : 'bg-gray-50 text-gray-400 border-gray-100'
+                                                    : 'bg-gray-50 text-gray-500 border-gray-100'
                                             }`}
                                         >
                                             <CheckCircle2
@@ -278,7 +263,7 @@ function LogisticsTrackContent() {
                         {quote.admin_reply && (
                             <div className="p-5 rounded-2xl bg-[#F4F1EE]/80 border border-[#C5A059]/30 space-y-2">
                                 <div className="flex items-center justify-between text-xs">
-                                    <span className="font-bold text-[#9e7c38] inline-flex items-center gap-1.5">
+                                    <span className="font-bold text-accent inline-flex items-center gap-1.5">
                                         <MessageSquare className="w-3.5 h-3.5" /> 담당자 답변
                                     </span>
                                     {quote.replied_at && (

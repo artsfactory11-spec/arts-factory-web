@@ -33,20 +33,21 @@ export default function NoticeDetailView({ notice, onBack }: NoticeDetailViewPro
                         </div>
                     </div>
 
-                    <h1 className="text-4xl md:text-6xl font-serif italic text-black leading-tight tracking-tight">
+                    <h2 className="text-3xl sm:text-4xl md:text-6xl font-serif italic text-black leading-tight tracking-tight">
                         {notice.title}
-                    </h1>
+                    </h2>
                 </header>
 
                 {/* Image Gallery */}
                 {notice.images && notice.images.length > 0 && (
                     <div className="space-y-8">
                         {notice.images.map((img, idx) => (
-                            <div key={idx} className="relative aspect-[16/9] w-full rounded-[40px] overflow-hidden bg-gray-50 shadow-sm border border-gray-100">
+                            <div key={idx} className="relative aspect-[16/9] w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-gray-50 shadow-sm border border-gray-100">
                                 <Image
                                     src={img.url}
-                                    alt={`${notice.title} image ${idx + 1}`}
+                                    alt={`${notice.title} 첨부 이미지 ${idx + 1}`}
                                     fill
+                                    sizes="(max-width: 1024px) 100vw, 896px"
                                     className="object-cover"
                                 />
                             </div>

@@ -57,15 +57,15 @@ function AdminLoginForm() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
-            className="max-w-md w-full bg-white rounded-[32px] border border-gray-100 p-10 sm:p-12 shadow-2xl"
+            className="max-w-md w-full bg-white rounded-3xl border border-gray-100 p-6 sm:p-10 shadow-2xl"
         >
             <div className="text-center mb-10">
-                <span className="text-xs font-black tracking-[0.25em] text-accent uppercase block mb-3">
-                    Administrator
+                <span className="text-xs font-black tracking-[0.2em] text-accent block mb-3">
+                    관리자 전용
                 </span>
-                <h1 className="text-4xl font-serif font-light italic text-charcoal mb-2">Admin Login</h1>
-                <p className="text-gray-600 text-xs font-bold tracking-widest uppercase">
-                    Arts Factory Management Console
+                <h1 className="text-3xl sm:text-4xl font-serif font-light text-charcoal mb-2">관리자 로그인</h1>
+                <p className="text-gray-600 text-xs font-bold tracking-wider">
+                    아트팩토리 통합 운영 콘솔
                 </p>
             </div>
 
@@ -82,7 +82,7 @@ function AdminLoginForm() {
                             htmlFor="admin-email"
                             className="text-xs font-black tracking-widest text-gray-600 uppercase mb-2 block group-focus-within:text-black"
                         >
-                            ID or Email
+                            아이디 또는 이메일
                         </label>
                         <input
                             id="admin-email"
@@ -100,7 +100,7 @@ function AdminLoginForm() {
                             htmlFor="admin-password"
                             className="text-xs font-black tracking-widest text-gray-600 uppercase mb-2 block group-focus-within:text-black"
                         >
-                            Password
+                            비밀번호
                         </label>
                         <input
                             id="admin-password"

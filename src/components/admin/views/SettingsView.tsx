@@ -196,7 +196,7 @@ const SettingsView = () => {
                 </button>
             </div>
 
-            <div className="bg-white p-10 rounded-[40px] border border-gray-50 shadow-sm min-h-[400px]">
+            <div className="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm min-h-[400px]">
                 {/* 탭 1: 회사 및 사업자 정보 */}
                 {activeTab === 'company' && (
                     <div className="space-y-10 animate-in fade-in duration-500">
@@ -387,11 +387,11 @@ const SettingsView = () => {
                     <div className="space-y-8 animate-in fade-in duration-500">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="flex items-center gap-4 group bg-gray-50 p-6 rounded-[32px] hover:bg-white hover:shadow-xl hover:shadow-pink-500/5 transition-all border border-transparent hover:border-pink-100">
-                                <div className="w-14 h-14 bg-pink-100 rounded-[20px] flex items-center justify-center text-pink-500 transition-all">
+                                <div className="w-14 h-14 bg-pink-100 rounded-2xl flex items-center justify-center text-pink-700 transition-all">
                                     <Instagram className="w-7 h-7" />
                                 </div>
                                 <div className="flex-1 space-y-1">
-                                    <label htmlFor="sns_instagram" className="text-xs font-black text-pink-400 uppercase tracking-widest ml-1">인스타그램 URL</label>
+                                    <label htmlFor="sns_instagram" className="text-xs font-black text-pink-700 uppercase tracking-widest ml-1">인스타그램 URL</label>
                                     <input
                                         id="sns_instagram"
                                         type="text" name="sns.instagram" value={settings.snsLinks.instagram} onChange={handleInputChange}
@@ -403,11 +403,11 @@ const SettingsView = () => {
                             </div>
 
                             <div className="flex items-center gap-4 group bg-gray-50 p-6 rounded-[32px] hover:bg-white hover:shadow-xl hover:shadow-red-500/5 transition-all border border-transparent hover:border-red-100">
-                                <div className="w-14 h-14 bg-red-100 rounded-[20px] flex items-center justify-center text-red-500 transition-all">
+                                <div className="w-14 h-14 bg-red-100 rounded-2xl flex items-center justify-center text-red-700 transition-all">
                                     <Youtube className="w-7 h-7" />
                                 </div>
                                 <div className="flex-1 space-y-1">
-                                    <label htmlFor="sns_youtube" className="text-xs font-black text-red-400 uppercase tracking-widest ml-1">유튜브 채널 URL</label>
+                                    <label htmlFor="sns_youtube" className="text-xs font-black text-red-700 uppercase tracking-widest ml-1">유튜브 채널 URL</label>
                                     <input
                                         id="sns_youtube"
                                         type="text" name="sns.youtube" value={settings.snsLinks.youtube} onChange={handleInputChange}
@@ -419,11 +419,11 @@ const SettingsView = () => {
                             </div>
 
                             <div className="flex items-center gap-4 group bg-gray-50 p-6 rounded-[32px] hover:bg-white hover:shadow-xl hover:shadow-green-500/5 transition-all border border-transparent hover:border-green-100">
-                                <div className="w-14 h-14 bg-green-100 rounded-[20px] flex items-center justify-center text-green-500 transition-all">
+                                <div className="w-14 h-14 bg-green-100 rounded-2xl flex items-center justify-center text-green-700 transition-all">
                                     <Chrome className="w-7 h-7" />
                                 </div>
                                 <div className="flex-1 space-y-1">
-                                    <label htmlFor="sns_blog" className="text-xs font-black text-green-400 uppercase tracking-widest ml-1">네이버 블로그 / 웹사이트</label>
+                                    <label htmlFor="sns_blog" className="text-xs font-black text-green-700 uppercase tracking-widest ml-1">네이버 블로그 / 웹사이트</label>
                                     <input
                                         id="sns_blog"
                                         type="text" name="sns.blog" value={settings.snsLinks.blog} onChange={handleInputChange}
@@ -435,11 +435,11 @@ const SettingsView = () => {
                             </div>
 
                             <div className="flex items-center gap-4 group bg-gray-50 p-6 rounded-[32px] hover:bg-white hover:shadow-xl hover:shadow-yellow-500/5 transition-all border border-transparent hover:border-yellow-100">
-                                <div className="w-14 h-14 bg-yellow-100 rounded-[20px] flex items-center justify-center text-yellow-600 transition-all">
+                                <div className="w-14 h-14 bg-yellow-100 rounded-2xl flex items-center justify-center text-amber-700 transition-all">
                                     <Video className="w-7 h-7" />
                                 </div>
                                 <div className="flex-1 space-y-1">
-                                    <label htmlFor="sns_kakaotalk" className="text-xs font-black text-yellow-500 uppercase tracking-widest ml-1">카카오톡 채널 링크</label>
+                                    <label htmlFor="sns_kakaotalk" className="text-xs font-black text-amber-700 uppercase tracking-widest ml-1">카카오톡 채널 링크</label>
                                     <input
                                         id="sns_kakaotalk"
                                         type="text" name="sns.kakaotalk" value={settings.snsLinks.kakaotalk} onChange={handleInputChange}

@@ -345,13 +345,13 @@ export default async function ArtworkPage({ params }: Props) {
                         <div className="grid grid-cols-2 gap-6 mb-6">
                             <div className="space-y-1">
                                 <span className="text-xs text-gray-600 font-bold block mb-1.5">구매가 (VAT 포함)</span>
-                                <span className="text-2xl sm:text-3xl font-black text-black tracking-tight">
+                                <span className="text-xl sm:text-3xl font-black text-black tracking-tight whitespace-nowrap tabular-nums">
                                     {(artwork.price || 0) > 0 ? `₩ ${artwork.price.toLocaleString()}` : '별도 문의'}
                                 </span>
                             </div>
                             <div className="space-y-1 border-l border-gray-100 pl-6">
                                 <span className="text-xs text-accent font-bold block mb-1.5">월 렌탈료 (VAT 포함)</span>
-                                <span className="text-2xl sm:text-3xl font-black text-black tracking-tight">
+                                <span className="text-xl sm:text-3xl font-black text-black tracking-tight whitespace-nowrap tabular-nums">
                                     {(artwork.rental_price || 0) > 0 ? `₩ ${artwork.rental_price.toLocaleString()}` : '별도 문의'}
                                 </span>
                             </div>

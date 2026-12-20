@@ -141,7 +141,7 @@ export default function GalleryItem({ artwork }: GalleryItemProps) {
                         aria-label={isWished ? "찜 해제" : "찜하기"}
                         className={`p-2.5 rounded-full backdrop-blur-md transition-all duration-300 shadow-md ${
                             isWished
-                                ? 'bg-accent text-white'
+                                ? 'bg-accent text-charcoal'
                                 : 'bg-white/90 text-charcoal hover:bg-black hover:text-white'
                         }`}
                     >

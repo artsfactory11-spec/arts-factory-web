@@ -192,7 +192,7 @@ export default async function AboutPage() {
                     <div className="flex flex-wrap justify-center gap-4">
                         <Link
                             href="/gallery"
-                            className="inline-flex items-center gap-3 px-10 py-4 bg-black text-white rounded-full text-sm font-bold hover:bg-accent transition-all duration-300 shadow-xl shadow-black/15 group"
+                            className="inline-flex items-center gap-3 px-10 py-4 bg-black text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-all duration-300 shadow-xl shadow-black/15 group"
                         >
                             작품 컬렉션 보기
                             <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />

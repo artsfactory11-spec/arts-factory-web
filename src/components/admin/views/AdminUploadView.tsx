@@ -244,7 +244,7 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
     };
 
     return (
-        <div className="max-w-2xl mx-auto p-10 bg-white rounded-[40px] shadow-sm border border-gray-50 mt-4 animate-in fade-in duration-700">
+        <div className="max-w-2xl mx-auto p-5 sm:p-8 bg-white rounded-3xl shadow-sm border border-gray-100 mt-4 animate-in fade-in duration-700">
             <div className="mb-12 relative">
                 {onBack && (
                     <button
@@ -317,7 +317,7 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
                                         <p className="font-bold text-gray-900 break-all leading-tight text-sm">
                                             {file ? file.name : "현재 등록된 작품 이미지"}
                                         </p>
-                                        <p className="text-xs text-blue-600 font-black uppercase tracking-widest">
+                                        <p className="text-xs text-accent font-black">
                                             {file ? "WebP 최적화 프로토콜 활성화" : "Cloud Storage 동기화 상태"}
                                         </p>
                                     </div>
@@ -417,7 +417,7 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
                 {/* 5. 세부 규격 및 사양 */}
                 <div className="bg-white p-8 rounded-[32px] border border-gray-100 shadow-sm space-y-8">
                     <div className="flex items-center gap-2 mb-2">
-                        <div className="w-1.5 h-1.5 bg-blue-500 rounded-full" />
+                        <div className="w-1.5 h-1.5 bg-accent rounded-full" />
                         <h3 className="text-xs font-black text-black uppercase tracking-widest">작품 세부 내역 및 규격</h3>
                     </div>
                     <div className="grid grid-cols-2 md:grid-cols-5 gap-6">
@@ -454,10 +454,10 @@ export default function AdminUploadView({ users, initialData, onBack, onSuccess 
                         </div>
                     </div>
                     <div className="space-y-3">
-                        <label htmlFor="rental_price" className="text-sm font-black text-blue-500 uppercase tracking-[0.2em] ml-1">월 렌탈료 (KRW)</label>
+                        <label htmlFor="rental_price" className="text-sm font-black text-accent ml-1">월 렌탈료 (원)</label>
                         <div className="relative">
-                            <span className="absolute left-6 top-1/2 -translate-y-1/2 font-black text-blue-300">₩</span>
-                            <input id="rental_price" type="text" name="rental_price" value={formData.rental_price} onChange={handleInputChange} className="w-full pl-12 pr-6 py-5 bg-white border-2 border-transparent rounded-2xl focus:border-blue-500 text-2xl text-blue-600 font-black outline-none transition-all shadow-sm" placeholder="0" />
+                            <span className="absolute left-6 top-1/2 -translate-y-1/2 font-black text-gray-600">₩</span>
+                            <input id="rental_price" type="text" name="rental_price" value={formData.rental_price} onChange={handleInputChange} className="w-full pl-12 pr-6 py-5 bg-white border-2 border-transparent rounded-2xl focus:border-black text-2xl text-charcoal font-black outline-none transition-all shadow-sm tabular-nums" placeholder="0" />
                         </div>
                     </div>
                 </div>

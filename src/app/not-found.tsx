@@ -73,7 +73,7 @@ export default function NotFound() {
                 </div>
 
                 <div className="mt-16 text-center">
-                    <p className="text-xs font-bold tracking-[0.2em] text-gray-400 uppercase">
+                    <p className="text-xs font-bold tracking-[0.2em] text-gray-500 uppercase">
                         ARTS FACTORY
                     </p>
                 </div>

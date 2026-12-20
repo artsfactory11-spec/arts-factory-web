@@ -353,7 +353,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                     </h3>
                                     {savedQuoteNumber && (
                                         <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-[#F4F1EE] border border-[#C5A059]/40 rounded-full text-xs font-mono font-bold text-[#121212]">
-                                            접수 견적번호: <span className="text-[#9e7c38]">{savedQuoteNumber}</span>
+                                            접수 견적번호: <span className="text-accent">{savedQuoteNumber}</span>
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -362,7 +362,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                         setTimeout(() => setCopiedNo(false), 2000);
                                                     }).catch(() => {});
                                                 }}
-                                                className="ml-1 text-[#121212] hover:text-[#9e7c38] inline-flex items-center gap-0.5"
+                                                className="ml-1 text-[#121212] hover:text-accent inline-flex items-center gap-0.5"
                                                 aria-label="접수 견적번호 복사"
                                             >
                                                 {copiedNo ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
@@ -538,11 +538,11 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                                 {attachedPhotos.length < 5 ? (
                                                     <>
                                                         <label
-                                                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold cursor-pointer transition-colors ${
+                                                            className={`group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold cursor-pointer transition-colors ${
                                                                 uploadingPhotos ? 'opacity-60 pointer-events-none' : ''
                                                             }`}
                                                         >
-                                                            <Camera className="w-3.5 h-3.5 text-[#C5A059]" />
+                                                            <Camera className="w-3.5 h-3.5 text-[#C5A059] group-hover:text-[#121212] transition-colors" />
                                                             {uploadingPhotos ? photoProgressText || '압축 중...' : '사진 촬영'}
                                                             <input
                                                                 type="file"
@@ -628,7 +628,7 @@ export default function LogisticsQuoteModal({ isOpen, onClose, initialTab = 'for
                                             <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline font-bold text-[#121212]">
                                                 개인정보처리방침
                                             </a>
-                                            에 따른 개인정보 및 첨부 사진 수집·이용에 동의합니다. <strong className="text-[#9e7c38]">(필수)</strong>
+                                            에 따른 개인정보 및 첨부 사진 수집·이용에 동의합니다. <strong className="text-accent">(필수)</strong>
                                         </span>
                                     </label>
 

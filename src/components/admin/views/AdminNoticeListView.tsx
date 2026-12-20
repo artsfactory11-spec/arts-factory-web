@@ -80,39 +80,40 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
     return (
         <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
             {/* Action Bar */}
-            <div className="flex flex-col md:flex-row gap-6 justify-between items-start md:items-center bg-white p-6 rounded-[30px] border border-gray-100 shadow-sm">
+            <div className="flex flex-col md:flex-row gap-4 sm:gap-6 justify-between items-start md:items-center bg-white p-5 sm:p-6 rounded-2xl border border-gray-100 shadow-sm">
                 <div className="relative w-full md:w-96 group">
                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-600 group-focus-within:text-black transition-colors" />
                     <input
                         type="text"
-                        placeholder="Search notices..."
+                        aria-label="공지사항 제목·내용 검색"
+                        placeholder="공지사항 제목·내용 검색"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full pl-12 pr-4 py-3 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black/5 transition-all outline-none"
+                        className="w-full pl-12 pr-4 py-3 bg-gray-50 border-none rounded-2xl text-sm focus:ring-2 focus:ring-black/10 transition-all outline-none"
                     />
                 </div>
 
                 <button
                     type="button"
                     onClick={onCreate}
-                    className="flex items-center gap-2 px-6 py-3 bg-black text-white rounded-2xl text-xs font-black uppercase tracking-widest hover:bg-accent transition-all shadow-xl shadow-black/10 active:scale-95 shrink-0"
+                    className="flex items-center gap-2 px-6 py-3 bg-black text-white rounded-2xl text-xs font-black hover:bg-accent hover:text-charcoal transition-all shadow-xl shadow-black/10 active:scale-95 shrink-0"
                 >
                     <Plus className="w-4 h-4" />
-                    Create Notice
+                    공지사항 작성
                 </button>
             </div>
 
             {/* Content Area */}
-            <div className="bg-white rounded-[40px] border border-gray-100 shadow-sm overflow-hidden">
+            <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                         <thead className="bg-gray-50/50 border-b border-gray-100">
                             <tr>
-                                <th className="px-6 py-5 text-xs font-black uppercase tracking-widest text-gray-600">Thumbnail</th>
-                                <th className="px-6 py-5 text-xs font-black uppercase tracking-widest text-gray-600">Notice Info</th>
-                                <th className="px-6 py-5 text-xs font-black uppercase tracking-widest text-gray-600">Period</th>
-                                <th className="px-6 py-5 text-xs font-black uppercase tracking-widest text-gray-600">Status</th>
-                                <th className="px-6 py-5 text-xs font-black uppercase tracking-widest text-gray-600 text-right">Actions</th>
+                                <th className="px-6 py-4 text-xs font-black text-gray-600">썸네일</th>
+                                <th className="px-6 py-4 text-xs font-black text-gray-600">공지 정보</th>
+                                <th className="px-6 py-4 text-xs font-black text-gray-600">게시 기간</th>
+                                <th className="px-6 py-4 text-xs font-black text-gray-600">상태</th>
+                                <th className="px-6 py-4 text-xs font-black text-gray-600 text-right">관리</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-50">
@@ -124,8 +125,8 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
                                 </tr>
                             ) : filteredNotices.length === 0 ? (
                                 <tr>
-                                    <td colSpan={5} className="px-6 py-20 text-center text-gray-600 font-serif italic">
-                                        No notices found.
+                                    <td colSpan={5} className="px-6 py-20 text-center text-gray-600 text-sm">
+                                        등록된 공지사항이 없습니다.
                                     </td>
                                 </tr>
                             ) : (
@@ -156,14 +157,14 @@ export default function AdminNoticeListView({ onEdit, onCreate }: AdminNoticeLis
                                                     {n.images && n.images.length > 0 ? (
                                                         <Image src={n.images[0].url} alt={n.title} fill sizes="48px" className="object-cover" />
                                                     ) : (
-                                                        <div className="w-full h-full flex items-center justify-center text-xs text-gray-600 font-bold uppercase p-1 text-center">No Img</div>
+                                                        <div className="w-full h-full flex items-center justify-center text-[10px] text-gray-600 font-bold p-1 text-center">이미지 없음</div>
                                                     )}
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4">
                                                 <div className="space-y-0.5">
                                                     <p className="font-bold text-gray-900 line-clamp-1">{n.title}</p>
-                                                    <p className="text-xs text-gray-600 font-medium uppercase tracking-tight">Priority: {n.priority}</p>
+                                                    <p className="text-xs text-gray-600 font-medium">우선순위: {n.priority}</p>
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4">

@@ -268,7 +268,7 @@ function AdminDashboardInner({ initialArtworks, initialUsers, stats }: AdminDash
                 }}
             />
 
-            <main className={`flex-1 ml-0 ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'} min-h-screen bg-[#fcfcfc] overflow-y-auto transition-all duration-300 relative`}>
+            <main className={`flex-1 min-w-0 ml-0 ${isCollapsed ? 'lg:ml-20' : 'lg:ml-64'} min-h-screen bg-[#fcfcfc] overflow-y-auto transition-all duration-300 relative`}>
                 {/* 상단 통합 헤더 */}
                 <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-md border-b border-gray-100 px-4 sm:px-8 py-4 sm:py-5 flex items-center justify-between print:hidden">
                     <div className="flex items-center gap-3 sm:gap-4">
@@ -289,8 +289,8 @@ function AdminDashboardInner({ initialArtworks, initialUsers, stats }: AdminDash
                     <div className="flex items-center gap-3 sm:gap-5">
                         <NotificationBell />
                         <div className="hidden sm:flex flex-col items-end">
-                            <span className="text-xs font-black text-black leading-none">MASTER ADMIN</span>
-                            <span className="text-xs text-gray-600 font-bold uppercase tracking-widest mt-1">Status: Online</span>
+                            <span className="text-xs font-black text-black leading-none">최고 관리자</span>
+                            <span className="text-xs text-gray-600 font-bold mt-1">정상 운영 중</span>
                         </div>
                         <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-black flex items-center justify-center text-white text-xs font-black">
                             AF

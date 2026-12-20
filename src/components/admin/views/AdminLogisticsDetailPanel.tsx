@@ -918,7 +918,7 @@ ${companyName} 아트물류 전담팀입니다.
                                     {quote.email}
                                 </a>
                             ) : (
-                                <span className="text-gray-400">미입력</span>
+                                <span className="text-gray-500">미입력</span>
                             )}
                         </div>
                         <div>
@@ -1513,7 +1513,7 @@ ${companyName} 아트물류 전담팀입니다.
                     </div>
                     <div className="flex justify-between sm:block">
                         <span className="text-gray-600 block">확정 총 합계 (VAT 포함)</span>
-                        <span className="font-mono font-black text-base text-[#9e7c38]">
+                        <span className="font-mono font-black text-base text-accent">
                             ₩{liveTotals.totalWithVat.toLocaleString()}
                         </span>
                     </div>
@@ -1583,7 +1583,7 @@ ${companyName} 아트물류 전담팀입니다.
                                 <button
                                     type="button"
                                     onClick={() => setConfirmedDate(quote.desired_schedule_date || '')}
-                                    className="mt-1 text-[11px] font-bold text-[#9e7c38] hover:underline"
+                                    className="mt-1 text-[11px] font-bold text-accent hover:underline"
                                 >
                                     고객 희망일({quote.desired_schedule_date}) 적용
                                 </button>
@@ -1604,7 +1604,7 @@ ${companyName} 아트물류 전담팀입니다.
                                 <button
                                     type="button"
                                     onClick={() => setReturnDate(quote.desired_return_date || '')}
-                                    className="mt-1 text-[11px] font-bold text-[#9e7c38] hover:underline"
+                                    className="mt-1 text-[11px] font-bold text-accent hover:underline"
                                 >
                                     고객 희망일({quote.desired_return_date}) 적용
                                 </button>

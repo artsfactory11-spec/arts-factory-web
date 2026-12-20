@@ -8,6 +8,7 @@ import User from "@/models/User";
 import Inquiry from "@/models/Inquiry";
 import LogisticsQuote from "@/models/LogisticsQuote";
 import { REGION_LABELS, Region, TRIP_TYPE_LABELS, TripType } from "@/lib/logistics-pricing";
+import { ORDER_STATUS_META, LOGISTICS_STATUS_META } from "@/lib/status-meta";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -141,24 +142,6 @@ interface PopulatedLogisticsQuote {
     createdAt: string;
 }
 
-const LOGISTICS_STATUS_LABEL: Record<string, string> = {
-    pending: '접수 대기',
-    reviewing: '검토·실사 중',
-    quoted: '확정 견적 발송',
-    confirmed: '배차 확정',
-    in_transit: '운송·설치 중',
-    completed: '작업 완료',
-    cancelled: '취소',
-};
-
-const ORDER_STATUS_LABEL: Record<string, string> = {
-    pending_deposit: '입금 대기',
-    paid: '결제 완료',
-    shipping: '배송 중',
-    completed: '배송 완료',
-    cancelled: '취소됨',
-};
-
 const SUB_STATUS_LABEL: Record<string, string> = {
     pending_approve: '승인 대기',
     active: '이용 중',
@@ -276,7 +259,7 @@ export default async function MyPage() {
                         {user.role === 'partner' && user.status === 'approved' && (
                             <Link
                                 href="/partner"
-                                className="px-5 py-2.5 rounded-full bg-charcoal text-white text-xs font-bold hover:bg-accent transition-colors"
+                                className="px-5 py-2.5 rounded-full bg-charcoal text-white text-xs font-bold hover:bg-accent hover:text-charcoal transition-colors"
                             >
                                 파트너 대시보드
                             </Link>
@@ -284,7 +267,7 @@ export default async function MyPage() {
                         {user.role === 'admin' && (
                             <Link
                                 href="/admin"
-                                className="px-5 py-2.5 rounded-full bg-black text-white text-xs font-bold hover:bg-accent transition-colors"
+                                className="px-5 py-2.5 rounded-full bg-black text-white text-xs font-bold hover:bg-accent hover:text-charcoal transition-colors"
                             >
                                 관리자 콘솔
                             </Link>
@@ -322,7 +305,7 @@ export default async function MyPage() {
                 <section id="rentals" className="scroll-mt-36">
                     <h2 className="text-2xl font-serif mb-6 flex items-center gap-3">
                         나의 렌탈 구독
-                        <span className="text-xs font-sans font-bold bg-accent text-white px-2.5 py-0.5 rounded-full">
+                        <span className="text-xs font-sans font-bold bg-accent text-charcoal px-2.5 py-0.5 rounded-full tabular-nums">
                             {subscriptions.length}
                         </span>
                     </h2>
@@ -457,14 +440,8 @@ export default async function MyPage() {
                                                         <span className="text-xs font-mono font-bold text-gray-600">
                                                             {order.order_number || `#${order._id.toString().substring(0, 8)}`}
                                                         </span>
-                                                        <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                                                            order.status === 'cancelled'
-                                                                ? 'bg-red-50 text-red-600'
-                                                                : order.status === 'completed' || order.status === 'paid'
-                                                                ? 'bg-emerald-50 text-emerald-700'
-                                                                : 'bg-gray-100 text-gray-800'
-                                                        }`}>
-                                                            {ORDER_STATUS_LABEL[order.status] || order.status}
+                                                        <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${ORDER_STATUS_META[order.status]?.badgeClass || 'bg-gray-100 text-gray-800'}`}>
+                                                            {ORDER_STATUS_META[order.status]?.label || order.status}
                                                         </span>
                                                         {firstItem?.type === 'rental' && (
                                                             <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-accent/15 text-accent">
@@ -511,7 +488,7 @@ export default async function MyPage() {
                                             <div className="flex flex-wrap items-center gap-6 lg:text-right">
                                                 <div>
                                                     <span className="text-xs font-bold text-gray-500 block mb-0.5">주문 금액</span>
-                                                    <span className="font-serif text-xl font-bold text-charcoal">₩ {order.total_amount.toLocaleString()}</span>
+                                                    <span className="font-serif text-xl font-bold text-charcoal tabular-nums">₩ {order.total_amount.toLocaleString()}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -600,7 +577,7 @@ export default async function MyPage() {
                                     {inq.admin_reply && (
                                         <div className="mt-3 p-4 rounded-xl bg-[#F4F1EE]/70 border border-[#C5A059]/30 space-y-1.5">
                                             <div className="flex items-center justify-between text-xs">
-                                                <span className="font-bold text-[#9e7c38]">관리자 답변</span>
+                                                <span className="font-bold text-accent">관리자 답변</span>
                                                 {inq.replied_at && (
                                                     <span className="text-gray-500">
                                                         {new Date(inq.replied_at).toLocaleString('ko-KR')}
@@ -654,8 +631,8 @@ export default async function MyPage() {
                                                     <span className="text-xs font-mono font-bold text-gray-700">
                                                         {lq.quote_number}
                                                     </span>
-                                                    <span className="text-xs font-bold bg-gray-100 px-2.5 py-0.5 rounded-full text-gray-800">
-                                                        {LOGISTICS_STATUS_LABEL[lq.status] || lq.status}
+                                                    <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${LOGISTICS_STATUS_META[lq.status]?.badgeClass || 'bg-gray-100 text-gray-800'}`}>
+                                                        {LOGISTICS_STATUS_META[lq.status]?.label || lq.status}
                                                     </span>
                                                 </div>
                                                 <p className="font-bold text-base text-black">
@@ -681,7 +658,7 @@ export default async function MyPage() {
                                                             ? '예상 견적 (VAT 포함)'
                                                             : '견적 안내'}
                                                     </span>
-                                                    <span className="font-serif text-xl font-bold text-black">
+                                                    <span className="font-serif text-xl font-bold text-black tabular-nums">
                                                         {displayTotal > 0 ? `₩${displayTotal.toLocaleString()}` : '실사·상담 후 산출'}
                                                     </span>
                                                 </div>
@@ -697,7 +674,7 @@ export default async function MyPage() {
                                                       (lq.status === 'quoted' || lq.status === 'confirmed') ? (
                                                         <Link
                                                             href={`/logistics/sign/${lq.sign_token}`}
-                                                            className="px-4 py-2 rounded-full text-xs font-bold bg-black text-white hover:bg-accent transition-colors"
+                                                            className="px-4 py-2 rounded-full text-xs font-bold bg-black text-white hover:bg-accent hover:text-charcoal transition-colors"
                                                         >
                                                             전자계약서 확인 및 서명
                                                         </Link>
@@ -713,7 +690,7 @@ export default async function MyPage() {
                                         {lq.admin_reply && (
                                             <div className="p-4 rounded-xl bg-[#F4F1EE]/70 border border-[#C5A059]/30 space-y-1.5">
                                                 <div className="flex items-center justify-between text-xs">
-                                                    <span className="font-bold text-[#9e7c38]">
+                                                    <span className="font-bold text-accent">
                                                         담당자 답변
                                                     </span>
                                                     {lq.replied_at && (

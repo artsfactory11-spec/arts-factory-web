@@ -336,7 +336,7 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
 
                 {/* Right Column: Edit Form */}
                 <div className="lg:col-span-2 space-y-6">
-                    <div className="bg-white p-10 rounded-3xl border border-gray-100 shadow-sm">
+                    <div className="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
                         <div className="flex items-center justify-between mb-10">
                             <h3 className="text-2xl font-bold text-gray-900 tracking-tight">{isEdit ? '작가 정보 수정' : '작가 상세 정보'}</h3>
                             <button
@@ -426,7 +426,7 @@ const AdminArtistRegisterView = ({ onSuccess, onBack, initialData, isEdit = fals
                         </div>
                     </div>
 
-                    <div className="bg-white p-10 rounded-3xl border border-gray-100 shadow-sm">
+                    <div className="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
                         <h3 className="text-xl font-bold text-gray-900 mb-8 tracking-tight">온라인 링크 설정</h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div className="flex items-center gap-4 group">

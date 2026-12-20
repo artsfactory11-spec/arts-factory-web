@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { lookupGuestOrder, cancelGuestPendingOrder } from '@/app/actions/order';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
+import { ORDER_STATUS_META } from '@/lib/status-meta';
 import { Search, Copy, Check, Truck, XCircle, Package } from 'lucide-react';
 
 interface TrackedOrder {
@@ -39,14 +40,6 @@ interface TrackedOrder {
     }[];
     createdAt: string;
 }
-
-const ORDER_STATUS_LABEL: Record<string, string> = {
-    pending_deposit: '입금 대기',
-    paid: '결제 완료',
-    shipping: '배송 중',
-    completed: '배송 완료',
-    cancelled: '취소됨',
-};
 
 function OrderTrackContent() {
     const searchParams = useSearchParams();
@@ -198,15 +191,9 @@ function OrderTrackContent() {
                                 <div className="flex items-center gap-2 mb-1">
                                     <span className="font-mono text-xs font-bold text-gray-600">{order.order_number}</span>
                                     <span
-                                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                                            order.status === 'pending_deposit'
-                                                ? 'bg-amber-100 text-amber-800'
-                                                : order.status === 'cancelled'
-                                                ? 'bg-gray-100 text-gray-600'
-                                                : 'bg-emerald-100 text-emerald-800'
-                                        }`}
+                                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${ORDER_STATUS_META[order.status]?.badgeClass || 'bg-gray-100 text-gray-800'}`}
                                     >
-                                        {ORDER_STATUS_LABEL[order.status] || order.status}
+                                        {ORDER_STATUS_META[order.status]?.label || order.status}
                                     </span>
                                 </div>
                                 <p className="text-xs text-gray-500">
@@ -215,7 +202,7 @@ function OrderTrackContent() {
                             </div>
                             <div className="text-right">
                                 <span className="text-xs text-gray-500 block">총 결제 예정 금액</span>
-                                <span className="text-2xl font-serif font-bold text-charcoal">
+                                <span className="text-2xl font-serif font-bold text-charcoal tabular-nums">
                                     ₩ {order.total_amount.toLocaleString()}
                                 </span>
                             </div>

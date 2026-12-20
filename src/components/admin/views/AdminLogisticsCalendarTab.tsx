@@ -293,7 +293,7 @@ export default function AdminLogisticsCalendarTab({
                                             {day}
                                         </span>
                                         {dayEvents.length > 0 && (
-                                            <span className="text-[10px] font-bold text-gray-400">
+                                            <span className="text-[10px] font-bold text-gray-500">
                                                 {dayEvents.length}건
                                             </span>
                                         )}

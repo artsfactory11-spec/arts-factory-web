@@ -124,7 +124,7 @@ export default function SignaturePad({ onSign, disabled = false }: SignaturePadP
         <div className="space-y-2.5">
             <div className="relative rounded-2xl border-2 border-dashed border-gray-300 bg-white overflow-hidden">
                 {isEmpty && (
-                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs sm:text-sm font-medium text-gray-400">
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs sm:text-sm font-medium text-gray-500">
                         여기에 마우스 또는 손가락으로 정자 서명해 주세요
                     </div>
                 )}

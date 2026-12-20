@@ -27,9 +27,9 @@ interface AnalyticsChartProps {
 export default function AnalyticsChart({ data, loading = false }: AnalyticsChartProps) {
     if (loading) {
         return (
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-10">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 sm:gap-8">
                 {[0, 1].map((idx) => (
-                    <div key={idx} className="bg-white p-10 rounded-[40px] border border-gray-100 shadow-sm h-[420px] animate-pulse">
+                    <div key={idx} className="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm h-[420px] animate-pulse">
                         <div className="h-4 w-32 bg-gray-100 rounded mb-3" />
                         <div className="h-3 w-48 bg-gray-100 rounded mb-8" />
                         <div className="h-[280px] bg-gray-50 rounded-2xl" />
@@ -40,17 +40,17 @@ export default function AnalyticsChart({ data, loading = false }: AnalyticsChart
     }
 
     return (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-10">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 sm:gap-8">
             {/* Inquiry Trend Chart */}
-            <div className="bg-white p-10 rounded-[40px] border border-gray-100 shadow-sm space-y-8">
-                <div className="flex items-center justify-between">
+            <div className="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="space-y-1">
-                        <h3 className="text-sm font-black uppercase tracking-widest text-black">Inquiry Trends</h3>
-                        <p className="text-xs text-gray-600 uppercase font-bold tracking-tighter">최근 7일 실DB 문의 접수 추이</p>
+                        <h3 className="text-sm font-black text-black">문의 접수 추이</h3>
+                        <p className="text-xs text-gray-600 font-bold">최근 7일 실DB 문의 접수 추이</p>
                     </div>
                     <div className="flex items-center gap-2">
                         <div className="w-2 h-2 rounded-full bg-black" />
-                        <span className="text-xs font-black uppercase tracking-widest text-gray-600">Last 7 Days</span>
+                        <span className="text-xs font-black text-gray-600">최근 7일</span>
                     </div>
                 </div>
 
@@ -87,20 +87,20 @@ export default function AnalyticsChart({ data, loading = false }: AnalyticsChart
             </div>
 
             {/* Artwork Registration Chart */}
-            <div className="bg-white p-10 rounded-[40px] border border-gray-100 shadow-sm space-y-8">
-                <div className="flex items-center justify-between">
+            <div className="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="space-y-1">
-                        <h3 className="text-sm font-black uppercase tracking-widest text-black">Activity Overview</h3>
-                        <p className="text-xs text-gray-600 uppercase font-bold tracking-tighter">작품 등록 vs 고객 문의 (최근 7일)</p>
+                        <h3 className="text-sm font-black text-black">활동 현황 요약</h3>
+                        <p className="text-xs text-gray-600 font-bold">작품 등록 vs 고객 문의 (최근 7일)</p>
                     </div>
                     <div className="flex gap-4">
                         <div className="flex items-center gap-2">
                             <div className="w-2 h-2 rounded-full bg-accent" />
-                            <span className="text-xs font-black uppercase tracking-widest text-gray-600">Artworks</span>
+                            <span className="text-xs font-black text-gray-600">작품 등록</span>
                         </div>
                         <div className="flex items-center gap-2">
                             <div className="w-2 h-2 rounded-full bg-black" />
-                            <span className="text-xs font-black uppercase tracking-widest text-gray-600">Inquiries</span>
+                            <span className="text-xs font-black text-gray-600">고객 문의</span>
                         </div>
                     </div>
                 </div>

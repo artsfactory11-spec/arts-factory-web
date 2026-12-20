@@ -131,11 +131,12 @@ export default function NoticeModal({ initialNotices }: NoticeModalProps) {
                                         src={currentNotice.images[0].url}
                                         alt={currentNotice.title}
                                         fill
+                                        sizes="(max-width: 640px) 100vw, 400px"
                                         className="object-cover group-hover:scale-105 transition-transform duration-700"
                                     />
                                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
                                     <div className="absolute bottom-8 left-8 right-8">
-                                        <span className="text-xs font-black tracking-[0.2em] text-accent mb-2 block">공지사항</span>
+                                        <span className="text-xs font-black tracking-[0.2em] text-[#D4B06A] mb-2 block">공지사항</span>
                                         <h2 className="text-2xl font-serif text-white leading-tight">
                                             {currentNotice.title}
                                         </h2>

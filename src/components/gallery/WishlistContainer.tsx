@@ -198,6 +198,7 @@ export default function WishlistContainer({
                                                     src={item.firebase_image_url}
                                                     alt={item.title}
                                                     fill
+                                                    sizes="(max-width: 640px) 100vw, 160px"
                                                     className="object-contain group-hover:scale-105 transition-transform duration-500"
                                                 />
                                             </div>

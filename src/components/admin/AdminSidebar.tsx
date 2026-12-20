@@ -197,8 +197,8 @@ const AdminSidebar = ({
                             </span>
                             <div className="flex items-center gap-2 mt-2">
                                 <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                                <span className="text-xs text-gray-600 font-black uppercase tracking-[0.2em]">
-                                    Management
+                                <span className="text-xs text-gray-600 font-black tracking-wider">
+                                    운영 콘솔
                                 </span>
                             </div>
                         </div>
@@ -256,7 +256,7 @@ const AdminSidebar = ({
 
                     <div className="pt-6 pb-2">
                         <div className="h-px bg-gray-100 mx-4 mb-4" />
-                        <Link href="/" className="group block" title={effectiveCollapsed ? 'Public Site' : undefined}>
+                        <Link href="/" className="group block" title={effectiveCollapsed ? '공개 사이트' : undefined}>
                             <div
                                 className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all hover:bg-gray-100 ${
                                     effectiveCollapsed ? 'lg:justify-center' : ''

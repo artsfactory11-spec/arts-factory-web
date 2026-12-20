@@ -107,7 +107,7 @@ export default function ArtistDirectoryClient({ artists }: { artists: ArtistItem
                             setQuery('');
                             setSelectedSpecialty('전체');
                         }}
-                        className="px-6 py-2.5 bg-black text-white rounded-full text-xs font-bold hover:bg-accent transition-colors"
+                        className="px-6 py-2.5 bg-black text-white rounded-full text-xs font-bold hover:bg-accent hover:text-charcoal transition-colors"
                     >
                         검색 초기화
                     </button>

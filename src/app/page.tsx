@@ -45,13 +45,13 @@ async function HeroStats() {
   return (
     <div className="flex gap-8 lg:gap-12 mt-4">
       <div className="flex flex-col">
-        <span className="text-3xl lg:text-5xl font-serif font-light tracking-tighter">
+        <span className="text-3xl lg:text-5xl font-serif font-light tracking-tighter tabular-nums">
           {artworkCount.toLocaleString()}+
         </span>
         <span className="text-xs lg:text-sm font-bold text-gray-600 tracking-wider mt-1.5">엄선된 작품들</span>
       </div>
       <div className="flex flex-col">
-        <span className="text-3xl lg:text-5xl font-serif font-light tracking-tighter">
+        <span className="text-3xl lg:text-5xl font-serif font-light tracking-tighter tabular-nums">
           {artistCount.toLocaleString()}+
         </span>
         <span className="text-xs lg:text-sm font-bold text-gray-600 tracking-wider mt-1.5">활동 작가군</span>
@@ -393,7 +393,7 @@ async function MagazineSection() {
             <RevealSection key={mag._id.toString()} delay={i * 0.2}>
               <div className={`group space-y-8 ${i % 2 !== 0 ? 'lg:mt-16' : ''}`}>
                 <Link href={`/magazine/${mag._id.toString()}`} className="block aspect-[4/3] bg-gray-50 rounded-3xl lg:rounded-[40px] overflow-hidden relative shadow-lg">
-                  <Image src={mag.thumbnail_url} alt={mag.title} fill className="object-cover group-hover:scale-105 transition-transform duration-1000" />
+                  <Image src={mag.thumbnail_url} alt={mag.title} fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-cover group-hover:scale-105 transition-transform duration-1000" />
                   <div className="absolute top-6 left-6">
                     <span className="px-5 py-2 bg-white/90 backdrop-blur-md rounded-full text-xs font-bold uppercase tracking-wider">{mag.category}</span>
                   </div>
@@ -471,7 +471,7 @@ export default async function Home() {
             <div className="flex flex-wrap items-center gap-3.5 pt-2">
               <Link
                 href="/gallery"
-                className="group relative inline-flex items-center gap-4 px-8 py-4 bg-charcoal text-white rounded-full text-sm font-bold tracking-wide hover:bg-accent transition-all duration-500 shadow-[0_16px_32px_rgba(0,0,0,0.14)]"
+                className="group relative inline-flex items-center gap-4 px-8 py-4 bg-charcoal text-white rounded-full text-sm font-bold tracking-wide hover:bg-accent hover:text-charcoal transition-all duration-500 shadow-[0_16px_32px_rgba(0,0,0,0.14)]"
               >
                 <span>작품 탐색하기</span>
                 <ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />

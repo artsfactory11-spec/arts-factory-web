@@ -469,12 +469,12 @@ export default function ArtworkItemCard({
                             {photos.length < 3 ? (
                                 <>
                                     <label
-                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold cursor-pointer transition-colors ${
+                                        className={`group inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-white text-xs font-bold cursor-pointer transition-colors ${
                                             uploading ? 'opacity-60 pointer-events-none' : ''
                                         }`}
                                         title="모바일에서 카메라를 바로 실행해 촬영하며 WebP로 자동 압축됩니다"
                                     >
-                                        <Camera className="w-3.5 h-3.5 text-[#C5A059]" />
+                                        <Camera className="w-3.5 h-3.5 text-[#C5A059] group-hover:text-[#121212] transition-colors" />
                                         {uploading ? uploadProgressText || '압축 중...' : '사진 촬영'}
                                         <input
                                             type="file"

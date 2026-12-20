@@ -85,8 +85,8 @@ export default function PrintableQuoteDocument({
 
     return (
         <div className="space-y-6">
-            <div id="printable-quote" className="p-8 border border-gray-300 rounded-2xl bg-white text-black space-y-6 font-sans">
-                <div className="flex justify-between items-start border-b-2 border-black pb-4">
+            <div id="printable-quote" className="p-3 sm:p-8 border border-gray-300 rounded-2xl bg-white text-black space-y-6 font-sans">
+                <div className="flex flex-col sm:flex-row print:flex-row justify-between items-start gap-3 border-b-2 border-black pb-4">
                     <div>
                         <h2 className="text-2xl font-serif font-black tracking-tight">
                             {isFinalized ? '미 술 품  물 류  확 정  견 적 서' : '미 술 품  물 류  예 상  견 적 서'}
@@ -228,7 +228,8 @@ export default function PrintableQuoteDocument({
                         <h3 className="font-bold text-gray-800 text-sm">2. 운송 및 작업 견적 내역</h3>
                         <span className="text-gray-600">특수차량, 인건비, 포장·설치 및 보험료</span>
                     </div>
-                    <table className="w-full text-xs border-collapse border border-gray-200">
+                    <div className="overflow-x-auto">
+                    <table className="w-full min-w-[520px] text-xs border-collapse border border-gray-200">
                         <thead>
                             <tr className="bg-gray-100 text-gray-700">
                                 <th className="border border-gray-200 p-2 text-center">항목</th>
@@ -327,6 +328,7 @@ export default function PrintableQuoteDocument({
                             </tr>
                         </tfoot>
                     </table>
+                    </div>
                 </div>
 
                 <div className="pt-4 border-t border-gray-200 space-y-4">
@@ -335,7 +337,7 @@ export default function PrintableQuoteDocument({
                         <strong>{settings?.companyName || '(주)아츠팩토리'} (직인생략)</strong>
                     </p>
                     {contractSignature?.signatureDataUrl && (
-                        <div className="flex items-center justify-between gap-4 p-4 rounded-xl border border-gray-300 bg-gray-50/70">
+                        <div className="flex flex-col sm:flex-row print:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 p-4 rounded-xl border border-gray-300 bg-gray-50/70">
                             <div className="text-xs space-y-1">
                                 <p className="font-bold text-black">전자계약 체결 확인 (고객 자필 서명)</p>
                                 <p className="text-gray-700">

@@ -477,7 +477,7 @@ export default function GalleryContainer({
                                 setPage(1);
                                 syncUrl(filter, '', 1, limit, false);
                             }}
-                            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-charcoal text-white rounded-full text-xs font-bold hover:bg-accent transition-colors"
+                            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-charcoal text-white rounded-full text-xs font-bold hover:bg-accent hover:text-charcoal transition-colors"
                         >
                             검색: &ldquo;{debouncedSearch.trim()}&rdquo;
                             <X size={13} />
@@ -543,7 +543,7 @@ export default function GalleryContainer({
                     <button
                         type="button"
                         onClick={resetFilters}
-                        className="px-8 py-3.5 bg-charcoal text-white rounded-full text-xs font-bold hover:bg-accent transition-colors"
+                        className="px-8 py-3.5 bg-charcoal text-white rounded-full text-xs font-bold hover:bg-accent hover:text-charcoal transition-colors"
                     >
                         필터 초기화
                     </button>
@@ -578,7 +578,7 @@ export default function GalleryContainer({
 
                     {/* 모바일 컴팩트 표시 */}
                     <span className="sm:hidden px-4 text-sm font-bold text-charcoal">
-                        {pagination.currentPage} <span className="text-gray-400">/ {pagination.totalPages}</span>
+                        {pagination.currentPage} <span className="text-gray-500">/ {pagination.totalPages}</span>
                     </span>
 
                     {/* 태블릿·데스크톱 페이지 번호 */}

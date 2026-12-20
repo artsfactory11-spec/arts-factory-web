@@ -96,6 +96,7 @@ export default async function ArtistPortfolioPage({ params }: Props) {
                                     src={artist.avatar_url}
                                     alt={`${artist.name} 작가 프로필`}
                                     fill
+                                    sizes="(max-width: 640px) 224px, (max-width: 1024px) 256px, 288px"
                                     className="object-cover"
                                 />
                             ) : (

@@ -123,6 +123,7 @@ export default async function MagazineDetailPage({ params }: Props) {
                         src={magazine.thumbnail_url}
                         alt={magazine.title}
                         fill
+                        sizes="(max-width: 1280px) 100vw, 1280px"
                         className="object-cover"
                         priority
                         placeholder="blur"

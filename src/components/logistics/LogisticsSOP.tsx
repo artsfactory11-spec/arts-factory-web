@@ -82,7 +82,7 @@ export default function LogisticsSOP() {
                                         <span className="text-3xl font-serif font-bold text-[#C5A059]">
                                             {step.num}
                                         </span>
-                                        <div className="w-10 h-10 rounded-xl bg-white border border-[#121212]/10 flex items-center justify-center text-[#121212] group-hover:bg-[#121212] group-hover:text-[#C5A059] transition-colors">
+                                        <div className="w-10 h-10 rounded-xl bg-white border border-[#121212]/10 flex items-center justify-center text-[#121212] group-hover:bg-[#121212] group-hover:text-[#D4B06A] transition-colors">
                                             <Icon className="w-5 h-5" />
                                         </div>
                                     </div>

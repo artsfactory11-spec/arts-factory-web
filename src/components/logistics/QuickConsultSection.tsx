@@ -238,7 +238,7 @@ export default function QuickConsultSection({
                         </h3>
                         {quoteNumber && (
                             <div className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-white border border-[#C5A059]/40 text-xs font-mono font-bold text-[#121212]">
-                                접수번호: <span className="text-[#9e7c38]">{quoteNumber}</span>
+                                접수번호: <span className="text-accent">{quoteNumber}</span>
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -247,7 +247,7 @@ export default function QuickConsultSection({
                                             setTimeout(() => setCopiedQuoteNo(false), 2000);
                                         }).catch(() => {});
                                     }}
-                                    className="ml-1 inline-flex items-center gap-0.5 text-[#121212] hover:text-[#9e7c38]"
+                                    className="ml-1 inline-flex items-center gap-0.5 text-[#121212] hover:text-accent"
                                     aria-label="접수번호 복사"
                                 >
                                     {copiedQuoteNo ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
@@ -546,12 +546,12 @@ export default function QuickConsultSection({
                                     {photos.length < 5 ? (
                                         <>
                                             <label
-                                                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-xs font-bold text-white cursor-pointer transition-colors ${
+                                                className={`group inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#121212] hover:bg-[#C5A059] hover:text-[#121212] text-xs font-bold text-white cursor-pointer transition-colors ${
                                                     uploading ? 'opacity-60 pointer-events-none' : ''
                                                 }`}
                                                 title="모바일에서 카메라를 바로 실행해 촬영하며, 웹 규격(WebP)으로 자동 압축됩니다"
                                             >
-                                                <Camera className="w-4 h-4 text-[#C5A059]" />
+                                                <Camera className="w-4 h-4 text-[#C5A059] group-hover:text-[#121212] transition-colors" />
                                                 {uploading ? uploadProgressText || 'WebP 압축 중...' : '사진 촬영'}
                                                 <input
                                                     type="file"
@@ -642,7 +642,7 @@ export default function QuickConsultSection({
                                     <Link href="/privacy" target="_blank" className="underline font-bold text-[#121212]">
                                         개인정보처리방침
                                     </Link>
-                                    에 따른 연락처·소속·첨부 사진 수집 및 이용에 동의합니다. <strong className="text-[#9e7c38]">(필수)</strong>
+                                    에 따른 연락처·소속·첨부 사진 수집 및 이용에 동의합니다. <strong className="text-accent">(필수)</strong>
                                 </span>
                             </label>
                             {!agreedPrivacy && (

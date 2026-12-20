@@ -222,7 +222,7 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
                 {/* Thumbnail Upload Zone */}
                 <div
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full aspect-[21/9] bg-gray-50 rounded-[40px] border-2 border-dashed border-gray-100 flex flex-col items-center justify-center cursor-pointer hover:bg-white hover:border-black/10 transition-all overflow-hidden relative group"
+                    className="w-full aspect-[21/9] bg-gray-50 rounded-3xl border-2 border-dashed border-gray-100 flex flex-col items-center justify-center cursor-pointer hover:bg-white hover:border-black/10 transition-all overflow-hidden relative group"
                 >
                     {thumbnailPreview ? (
                         <>
@@ -256,7 +256,7 @@ export default function AdminMagazineEditorView({ initialData, onBack, onSuccess
                     />
                 </div>
 
-                <div className="bg-white p-10 rounded-[40px] border border-gray-100 shadow-sm space-y-8">
+                <div className="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm space-y-6 sm:space-y-8">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                         <div className="space-y-2.5">
                             <label htmlFor="category" className="text-sm font-bold text-gray-900 ml-1">카테고리 설정</label>

@@ -183,13 +183,13 @@ const ArtistInquiryModal = ({ isOpen, onClose, artistId, artistName }: ArtistInq
                                         <X className="w-6 h-6" />
                                     </button>
                                     <span className="text-xs font-black tracking-[0.25em] text-gray-600 uppercase mb-3 block">
-                                        ARTIST INQUIRY
+                                        작가 문의
                                     </span>
                                     <h2 id="artist-inquiry-title" className="text-3xl sm:text-4xl font-black tracking-tighter text-black mb-2">
                                         작가 협업/섭외 문의
                                     </h2>
                                     <p className="text-gray-600 font-light text-sm">
-                                        Artist: <span className="text-black font-medium">{artistName}</span>
+                                        대상 작가: <span className="text-black font-medium">{artistName}</span>
                                     </p>
                                 </div>
 

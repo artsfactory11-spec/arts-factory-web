@@ -349,7 +349,7 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
                         </div>
                         {quote.admin_reply && (
                             <div className="p-3.5 rounded-2xl bg-[#F4F1EE] text-xs text-gray-800 whitespace-pre-wrap leading-relaxed">
-                                <span className="font-bold text-[#9e7c38] block mb-1">담당자 안내사항</span>
+                                <span className="font-bold text-accent block mb-1">담당자 안내사항</span>
                                 {quote.admin_reply}
                             </div>
                         )}

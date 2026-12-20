@@ -23,10 +23,10 @@ export default function NoticeListView({ notices, onSelect }: NoticeListViewProp
                 <button
                     key={notice._id}
                     onClick={() => notice._id && onSelect(notice._id)}
-                    className="w-full text-left group bg-white p-8 rounded-[32px] border border-gray-100 hover:border-black transition-all duration-500 hover:shadow-2xl hover:shadow-black/5"
+                    className="w-full text-left group bg-white p-5 sm:p-8 rounded-2xl sm:rounded-3xl border border-gray-100 hover:border-black transition-all duration-500 hover:shadow-2xl hover:shadow-black/5"
                 >
-                    <div className="flex items-center justify-between">
-                        <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-4">
+                        <div className="space-y-3 min-w-0 flex-1 pr-2">
                             <div className="flex items-center gap-4">
                                 <span className="px-3 py-1 bg-gray-900 text-white text-xs font-bold rounded-full">
                                     공지
@@ -43,7 +43,7 @@ export default function NoticeListView({ notices, onSelect }: NoticeListViewProp
                                 {notice.content}
                             </p>
                         </div>
-                        <div className="w-12 h-12 rounded-full border border-gray-100 flex items-center justify-center group-hover:bg-black group-hover:text-white transition-all duration-500">
+                        <div className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded-full border border-gray-100 flex items-center justify-center group-hover:bg-black group-hover:text-white transition-all duration-500">
                             <ChevronRight className="w-5 h-5 group-hover:translate-x-0.5 transition-transform" />
                         </div>
                     </div>

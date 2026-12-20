@@ -262,7 +262,7 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                                     title="시작 날짜"
                                     value={formData.startDate}
                                     onChange={(e) => setFormData(prev => ({ ...prev, startDate: e.target.value }))}
-                                    className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-xs font-bold text-white focus:ring-1 focus:ring-accent transition-all outline-none"
+                                    className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-xs font-bold text-white [color-scheme:dark] focus:ring-1 focus:ring-accent transition-all outline-none"
                                 />
                             </div>
                             <div className="space-y-2">
@@ -273,7 +273,7 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                                     title="종료 날짜"
                                     value={formData.endDate}
                                     onChange={(e) => setFormData(prev => ({ ...prev, endDate: e.target.value }))}
-                                    className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-xs font-bold text-white focus:ring-1 focus:ring-accent transition-all outline-none"
+                                    className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-xs font-bold text-white [color-scheme:dark] focus:ring-1 focus:ring-accent transition-all outline-none"
                                 />
                             </div>
                             <div className="pt-4 border-t border-white/10 space-y-4">
@@ -306,9 +306,9 @@ export default function AdminNoticeEditorView({ initialData, onBack, onSuccess }
                         </div>
                     </div>
 
-                    <div className="bg-blue-50/50 rounded-[30px] p-6 border border-blue-100 flex gap-4">
-                        <AlertCircle className="w-5 h-5 text-blue-500 shrink-0" />
-                        <p className="text-sm text-blue-800 leading-relaxed font-medium">
+                    <div className="bg-[#F4F1EE] rounded-3xl p-6 border border-gray-200 flex gap-4">
+                        <AlertCircle className="w-5 h-5 text-accent shrink-0" />
+                        <p className="text-sm text-gray-800 leading-relaxed font-medium">
                             공지사항은 설정된 기간 동안만 홈페이지 모달 형식으로 자동 노출됩니다. 이미지가 없는 경우 텍스트 요약본이 노출됩니다.
                         </p>
                     </div>

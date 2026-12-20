@@ -9,7 +9,7 @@ export default function TaxBenefits() {
             {/* 제목 영역 */}
             <div className="text-center mb-10 space-y-2">
                 <h3 className="text-xl sm:text-2xl lg:text-3xl font-black text-black tracking-tight leading-snug">
-                    비용처리로 줄이는 세금: <span className="text-[#A36B5E]">법인</span> vs <span className="text-[#64997D]">개인</span> 사업자 절세 비교
+                    비용처리로 줄이는 세금: <span className="text-[#8E4F43]">법인</span> vs <span className="text-[#2F6F52]">개인</span> 사업자 절세 비교
                 </h3>
                 <p className="text-xs sm:text-sm text-gray-600">
                     미술품 렌탈료는 전액 경비 처리, 구매 시 점당 1,000만 원 이하 손비 처리가 가능합니다.
@@ -42,12 +42,12 @@ export default function TaxBenefits() {
 
                         <div className="grid grid-cols-2 gap-3 w-full max-w-xs mt-5">
                             <div className="bg-white border border-[#C6A68F]/40 p-3 rounded-2xl shadow-sm text-center">
-                                <span className="block text-[11px] font-bold text-[#A36B5E]">최대 절세 효과</span>
-                                <span className="text-xl font-black text-[#A36B5E]">34%</span>
+                                <span className="block text-[11px] font-bold text-[#8E4F43]">최대 절세 효과</span>
+                                <span className="text-xl font-black text-[#8E4F43] tabular-nums">34%</span>
                             </div>
                             <div className="bg-[#1e3a8a] p-3 rounded-2xl shadow-sm text-center text-white">
                                 <span className="block text-[11px] font-bold text-white/80">실제 부담</span>
-                                <span className="text-xl font-black">66%</span>
+                                <span className="text-xl font-black tabular-nums">66%</span>
                             </div>
                         </div>
                     </div>
@@ -58,7 +58,7 @@ export default function TaxBenefits() {
                             <Scale className="w-8 h-8 text-gray-500" />
                         </div>
 
-                        <div className="w-full bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                        <div className="w-full bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
                             <div className="bg-gray-100 py-2.5 px-2 text-center font-bold text-xs text-gray-700">
                                 사업자 유형별 비교
                             </div>
@@ -67,19 +67,19 @@ export default function TaxBenefits() {
                                     <tr className="border-b border-gray-100 font-black text-xs text-gray-600">
                                         <th className="py-2 px-1 border-r border-gray-100">구분</th>
                                         <th className="py-2 px-1 border-r border-gray-100 bg-[#1e3a8a]/[0.03] text-[#1e3a8a]">법인</th>
-                                        <th className="py-2 px-1 bg-[#d97706]/[0.03] text-[#d97706]">개인</th>
+                                        <th className="py-2 px-1 bg-[#B45309]/[0.03] text-[#B45309]">개인</th>
                                     </tr>
                                 </thead>
                                 <tbody className="font-bold">
                                     <tr className="border-b border-gray-100">
                                         <td className="py-2.5 px-2 text-center text-gray-700 font-medium">절세 효과</td>
-                                        <td className="py-2.5 px-1 text-center text-[#1e3a8a]">최대 34%</td>
-                                        <td className="py-2.5 px-1 text-center text-[#d97706]">최대 51%</td>
+                                        <td className="py-2.5 px-1 text-center text-[#1e3a8a] tabular-nums">최대 34%</td>
+                                        <td className="py-2.5 px-1 text-center text-[#B45309] tabular-nums">최대 51%</td>
                                     </tr>
                                     <tr className="border-b border-gray-100">
                                         <td className="py-2.5 px-2 text-center text-gray-700 font-medium">실제 부담</td>
-                                        <td className="py-2.5 px-1 text-center">66%</td>
-                                        <td className="py-2.5 px-1 text-center">49%</td>
+                                        <td className="py-2.5 px-1 text-center tabular-nums">66%</td>
+                                        <td className="py-2.5 px-1 text-center tabular-nums">49%</td>
                                     </tr>
                                     <tr>
                                         <td className="py-2.5 px-2 text-center text-gray-700 font-medium">관련 세목</td>
@@ -98,7 +98,7 @@ export default function TaxBenefits() {
                     {/* 우측: 개인사업자 구조 */}
                     <div className="lg:col-span-4 flex flex-col items-center">
                         <h4 className="text-base sm:text-lg font-bold text-center mb-6 leading-snug">
-                            <span className="text-[#d97706] block">개인사업자의</span>
+                            <span className="text-[#B45309] block">개인사업자의</span>
                             절세 및 실제 부담 비중
                         </h4>
 
@@ -109,20 +109,20 @@ export default function TaxBenefits() {
                             </svg>
                             <div className="absolute inset-0 flex items-center justify-center">
                                 <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center">
-                                    <User className="w-8 h-8 text-[#d97706] mb-1" />
+                                    <User className="w-8 h-8 text-[#B45309] mb-1" />
                                     <span className="text-[11px] font-black bg-gray-100 px-2 py-0.5 rounded">개인</span>
                                 </div>
                             </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3 w-full max-w-xs mt-5">
-                            <div className="bg-white border border-[#d97706]/40 p-3 rounded-2xl shadow-sm text-center">
-                                <span className="block text-[11px] font-bold text-[#d97706]">최대 절세 효과</span>
-                                <span className="text-xl font-black text-[#d97706]">51%</span>
+                            <div className="bg-white border border-[#B45309]/40 p-3 rounded-2xl shadow-sm text-center">
+                                <span className="block text-[11px] font-bold text-[#B45309]">최대 절세 효과</span>
+                                <span className="text-xl font-black text-[#B45309] tabular-nums">51%</span>
                             </div>
                             <div className="bg-[#9a3412] p-3 rounded-2xl shadow-sm text-center text-white">
                                 <span className="block text-[11px] font-bold text-white/80">실제 부담</span>
-                                <span className="text-xl font-black">49%</span>
+                                <span className="text-xl font-black tabular-nums">49%</span>
                             </div>
                         </div>
                     </div>

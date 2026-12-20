@@ -64,7 +64,7 @@ export default function TrustBadges() {
                                 className="bg-[#F4F1EE]/60 hover:bg-[#F4F1EE] p-8 rounded-3xl border border-[#121212]/5 transition-all duration-300 flex flex-col justify-between group hover:shadow-xl hover:shadow-[#121212]/5"
                             >
                                 <div>
-                                    <div className="w-14 h-14 rounded-2xl bg-white border border-[#121212]/10 flex items-center justify-center mb-6 text-[#C5A059] group-hover:bg-[#121212] group-hover:text-[#C5A059] transition-colors duration-300 shadow-sm">
+                                    <div className="w-14 h-14 rounded-2xl bg-white border border-[#121212]/10 flex items-center justify-center mb-6 text-[#C5A059] group-hover:bg-[#121212] group-hover:text-[#D4B06A] transition-colors duration-300 shadow-sm">
                                         <Icon className="w-7 h-7" />
                                     </div>
                                     <span className="text-xs text-[#C5A059] font-bold uppercase tracking-wider block mb-1">

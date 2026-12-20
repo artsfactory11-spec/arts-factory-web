@@ -310,7 +310,7 @@ const SalesStatusView = ({
                                                 <p className="text-xs text-gray-600 mt-1">
                                                     {tx.buyer}
                                                     {tx.orderNumber && (
-                                                        <span className="ml-2 font-mono text-gray-400">({tx.orderNumber})</span>
+                                                        <span className="ml-2 font-mono text-gray-500">({tx.orderNumber})</span>
                                                     )}
                                                 </p>
                                             </div>

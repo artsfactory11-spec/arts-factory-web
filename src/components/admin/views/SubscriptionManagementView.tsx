@@ -168,7 +168,7 @@ export default function SubscriptionManagementView() {
     return (
         <div className="space-y-6">
             <div className="flex justify-between items-center">
-                <h2 className="text-2xl font-serif font-bold">구독(렌탈) 관리 · 월별 입금 및 연장</h2>
+                <h2 className="text-lg sm:text-xl font-bold text-gray-900">구독(렌탈) 관리 · 월별 입금 및 연장</h2>
                 <button type="button" onClick={loadSubscriptions} className="text-sm font-bold underline hover:text-accent">
                     새로고침
                 </button>

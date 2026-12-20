@@ -107,7 +107,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
     return (
         <section className="border-t border-gray-100 pt-16">
             <div className="mb-8">
-                <h2 className="text-2xl font-serif italic text-black">계정 및 배송지 관리</h2>
+                <h2 className="text-2xl font-serif text-black">계정 및 배송지 관리</h2>
                 <p className="text-sm text-gray-600 mt-1">연락처·기본 배송지 변경, 비밀번호 재설정 및 회원탈퇴를 직접 관리할 수 있습니다.</p>
             </div>
 
@@ -118,7 +118,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                         role="tab"
                         aria-selected={activeTab === 'profile'}
                         onClick={() => setActiveTab('profile')}
-                        className={`flex-1 py-4 px-4 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                        className={`flex-1 py-4 px-2 sm:px-4 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap ${
                             activeTab === 'profile' ? 'bg-white text-black border-b-2 border-black' : 'text-gray-600 hover:text-black'
                         }`}
                     >
@@ -130,7 +130,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                         role="tab"
                         aria-selected={activeTab === 'password'}
                         onClick={() => setActiveTab('password')}
-                        className={`flex-1 py-4 px-4 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                        className={`flex-1 py-4 px-2 sm:px-4 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap ${
                             activeTab === 'password' ? 'bg-white text-black border-b-2 border-black' : 'text-gray-600 hover:text-black'
                         }`}
                     >
@@ -143,7 +143,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                             role="tab"
                             aria-selected={activeTab === 'withdraw'}
                             onClick={() => setActiveTab('withdraw')}
-                            className={`flex-1 py-4 px-4 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors ${
+                            className={`flex-1 py-4 px-2 sm:px-4 text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap ${
                                 activeTab === 'withdraw' ? 'bg-white text-red-600 border-b-2 border-red-600' : 'text-gray-600 hover:text-red-600'
                             }`}
                         >
@@ -238,7 +238,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                             <button
                                 type="submit"
                                 disabled={profileSaving}
-                                className="px-8 py-3.5 bg-black text-white rounded-full text-xs font-bold uppercase tracking-widest hover:bg-accent transition-colors disabled:bg-gray-300 inline-flex items-center gap-2"
+                                className="px-8 py-3.5 bg-black text-white rounded-full text-xs font-bold uppercase tracking-widest hover:bg-accent hover:text-charcoal transition-colors disabled:bg-gray-300 inline-flex items-center gap-2"
                             >
                                 {profileSaving && <Loader2 className="w-4 h-4 animate-spin" />}
                                 변경사항 저장
@@ -300,7 +300,7 @@ export default function MyAccountControls({ initialTab = 'profile', initialProfi
                             <button
                                 type="submit"
                                 disabled={pwSaving}
-                                className="px-8 py-3.5 bg-black text-white rounded-full text-xs font-bold uppercase tracking-widest hover:bg-accent transition-colors disabled:bg-gray-300 inline-flex items-center gap-2"
+                                className="px-8 py-3.5 bg-black text-white rounded-full text-xs font-bold uppercase tracking-widest hover:bg-accent hover:text-charcoal transition-colors disabled:bg-gray-300 inline-flex items-center gap-2"
                             >
                                 {pwSaving && <Loader2 className="w-4 h-4 animate-spin" />}
                                 비밀번호 변경하기
