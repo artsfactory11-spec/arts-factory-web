@@ -231,7 +231,9 @@ export async function fetchPublishedMagazineById(id: string, incrementView = fal
         if (!isValidObjectId(id)) return null;
         const conn = await dbConnect();
         if (!conn) return null;
-        const magazine = await Magazine.findOne({ _id: id, is_published: true }).lean();
+        const magazine = await Magazine.findOne({ _id: id, is_published: true })
+            .select('-liked_keys')
+            .lean();
         if (!magazine) return null;
         if (incrementView) {
             await Magazine.findByIdAndUpdate(id, { $inc: { view_count: 1 } });

@@ -5,11 +5,12 @@ import { getSiteBaseUrl, safeJsonLd } from "@/lib/jsonld";
 import Link from "next/link";
 import NextImage from "next/image";
 import { notFound } from "next/navigation";
-import { Eye, ChevronLeft, Calendar, User } from "lucide-react";
+import { Eye, ChevronLeft, Calendar, User, Heart, MessageCircle } from "lucide-react";
 import ShareButton from "@/components/magazine/ShareButton";
 import { Metadata, ResolvingMetadata } from "next";
 import MagazineEditorial from "@/components/magazine/MagazineEditorial";
 import ImageMagazineViewer from "@/components/magazine/ImageMagazineViewer";
+import MagazineEngagementSection from "@/components/magazine/MagazineEngagementSection";
 
 interface Props {
     params: Promise<{ id: string }>;
@@ -148,10 +149,12 @@ export default async function MagazineDetailPage({ params }: Props) {
                                 {magazine.summary}
                             </p>
                         )}
-                        <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-12 text-xs font-bold text-gray-500 border-y border-gray-100 py-5 sm:py-6 w-full">
+                        <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-10 text-xs font-bold text-gray-500 border-y border-gray-100 py-5 sm:py-6 w-full">
                             <span className="flex items-center gap-2"><Calendar className="w-4 h-4" /> {new Date(magazine.createdAt).toLocaleDateString('ko-KR')}</span>
                             <span className="flex items-center gap-2"><User className="w-4 h-4" /> {magazine.author || '아트팩토리'}</span>
-                            <span className="flex items-center gap-2"><Eye className="w-4 h-4" /> 조회 {(magazine.view_count || 0).toLocaleString()}</span>
+                            <span className="flex items-center gap-2 tabular-nums"><Eye className="w-4 h-4" /> 조회 {(magazine.view_count || 0).toLocaleString()}</span>
+                            <span className="flex items-center gap-1.5 tabular-nums"><Heart className="w-4 h-4 text-rose-500" /> {(magazine.like_count || 0).toLocaleString()}</span>
+                            <a href="#comments" className="flex items-center gap-1.5 tabular-nums hover:text-black transition-colors"><MessageCircle className="w-4 h-4" /> {(magazine.comment_count || 0).toLocaleString()}</a>
                         </div>
                     </div>
                 </div>
@@ -196,47 +199,27 @@ export default async function MagazineDetailPage({ params }: Props) {
                         </article>
                     )}
 
-                    {/* Share/Actions */}
-                    <div className="max-w-4xl mx-auto px-6 mt-20 sm:mt-24 pt-14 sm:pt-16 border-t border-gray-100 flex flex-col items-center gap-10 text-center">
-                        <div className="space-y-4">
-                            <p className="text-xs font-bold text-gray-500">이 매거진이 도움이 되셨나요?</p>
-                            <ShareButton
-                                title={magazine.title}
-                                summary={plainSummary}
-                                path={`/magazine/${id}`}
-                                variant="hero"
-                            />
-                        </div>
-                        <Link
-                            href="/magazine?tab=magazine"
-                            className="text-gray-600 hover:text-black transition-colors font-bold text-sm border-b border-transparent hover:border-black pb-1"
-                        >
-                            다른 매거진 더 보기
-                        </Link>
-                    </div>
+                    <MagazineEngagementSection
+                        magazineId={id}
+                        title={magazine.title}
+                        summary={plainSummary}
+                        initialLikeCount={magazine.like_count || 0}
+                        initialCommentCount={magazine.comment_count || 0}
+                        backLabel="다른 매거진 더 보기"
+                    />
                 </section>
             ) : (
                 <article className="max-w-4xl mx-auto px-6 py-12 sm:py-24">
                     <MagazineEditorial content={magazine.content || ''} />
 
-                    {/* Share/Actions */}
-                    <div className="mt-32 pt-20 border-t border-gray-50 flex flex-col items-center gap-12 text-center">
-                        <div className="space-y-4">
-                            <p className="text-xs font-bold text-gray-500">이 기사가 도움이 되셨나요?</p>
-                            <ShareButton
-                                title={magazine.title}
-                                summary={plainSummary}
-                                path={`/magazine/${id}`}
-                                variant="hero"
-                            />
-                        </div>
-                        <Link
-                            href="/magazine?tab=magazine"
-                            className="text-gray-600 hover:text-black transition-colors font-bold text-sm border-b border-transparent hover:border-black pb-1"
-                        >
-                            다른 기사 더 보기
-                        </Link>
-                    </div>
+                    <MagazineEngagementSection
+                        magazineId={id}
+                        title={magazine.title}
+                        summary={plainSummary}
+                        initialLikeCount={magazine.like_count || 0}
+                        initialCommentCount={magazine.comment_count || 0}
+                        backLabel="다른 기사 더 보기"
+                    />
                 </article>
             )}
 

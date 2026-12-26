@@ -20,6 +20,9 @@ export interface IMagazine extends Document {
     is_published: boolean;
     isFeatured: boolean;
     view_count: number;
+    like_count?: number;
+    liked_keys?: string[];
+    comment_count?: number;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -100,7 +103,21 @@ const MagazineSchema: Schema = new mongoose.Schema({
         type: Number,
         default: 0,
         min: 0,
-    }
+    },
+    like_count: {
+        type: Number,
+        default: 0,
+        min: 0,
+    },
+    liked_keys: {
+        type: [String],
+        default: [],
+    },
+    comment_count: {
+        type: Number,
+        default: 0,
+        min: 0,
+    },
 }, {
     timestamps: true,
 });

@@ -2,6 +2,7 @@
 
 import dbConnect from "@/lib/mongodb";
 import Magazine from "@/models/Magazine";
+import MagazineComment from "@/models/MagazineComment";
 import { revalidatePath } from "next/cache";
 import {
     requireAdmin,
@@ -16,6 +17,7 @@ export async function getMagazines() {
     try {
         await dbConnect();
         const magazines = await Magazine.find({ is_published: true })
+            .select('-liked_keys')
             .sort({ createdAt: -1 })
             .limit(100)
             .lean();
@@ -49,7 +51,9 @@ export async function getMagazineById(id: string, options?: { incrementView?: bo
         }
 
         await dbConnect();
-        const magazine = await Magazine.findById(id).lean<{ is_published?: boolean } | null>();
+        const magazine = await Magazine.findById(id)
+            .select('-liked_keys')
+            .lean<{ is_published?: boolean } | null>();
         if (!magazine) return { success: false, error: "매거진을 찾을 수 없습니다." };
 
         if (!magazine.is_published) {
@@ -307,6 +311,8 @@ export async function deleteMagazine(id: string) {
             pages?: { url?: string; storagePath?: string }[];
         } | null>();
         if (!deleted) return { success: false, error: "매거진을 찾을 수 없습니다." };
+
+        await MagazineComment.deleteMany({ magazine_id: id });
 
         const storagePathSet = new Set<string>();
         const primaryTarget = deleted.thumbnail_storage_path || deleted.thumbnail_url || '';

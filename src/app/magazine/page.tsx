@@ -44,7 +44,11 @@ export default async function MagazinePage({ searchParams }: Props) {
         const startOfTodayKstAsUtc = new Date(`${kstYmd}T00:00:00.000Z`);
         const endOfTodayKstAsUtc = new Date(`${kstYmd}T23:59:59.999Z`);
         const [magRows, noticeRows, selectedRow] = await Promise.all([
-            Magazine.find({ is_published: true }).sort({ createdAt: -1 }).limit(100).lean(),
+            Magazine.find({ is_published: true })
+                .select('-liked_keys')
+                .sort({ createdAt: -1 })
+                .limit(100)
+                .lean(),
             Notice.find({
                 isActive: true,
                 startDate: { $lte: endOfTodayKstAsUtc },

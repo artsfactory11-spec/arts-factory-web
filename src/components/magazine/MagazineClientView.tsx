@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Clock, Eye, ChevronRight, ArrowUpRight } from 'lucide-react';
+import { Clock, Eye, ChevronRight, ArrowUpRight, Heart, MessageCircle } from 'lucide-react';
 import { getNoticeById } from '@/app/actions/notice';
 import NoticeListView from '@/components/notice/NoticeListView';
 import NoticeDetailView from '@/components/notice/NoticeDetailView';
@@ -22,6 +22,8 @@ export interface SerializedMagazine {
     category: string;
     thumbnail_url: string;
     view_count?: number;
+    like_count?: number;
+    comment_count?: number;
     createdAt: string;
 }
 
@@ -125,12 +127,18 @@ function MagazineList({
                                     <span className="px-4 py-1.5 bg-black text-white text-xs font-black rounded-full uppercase tracking-tighter shadow-xl shadow-black/10">
                                         {mag.category}
                                     </span>
-                                    <div className="flex items-center gap-4 text-gray-600 text-xs font-bold">
+                                    <div className="flex flex-wrap items-center gap-3 text-gray-600 text-xs font-bold">
                                         <span className="flex items-center gap-1.5">
                                             <Clock className="w-3.5 h-3.5" /> {new Date(mag.createdAt).toLocaleDateString('ko-KR')}
                                         </span>
-                                        <span className="flex items-center gap-1.5">
+                                        <span className="flex items-center gap-1 tabular-nums">
                                             <Eye className="w-3.5 h-3.5" /> {mag.view_count || 0}
+                                        </span>
+                                        <span className="flex items-center gap-1 tabular-nums">
+                                            <Heart className="w-3.5 h-3.5 text-rose-500" /> {mag.like_count || 0}
+                                        </span>
+                                        <span className="flex items-center gap-1 tabular-nums">
+                                            <MessageCircle className="w-3.5 h-3.5" /> {mag.comment_count || 0}
                                         </span>
                                     </div>
                                 </div>
