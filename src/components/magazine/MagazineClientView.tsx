@@ -14,10 +14,29 @@ export interface SerializedMagazine {
     _id: string;
     title: string;
     content: string;
+    summary?: string;
+    layoutType?: 'article' | 'image_magazine';
+    defaultViewMode?: 'vertical' | 'slide';
+    pages?: { url: string; storagePath?: string; caption?: string }[];
     category: string;
     thumbnail_url: string;
     view_count?: number;
     createdAt: string;
+}
+
+function getMagazineCardExcerpt(mag: SerializedMagazine): string {
+    const cleanSummary = (mag.summary || '').trim();
+    if (cleanSummary) return cleanSummary.slice(0, 160);
+    const stripped = (mag.content || '')
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&amp;/g, '&')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!stripped) return '';
+    return stripped.length > 160 ? `${stripped.slice(0, 160)}...` : stripped;
 }
 
 interface MagazineClientViewProps {
@@ -72,53 +91,62 @@ function MagazineList({
 
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-20">
-            {magazines.map((mag) => (
-                <Link key={mag._id} href={`/magazine/${mag._id}`} className="group block">
-                    <div className="aspect-[21/10] overflow-hidden rounded-[40px] mb-8 bg-gray-50 border border-gray-100 shadow-sm transition-all duration-700 group-hover:shadow-2xl group-hover:shadow-black/10 group-hover:-translate-y-2">
-                        <div className="relative w-full h-full">
-                            <Image
-                                src={mag.thumbnail_url}
-                                alt={mag.title}
-                                fill
-                                sizes="(max-width: 768px) 100vw, 50vw"
-                                className="object-cover transition-transform duration-1000 group-hover:scale-110"
-                            />
+            {magazines.map((mag) => {
+                const isImageMag = mag.layoutType === 'image_magazine';
+                const pageCount = Array.isArray(mag.pages) ? mag.pages.length : 0;
+                const excerpt = getMagazineCardExcerpt(mag);
+
+                return (
+                    <Link key={mag._id} href={`/magazine/${mag._id}`} className="group block">
+                        <div
+                            className={`overflow-hidden rounded-[40px] mb-8 border border-gray-100 shadow-sm transition-all duration-700 group-hover:shadow-2xl group-hover:shadow-black/10 group-hover:-translate-y-2 relative ${
+                                isImageMag ? 'aspect-[16/9] bg-[#F7F6F3]' : 'aspect-[21/10] bg-gray-50'
+                            }`}
+                        >
+                            <div className="relative w-full h-full">
+                                <Image
+                                    src={mag.thumbnail_url}
+                                    alt={mag.title}
+                                    fill
+                                    sizes="(max-width: 768px) 100vw, 50vw"
+                                    className={`${isImageMag ? 'object-contain' : 'object-cover'} transition-transform duration-1000 group-hover:scale-105`}
+                                />
+                            </div>
+                            {isImageMag && pageCount > 0 && (
+                                <span className="absolute top-4 right-4 px-3 py-1 bg-black/75 backdrop-blur-sm text-white text-xs font-bold rounded-full tabular-nums">
+                                    이미지 매거진 · {pageCount}p
+                                </span>
+                            )}
                         </div>
-                    </div>
-                    <div className="px-4 space-y-4">
-                        <div className="flex items-center gap-4">
-                            <span className="px-4 py-1.5 bg-black text-white text-xs font-black rounded-full uppercase tracking-tighter shadow-xl shadow-black/10">
-                                {mag.category}
-                            </span>
-                            <div className="flex items-center gap-4 text-gray-600 text-xs font-bold">
-                                <span className="flex items-center gap-1.5">
-                                    <Clock className="w-3.5 h-3.5" /> {new Date(mag.createdAt).toLocaleDateString('ko-KR')}
+                        <div className="px-4 space-y-4">
+                            <div className="flex items-center gap-4">
+                                <span className="px-4 py-1.5 bg-black text-white text-xs font-black rounded-full uppercase tracking-tighter shadow-xl shadow-black/10">
+                                    {mag.category}
                                 </span>
-                                <span className="flex items-center gap-1.5">
-                                    <Eye className="w-3.5 h-3.5" /> {mag.view_count || 0}
-                                </span>
+                                <div className="flex items-center gap-4 text-gray-600 text-xs font-bold">
+                                    <span className="flex items-center gap-1.5">
+                                        <Clock className="w-3.5 h-3.5" /> {new Date(mag.createdAt).toLocaleDateString('ko-KR')}
+                                    </span>
+                                    <span className="flex items-center gap-1.5">
+                                        <Eye className="w-3.5 h-3.5" /> {mag.view_count || 0}
+                                    </span>
+                                </div>
+                            </div>
+                            <h3 className="text-3xl font-bold tracking-tighter text-black group-hover:text-gray-600 transition-colors leading-tight">
+                                {mag.title}
+                            </h3>
+                            {excerpt && (
+                                <p className="text-gray-600 font-light line-clamp-2 text-lg leading-relaxed">
+                                    {excerpt}
+                                </p>
+                            )}
+                            <div className="flex items-center gap-2 text-black font-black text-xs tracking-wider pt-2 group-hover:translate-x-2 transition-transform">
+                                {isImageMag ? '매거진 보기' : '기사 읽기'} <ChevronRight className="w-4 h-4" />
                             </div>
                         </div>
-                        <h3 className="text-3xl font-bold tracking-tighter text-black group-hover:text-gray-600 transition-colors leading-tight">
-                            {mag.title}
-                        </h3>
-                        <p className="text-gray-600 font-light line-clamp-2 text-lg leading-relaxed">
-                            {(mag.content || '')
-                                .replace(/<[^>]*>/g, ' ')
-                                .replace(/&nbsp;/g, ' ')
-                                .replace(/&quot;/g, '"')
-                                .replace(/&#39;/g, "'")
-                                .replace(/&amp;/g, '&')
-                                .replace(/\s+/g, ' ')
-                                .trim()
-                                .substring(0, 160)}...
-                        </p>
-                        <div className="flex items-center gap-2 text-black font-black text-xs tracking-wider pt-2 group-hover:translate-x-2 transition-transform">
-                            기사 읽기 <ChevronRight className="w-4 h-4" />
-                        </div>
-                    </div>
-                </Link>
-            ))}
+                    </Link>
+                );
+            })}
         </div>
     );
 }

@@ -1,8 +1,18 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
+export interface IMagazinePage {
+    url: string;
+    storagePath?: string;
+    caption?: string;
+}
+
 export interface IMagazine extends Document {
     title: string;
     content: string;
+    summary?: string;
+    layoutType?: 'article' | 'image_magazine';
+    defaultViewMode?: 'vertical' | 'slide';
+    pages?: IMagazinePage[];
     thumbnail_url: string;
     thumbnail_storage_path?: string;
     category: 'Notice' | 'Interview' | 'Story' | 'Exhibition';
@@ -14,6 +24,24 @@ export interface IMagazine extends Document {
     updatedAt: Date;
 }
 
+const MagazinePageSchema = new mongoose.Schema(
+    {
+        url: {
+            type: String,
+            required: true,
+        },
+        storagePath: {
+            type: String,
+            default: '',
+        },
+        caption: {
+            type: String,
+            default: '',
+        },
+    },
+    { _id: false }
+);
+
 const MagazineSchema: Schema = new mongoose.Schema({
     title: {
         type: String,
@@ -22,7 +50,27 @@ const MagazineSchema: Schema = new mongoose.Schema({
     },
     content: {
         type: String,
-        required: [true, '내용을 입력해주세요.'],
+        required: false,
+        default: '',
+    },
+    summary: {
+        type: String,
+        default: '',
+        trim: true,
+    },
+    layoutType: {
+        type: String,
+        enum: ['article', 'image_magazine'],
+        default: 'article',
+    },
+    defaultViewMode: {
+        type: String,
+        enum: ['vertical', 'slide'],
+        default: 'vertical',
+    },
+    pages: {
+        type: [MagazinePageSchema],
+        default: [],
     },
     thumbnail_url: {
         type: String,

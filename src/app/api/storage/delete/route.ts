@@ -67,7 +67,14 @@ export async function POST(request: Request) {
                 User.exists({
                     $or: [{ avatar_url: { $in: candidates } }, { signature_url: { $in: candidates } }],
                 }),
-                Magazine.exists({ thumbnail_url: { $in: candidates } }),
+                Magazine.exists({
+                    $or: [
+                        { thumbnail_url: { $in: candidates } },
+                        { thumbnail_storage_path: { $in: [storageKey, rawTarget] } },
+                        { "pages.url": { $in: candidates } },
+                        { "pages.storagePath": { $in: [storageKey, rawTarget] } },
+                    ],
+                }),
                 Notice.exists({
                     $or: [
                         { "images.path": { $in: [storageKey, rawTarget] } },

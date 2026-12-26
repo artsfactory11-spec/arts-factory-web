@@ -68,8 +68,16 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
         try {
             const res = await deleteMagazine(id);
             if (res.success) {
-                if (res.storagePath) {
-                    await deleteStorageFileByUrl(res.storagePath);
+                const targets =
+                    Array.isArray(res.storagePaths) && res.storagePaths.length > 0
+                        ? res.storagePaths
+                        : res.storagePath
+                          ? [res.storagePath]
+                          : [];
+                if (targets.length > 0) {
+                    await Promise.allSettled(
+                        targets.map((target) => deleteStorageFileByUrl(target))
+                    );
                 }
                 toast.success('매거진 기사가 삭제되었습니다.');
                 fetchMagazines();
@@ -143,6 +151,11 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
                                         <p className="font-bold text-gray-900 text-sm line-clamp-2">{mag.title}</p>
                                         <div className="flex flex-wrap items-center gap-2 mt-1 text-gray-600">
                                             <span className="px-2 py-0.5 bg-gray-100 text-gray-700 font-bold rounded-full">{mag.category}</span>
+                                            {mag.layoutType === 'image_magazine' && (
+                                                <span className="px-2 py-0.5 bg-[#F4F1EE] text-[#9e7c38] border border-[#C5A059]/30 font-bold rounded-full tabular-nums">
+                                                    이미지 매거진 · {mag.pages?.length || 0}p
+                                                </span>
+                                            )}
                                             <span>{new Date(mag.createdAt).toLocaleDateString()}</span>
                                             <span className="inline-flex items-center gap-1 tabular-nums">
                                                 <Eye className="w-3.5 h-3.5" /> {mag.view_count || 0}
@@ -227,7 +240,14 @@ export default function AdminMagazineListView({ onEdit, onCreate }: AdminMagazin
                                                 )}
                                             </div>
                                             <div>
-                                                <p className="font-bold text-gray-900 text-sm line-clamp-1">{mag.title}</p>
+                                                <div className="flex items-center gap-2">
+                                                    <p className="font-bold text-gray-900 text-sm line-clamp-1">{mag.title}</p>
+                                                    {mag.layoutType === 'image_magazine' && (
+                                                        <span className="shrink-0 px-2 py-0.5 bg-[#F4F1EE] text-[#9e7c38] border border-[#C5A059]/30 text-[11px] font-bold rounded-full tabular-nums">
+                                                            이미지 매거진 · {mag.pages?.length || 0}p
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <div className="flex items-center gap-2 mt-1">
                                                     <Clock className="w-3 h-3 text-gray-600" />
                                                     <span className="text-xs text-gray-600 font-medium">

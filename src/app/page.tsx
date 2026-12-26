@@ -349,7 +349,10 @@ interface IMagazine {
   title: string;
   thumbnail_url: string;
   category: string;
-  content: string;
+  content?: string;
+  summary?: string;
+  layoutType?: 'article' | 'image_magazine';
+  pages?: { url: string; caption?: string }[];
 }
 
 async function MagazineSection() {
@@ -389,25 +392,55 @@ async function MagazineSection() {
         </RevealSection>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16">
-          {highlights.map((mag: IMagazine, i: number) => (
-            <RevealSection key={mag._id.toString()} delay={i * 0.2}>
-              <div className={`group space-y-8 ${i % 2 !== 0 ? 'lg:mt-16' : ''}`}>
-                <Link href={`/magazine/${mag._id.toString()}`} className="block aspect-[4/3] bg-gray-50 rounded-3xl lg:rounded-[40px] overflow-hidden relative shadow-lg">
-                  <Image src={mag.thumbnail_url} alt={mag.title} fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-cover group-hover:scale-105 transition-transform duration-1000" />
-                  <div className="absolute top-6 left-6">
-                    <span className="px-5 py-2 bg-white/90 backdrop-blur-md rounded-full text-xs font-bold uppercase tracking-wider">{mag.category}</span>
+          {highlights.map((mag: IMagazine, i: number) => {
+            const isImageMag = mag.layoutType === 'image_magazine';
+            const pageCount = Array.isArray(mag.pages) ? mag.pages.length : 0;
+            const plainContent = (mag.content || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+            const excerpt = (mag.summary || '').trim() || plainContent;
+            const displayExcerpt = excerpt
+              ? (excerpt.length > 100 ? `${excerpt.slice(0, 100)}...` : excerpt)
+              : '';
+
+            return (
+              <RevealSection key={mag._id.toString()} delay={i * 0.2}>
+                <div className={`group space-y-8 ${i % 2 !== 0 ? 'lg:mt-16' : ''}`}>
+                  <Link
+                    href={`/magazine/${mag._id.toString()}`}
+                    className={`block rounded-3xl lg:rounded-[40px] overflow-hidden relative shadow-lg ${
+                      isImageMag ? 'aspect-[16/9] bg-[#F7F6F3]' : 'aspect-[4/3] bg-gray-50'
+                    }`}
+                  >
+                    <Image
+                      src={mag.thumbnail_url}
+                      alt={mag.title}
+                      fill
+                      sizes="(max-width: 1024px) 100vw, 50vw"
+                      className={`${isImageMag ? 'object-contain' : 'object-cover'} group-hover:scale-105 transition-transform duration-1000`}
+                    />
+                    <div className="absolute top-5 left-5 flex items-center gap-2">
+                      <span className="px-4 py-1.5 bg-white/90 backdrop-blur-md rounded-full text-xs font-bold uppercase tracking-wider">{mag.category}</span>
+                      {isImageMag && pageCount > 0 && (
+                        <span className="px-3 py-1.5 bg-black/75 backdrop-blur-md text-white rounded-full text-xs font-bold tabular-nums">
+                          {pageCount}p
+                        </span>
+                      )}
+                    </div>
+                  </Link>
+                  <div className="space-y-4">
+                    <h3 className="text-2xl lg:text-3xl font-serif leading-tight group-hover:text-accent transition-colors">{mag.title}</h3>
+                    {displayExcerpt && (
+                      <p className="text-gray-600 font-sans text-base lg:text-lg leading-relaxed line-clamp-2">
+                        {displayExcerpt}
+                      </p>
+                    )}
+                    <Link href={`/magazine/${mag._id.toString()}`} className="inline-block text-xs sm:text-sm font-bold tracking-wider border-b border-black pb-1.5">
+                      {isImageMag ? '매거진 보기' : '기사 자세히 보기'}
+                    </Link>
                   </div>
-                </Link>
-                <div className="space-y-4">
-                  <h3 className="text-2xl lg:text-3xl font-serif leading-tight group-hover:text-accent transition-colors">{mag.title}</h3>
-                  <p className="text-gray-600 font-sans text-base lg:text-lg leading-relaxed line-clamp-2">
-                    {mag.content.replace(/<[^>]*>/g, '').substring(0, 100)}...
-                  </p>
-                  <Link href={`/magazine/${mag._id.toString()}`} className="inline-block text-xs sm:text-sm font-bold tracking-wider border-b border-black pb-1.5">기사 자세히 보기</Link>
                 </div>
-              </div>
-            </RevealSection>
-          ))}
+              </RevealSection>
+            );
+          })}
         </div>
       </div>
     </section>
