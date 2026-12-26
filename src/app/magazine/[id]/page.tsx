@@ -54,6 +54,12 @@ export async function generateMetadata(
             images: [magazine.thumbnail_url, ...previousImages],
             type: 'article',
         },
+        twitter: {
+            card: 'summary_large_image',
+            title: magazine.title,
+            description: plainDesc,
+            images: [magazine.thumbnail_url],
+        },
     };
 }
 
@@ -109,10 +115,16 @@ export default async function MagazineDetailPage({ params }: Props) {
             />
             {/* 상단 뒤로가기 바 */}
             <div className="max-w-7xl mx-auto px-6 lg:px-12 pt-8">
-                <div className="flex justify-between items-center py-4 border-b border-gray-100">
+                <div className="flex justify-between items-center py-4 border-b border-gray-100 gap-4">
                     <Link href="/magazine?tab=magazine" className="flex items-center gap-2 text-gray-600 hover:text-black transition-all font-bold text-xs sm:text-sm group">
                         <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" /> 매거진 목록으로
                     </Link>
+                    <ShareButton
+                        title={magazine.title}
+                        summary={plainSummary}
+                        path={`/magazine/${id}`}
+                        variant="header"
+                    />
                 </div>
             </div>
 
@@ -188,7 +200,12 @@ export default async function MagazineDetailPage({ params }: Props) {
                     <div className="max-w-4xl mx-auto px-6 mt-20 sm:mt-24 pt-14 sm:pt-16 border-t border-gray-100 flex flex-col items-center gap-10 text-center">
                         <div className="space-y-4">
                             <p className="text-xs font-bold text-gray-500">이 매거진이 도움이 되셨나요?</p>
-                            <ShareButton title={magazine.title} />
+                            <ShareButton
+                                title={magazine.title}
+                                summary={plainSummary}
+                                path={`/magazine/${id}`}
+                                variant="hero"
+                            />
                         </div>
                         <Link
                             href="/magazine?tab=magazine"
@@ -206,7 +223,12 @@ export default async function MagazineDetailPage({ params }: Props) {
                     <div className="mt-32 pt-20 border-t border-gray-50 flex flex-col items-center gap-12 text-center">
                         <div className="space-y-4">
                             <p className="text-xs font-bold text-gray-500">이 기사가 도움이 되셨나요?</p>
-                            <ShareButton title={magazine.title} />
+                            <ShareButton
+                                title={magazine.title}
+                                summary={plainSummary}
+                                path={`/magazine/${id}`}
+                                variant="hero"
+                            />
                         </div>
                         <Link
                             href="/magazine?tab=magazine"
