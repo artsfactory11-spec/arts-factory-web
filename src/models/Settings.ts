@@ -10,6 +10,7 @@ export interface ISettings extends Document {
     mailOrderNumber: string;
     address: string;
     phone: string;
+    logisticsPhone?: string;
     fax?: string;
     email: string;
     bankName: string;
@@ -35,6 +36,7 @@ const SettingsSchema: Schema = new Schema({
     mailOrderNumber: { type: String, default: '제2020-광주동구-0011호' },
     address: { type: String, default: '광주광역시 동구 문화전당로23번길 7, 2층 202호(남동)' },
     phone: { type: String, default: '062.224.0801' },
+    logisticsPhone: { type: String, default: '' },
     fax: { type: String, default: '062.224.0901' },
     email: { type: String, default: 'artrental09@naver.com' },
     bankName: { type: String, default: 'IBK기업은행' },

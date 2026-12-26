@@ -57,6 +57,7 @@ interface PrintableQuoteDocumentProps {
         representative?: string;
         address?: string;
         phone?: string;
+        logisticsPhone?: string;
         email?: string;
     } | null;
 }
@@ -125,7 +126,7 @@ export default function PrintableQuoteDocument({
                         <p><strong>사업자등록번호:</strong> {settings?.businessNumber || '227-13-96095'}</p>
                         <p><strong>대표자:</strong> {settings?.representative || '이효주'}</p>
                         <p><strong>소재지:</strong> {settings?.address || '광주광역시 동구 문화전당로23번길 7, 2층 202호(남동)'}</p>
-                        <p><strong>대표연락처:</strong> {settings?.phone || '062-224-0801'}{settings?.email ? ` (${settings.email})` : ''}</p>
+                        <p><strong>대표연락처:</strong> {settings?.logisticsPhone || settings?.phone || '062-224-0801'}{settings?.email ? ` (${settings.email})` : ''}</p>
                     </div>
                     <div className="space-y-1 border-t pt-3 sm:border-t-0 sm:pt-0 sm:border-l sm:pl-4 print:border-t-0 print:pt-0 print:border-l print:pl-4 border-gray-200">
                         <p className="font-bold text-gray-600 uppercase tracking-wider mb-1">공급받는 자 (신청 기관)</p>

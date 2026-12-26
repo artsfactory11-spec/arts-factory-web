@@ -111,9 +111,11 @@ async function loadPricingConfigInternal(): Promise<{
     const [doc, settings] = await Promise.all([
         LogisticsConfig.findOne({ singletonKey: 'default' })
             .lean<(Partial<LogisticsPricingConfig> & { partnerVehicles?: PartnerVehicleItem[]; consultPhone?: string }) | null>(),
-        Settings.findOne({}).select('phone').lean<{ phone?: string } | null>(),
+        Settings.findOne({}).select('phone logisticsPhone').lean<{ phone?: string; logisticsPhone?: string } | null>(),
     ]);
 
+    const settingsLogisticsPhone =
+        typeof settings?.logisticsPhone === 'string' ? settings.logisticsPhone.trim() : '';
     const fallbackPhone =
         (typeof settings?.phone === 'string' && settings.phone.trim()) || DEFAULT_LOGISTICS_CONSULT_PHONE;
 
@@ -121,8 +123,8 @@ async function loadPricingConfigInternal(): Promise<{
         return {
             config: { ...DEFAULT_LOGISTICS_CONFIG },
             partnerVehicles: [],
-            consultPhone: fallbackPhone,
-            rawConsultPhone: '',
+            consultPhone: settingsLogisticsPhone || fallbackPhone,
+            rawConsultPhone: settingsLogisticsPhone,
         };
     }
 
@@ -136,7 +138,8 @@ async function loadPricingConfigInternal(): Promise<{
     const partnerVehicles = Array.isArray(doc.partnerVehicles)
         ? (JSON.parse(JSON.stringify(doc.partnerVehicles)) as PartnerVehicleItem[])
         : [];
-    const rawConsultPhone = typeof doc.consultPhone === 'string' ? doc.consultPhone.trim() : '';
+    const docConsultPhone = typeof doc.consultPhone === 'string' ? doc.consultPhone.trim() : '';
+    const rawConsultPhone = settingsLogisticsPhone || docConsultPhone;
     const consultPhone = rawConsultPhone || fallbackPhone;
 
     return { config: merged, partnerVehicles, consultPhone, rawConsultPhone };
@@ -922,6 +925,19 @@ export async function updateLogisticsPricingConfig(
             { $set: updateSet },
             { upsert: true, new: true, runValidators: true }
         ).lean();
+
+        if (input.consultPhone !== undefined) {
+            const cleanConsultPhone = String(updateSet.consultPhone ?? '');
+            const existingSettings = await Settings.findOne({})
+                .select('_id')
+                .lean<{ _id: unknown } | null>();
+            await Settings.findOneAndUpdate(
+                existingSettings ? { _id: existingSettings._id } : { key: 'global' },
+                { $set: { logisticsPhone: cleanConsultPhone } },
+                { upsert: true }
+            );
+            revalidatePath('/admin/settings');
+        }
 
         revalidatePath('/logistics');
         revalidatePath('/logistics/calculator');

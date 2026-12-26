@@ -108,6 +108,7 @@ interface SiteSettingsSummary {
     representative?: string;
     address?: string;
     phone?: string;
+    logisticsPhone?: string;
     email?: string;
     bankName?: string;
     accountNumber?: string;
@@ -409,7 +410,7 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
                             <AlertCircle className="w-8 h-8 text-red-500 mx-auto" />
                             <h2 className="text-sm font-black text-black">취소된 견적 건입니다</h2>
                             <p className="text-xs text-gray-600">
-                                재진행이 필요하시면 유선({settings?.phone || '062-224-0801'})으로 문의해 주세요.
+                                재진행이 필요하시면 유선({settings?.logisticsPhone || settings?.phone || '062-224-0801'})으로 문의해 주세요.
                             </p>
                         </div>
                     ) : !canSign ? (
@@ -424,7 +425,7 @@ export default function LogisticsSignClient({ initialQuote, settings }: Logistic
                                     : '담당 큐레이터가 최종 운송 금액을 확정·발송하면 이곳에서 전자계약 서명을 진행하실 수 있습니다.'}
                             </p>
                             <p className="text-[11px] font-bold text-gray-500">
-                                문의: {settings?.phone || '062-224-0801'}
+                                문의: {settings?.logisticsPhone || settings?.phone || '062-224-0801'}
                             </p>
                         </div>
                     ) : (

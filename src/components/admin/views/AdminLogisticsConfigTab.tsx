@@ -239,8 +239,8 @@ export default function AdminLogisticsConfigTab({ onSaved }: AdminLogisticsConfi
                         </p>
                     </div>
                     <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-xs text-gray-700 leading-relaxed">
-                        <p className="font-bold text-black mb-1">※ 자동 폴백 안내</p>
-                        입력란을 비워두고 저장하면 <strong>[플랫폼 설정]</strong>에 등록된 회사 대표번호로 자동 연결됩니다. 물류 전담 직통 전화나 현장 담당자 휴대폰을 별도 운영하실 때 입력해 주세요.
+                        <p className="font-bold text-black mb-1">※ 양방향 동기화 및 자동 폴백 안내</p>
+                        이 항목은 <strong>[플랫폼 설정 → 고객센터 설정]</strong>의 아트물류 전담 상담 전화번호와 양방향 자동 동기화됩니다. 입력란을 비워두고 저장하면 회사 전체 고객센터 대표번호로 자동 연결됩니다.
                     </div>
                 </div>
             </div>

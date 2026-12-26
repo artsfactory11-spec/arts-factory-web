@@ -55,7 +55,7 @@ export async function fetchLogisticsPageConfig(): Promise<{
         const [doc, settings] = await Promise.all([
             LogisticsConfig.findOne({ singletonKey: "default" })
                 .lean<(Partial<LogisticsPricingConfig> & { consultPhone?: string }) | null>(),
-            Settings.findOne({}).select("phone").lean<{ phone?: string } | null>(),
+            Settings.findOne({}).select("phone logisticsPhone").lean<{ phone?: string; logisticsPhone?: string } | null>(),
         ]);
 
         const merged: LogisticsPricingConfig = { ...DEFAULT_LOGISTICS_CONFIG };
@@ -76,13 +76,15 @@ export async function fetchLogisticsPageConfig(): Promise<{
         merged.licenseCapitalTarget = 0;
         merged.initialCapitalBalance = 0;
 
-        const customPhone = typeof doc?.consultPhone === "string" ? doc.consultPhone.trim() : "";
+        const settingsLogisticsPhone =
+            typeof settings?.logisticsPhone === "string" ? settings.logisticsPhone.trim() : "";
+        const customConfigPhone = typeof doc?.consultPhone === "string" ? doc.consultPhone.trim() : "";
         const fallbackPhone =
             (typeof settings?.phone === "string" && settings.phone.trim()) || DEFAULT_LOGISTICS_CONSULT_PHONE;
 
         return {
             config: merged,
-            consultPhone: customPhone || fallbackPhone,
+            consultPhone: settingsLogisticsPhone || customConfigPhone || fallbackPhone,
         };
     } catch (error) {
         console.error("fetchLogisticsPageConfig error:", error);

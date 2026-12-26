@@ -2,6 +2,7 @@
 
 import dbConnect from "@/lib/mongodb";
 import Settings from "@/models/Settings";
+import LogisticsConfig from "@/models/LogisticsConfig";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, asCleanString, sanitizeSafeUrl, getErrorMessage } from "@/lib/auth-guards";
 
@@ -51,6 +52,7 @@ export async function updateSettings(data: Record<string, unknown>) {
             'mailOrderNumber',
             'address',
             'phone',
+            'logisticsPhone',
             'fax',
             'email',
             'bankName',
@@ -103,10 +105,20 @@ export async function updateSettings(data: Record<string, unknown>) {
             { new: true, upsert: true, runValidators: true }
         ).lean();
 
+        if (updateData.logisticsPhone !== undefined) {
+            await LogisticsConfig.updateOne(
+                { singletonKey: 'default' },
+                { $set: { consultPhone: updateData.logisticsPhone } }
+            );
+        }
+
         revalidatePath('/');
         revalidatePath('/admin');
         revalidatePath('/admin/settings');
         revalidatePath('/checkout');
+        revalidatePath('/logistics');
+        revalidatePath('/logistics/calculator');
+        revalidatePath('/logistics/track');
 
         return {
             success: true,
