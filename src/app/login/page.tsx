@@ -20,6 +20,26 @@ import {
     sendPasswordResetCode,
     resetPasswordWithCode,
 } from '@/app/actions/email-auth';
+import SocialLoginButtons from '@/components/auth/SocialLoginButtons';
+
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+    AdminOAuthBlocked:
+        '보안을 위해 관리자 계정은 소셜 로그인을 지원하지 않습니다. 관리자 로그인 페이지(/admin/login)에서 이메일과 비밀번호로 로그인해 주세요.',
+    PartnerPending:
+        '관리자의 입점 승인이 대기 중이거나 반려된 파트너 계정입니다.',
+    AccountDeleted:
+        '탈퇴 처리된 계정입니다. 고객센터로 문의해 주세요.',
+    OAuthEmailRequired:
+        '소셜 계정에서 이메일 정보를 받아오지 못했습니다. 이메일 제공 동의 후 다시 시도해 주세요.',
+    OAuthEmailUnverified:
+        '이메일 인증이 완료되지 않은 소셜 계정입니다. 인증 후 다시 시도해 주세요.',
+    OAuthSignInFailed:
+        '소셜 로그인 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
+    OAuthAccountNotLinked:
+        '이미 다른 방식으로 가입된 이메일입니다. 기존 방식으로 로그인해 주세요.',
+    DatabaseError:
+        '일시적인 서버 연결 오류입니다. 잠시 후 다시 시도해 주세요.',
+};
 
 function getSafeCallbackUrl(raw: string | null, fallback: string): string {
     if (!raw) return fallback;
@@ -50,16 +70,27 @@ function LoginForm() {
     const [resetCooldown, setResetCooldown] = useState(0);
 
     const rawCallback = searchParams.get('callbackUrl');
+    const urlError = searchParams.get('error');
     const safeCallback = getSafeCallbackUrl(rawCallback, '/mypage');
     const signupHref = rawCallback
         ? `/signup?callbackUrl=${encodeURIComponent(getSafeCallbackUrl(rawCallback, '/'))}`
         : '/signup';
 
     useEffect(() => {
-        if (authStatus === 'authenticated' && session?.user?.id) {
-            router.replace(safeCallback);
+        if (urlError) {
+            setError(OAUTH_ERROR_MESSAGES[urlError] || '로그인 중 오류가 발생했습니다. 다시 시도해 주세요.');
         }
-    }, [authStatus, session?.user?.id, safeCallback, router]);
+    }, [urlError]);
+
+    useEffect(() => {
+        if (authStatus === 'authenticated' && session?.user?.id) {
+            if (session.user.needsTermsAgreement) {
+                router.replace(`/signup/complete?callbackUrl=${encodeURIComponent(safeCallback)}`);
+            } else {
+                router.replace(safeCallback);
+            }
+        }
+    }, [authStatus, session?.user?.id, session?.user?.needsTermsAgreement, safeCallback, router]);
 
     useEffect(() => {
         if (resetCooldown <= 0) return;
@@ -180,6 +211,8 @@ function LoginForm() {
                 transition={{ duration: 0.5 }}
                 className="bg-white rounded-[36px] p-8 sm:p-10 shadow-2xl shadow-charcoal/5"
             >
+                <SocialLoginButtons callbackUrl={safeCallback} mode="login" />
+
                 <form onSubmit={handleSubmit} className="space-y-7">
                     {error && (
                         <div role="alert" className="p-4 bg-red-50 text-red-600 text-xs sm:text-sm font-semibold rounded-2xl border border-red-100">

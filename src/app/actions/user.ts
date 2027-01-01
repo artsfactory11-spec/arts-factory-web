@@ -906,3 +906,41 @@ export async function getPartnerSalesData(partnerId?: string) {
         return { success: false, error: getErrorMessage(error) };
     }
 }
+
+// 소셜 로그인 최초 가입자 1회성 필수 약관 동의 및 선택 연락처 저장
+export async function completeSocialSignupTerms(data: {
+    agreedTerms: boolean;
+    agreedPrivacy: boolean;
+    phone?: string;
+}) {
+    try {
+        const auth = await requireSession();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (data.agreedTerms !== true || data.agreedPrivacy !== true) {
+            return {
+                success: false,
+                error: '필수 이용약관 및 개인정보 수집·이용에 모두 동의해 주세요.',
+            };
+        }
+
+        const agreedAt = new Date();
+        const updateFields: Record<string, unknown> = {
+            terms_agreed_at: agreedAt,
+            privacy_agreed_at: agreedAt,
+        };
+
+        const cleanPhone = asCleanString(data.phone, 30);
+        if (cleanPhone) {
+            updateFields.phone = cleanPhone;
+        }
+
+        await User.findByIdAndUpdate(auth.user.id, { $set: updateFields });
+
+        revalidatePath('/mypage');
+        return { success: true };
+    } catch (error: unknown) {
+        console.error('completeSocialSignupTerms error:', error);
+        return { success: false, error: getErrorMessage(error) };
+    }
+}

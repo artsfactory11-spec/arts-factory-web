@@ -21,6 +21,7 @@ import {
     ShieldCheck,
     Loader2,
 } from 'lucide-react';
+import SocialLoginButtons from '@/components/auth/SocialLoginButtons';
 
 function getSafeCallbackUrl(raw: string | null, fallback: string): string {
     if (!raw) return fallback;
@@ -57,9 +58,14 @@ function SignUpForm() {
 
     useEffect(() => {
         if (!success && authStatus === 'authenticated' && session?.user?.id) {
-            router.replace(getSafeCallbackUrl(rawCallback, '/mypage'));
+            const target = getSafeCallbackUrl(rawCallback, '/mypage');
+            if (session.user.needsTermsAgreement) {
+                router.replace(`/signup/complete?callbackUrl=${encodeURIComponent(target)}`);
+            } else {
+                router.replace(target);
+            }
         }
-    }, [success, authStatus, session?.user?.id, rawCallback, router]);
+    }, [success, authStatus, session?.user?.id, session?.user?.needsTermsAgreement, rawCallback, router]);
 
     useEffect(() => {
         if (cooldown <= 0) return;
@@ -222,6 +228,8 @@ function SignUpForm() {
                 </div>
 
                 <div className="bg-white rounded-[36px] p-8 sm:p-10 shadow-2xl shadow-charcoal/5">
+                    <SocialLoginButtons callbackUrl={safeCallback} mode="signup" />
+
                     <form onSubmit={handleSubmit} className="space-y-6">
                         {error && (
                             <div role="alert" className="p-4 bg-red-50 text-red-600 text-xs sm:text-sm font-medium rounded-2xl border border-red-100">

@@ -1,5 +1,12 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
+export interface IOAuthAccount {
+    provider: 'google' | 'kakao' | 'naver';
+    providerAccountId: string;
+    email?: string;
+    connectedAt: Date;
+}
+
 export interface IUser extends Document {
     email: string;
     password?: string;
@@ -37,6 +44,7 @@ export interface IUser extends Document {
     isDeleted?: boolean;
     deletedAt?: Date;
     emailVerified?: Date | null;
+    oauthAccounts?: IOAuthAccount[];
     terms_agreed_at?: Date;
     privacy_agreed_at?: Date;
     createdAt: Date;
@@ -80,6 +88,21 @@ const UserSchema: Schema = new Schema({
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date },
     emailVerified: { type: Date, default: null },
+    oauthAccounts: {
+        type: [
+            {
+                provider: {
+                    type: String,
+                    enum: ['google', 'kakao', 'naver'],
+                    required: true,
+                },
+                providerAccountId: { type: String, required: true },
+                email: { type: String, lowercase: true, trim: true },
+                connectedAt: { type: Date, default: Date.now },
+            },
+        ],
+        default: [],
+    },
     terms_agreed_at: { type: Date },
     privacy_agreed_at: { type: Date },
 }, { timestamps: true });
@@ -89,5 +112,9 @@ UserSchema.index({ isSpotlight: 1 });
 UserSchema.index({ status: 1 });
 UserSchema.index({ avatar_url: 1 }, { sparse: true });
 UserSchema.index({ signature_url: 1 }, { sparse: true });
+UserSchema.index(
+    { 'oauthAccounts.provider': 1, 'oauthAccounts.providerAccountId': 1 },
+    { sparse: true }
+);
 
 export default mongoose.models.User || mongoose.model<IUser>('User', UserSchema);

@@ -6,6 +6,7 @@ declare module "next-auth" {
             id: string;
             role: string;
             status?: string;
+            needsTermsAgreement?: boolean;
         } & DefaultSession["user"];
     }
 
