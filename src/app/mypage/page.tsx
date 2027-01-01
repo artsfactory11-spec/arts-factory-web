@@ -104,6 +104,7 @@ interface PopulatedUser {
     zipCode?: string;
     mustChangePassword?: boolean;
     role: string;
+    partnerType?: 'artist' | 'logistics' | null;
     status: string;
     wishlist: PopulatedArtwork[];
 }
@@ -258,10 +259,10 @@ export default async function MyPage() {
                         </Link>
                         {user.role === 'partner' && user.status === 'approved' && (
                             <Link
-                                href="/partner"
+                                href={user.partnerType === 'logistics' ? '/partner/logistics' : '/partner'}
                                 className="px-5 py-2.5 rounded-full bg-charcoal text-white text-xs font-bold hover:bg-accent hover:text-charcoal transition-colors"
                             >
-                                파트너 대시보드
+                                {user.partnerType === 'logistics' ? '물류 파트너 포털' : '파트너 대시보드'}
                             </Link>
                         )}
                         {user.role === 'admin' && (
@@ -299,6 +300,11 @@ export default async function MyPage() {
                     <a href="#account-controls" className="shrink-0 px-3.5 py-1.5 rounded-full bg-gray-100 hover:bg-black hover:text-white text-xs font-bold text-charcoal transition-colors">
                         계정·배송지
                     </a>
+                    {user.role === 'user' && (
+                        <a href="#partner-apply" className="shrink-0 px-3.5 py-1.5 rounded-full bg-[#F4F1EE] hover:bg-black hover:text-white text-xs font-bold text-[#9e7c38] transition-colors">
+                            {user.status === 'pending' ? '파트너 심사 중' : '파트너 신청'}
+                        </a>
+                    )}
                 </nav>
 
                 {/* Subscriptions */}
@@ -768,31 +774,40 @@ export default async function MyPage() {
 
                 {/* Partner Application */}
                 {user.role === 'user' && (user.status === 'none' || user.status === 'rejected') && (
-                    <section className="bg-gray-900 rounded-[36px] p-10 lg:p-14 text-center text-white relative overflow-hidden">
+                    <section id="partner-apply" className="scroll-mt-36 bg-gray-900 rounded-[36px] p-10 lg:p-14 text-center text-white relative overflow-hidden">
                         <div className="relative z-10 max-w-2xl mx-auto space-y-6">
                             <div>
-                                <span className="text-accent font-black tracking-[0.25em] text-xs uppercase block mb-3">파트너 작가 모집</span>
+                                <span className="text-accent font-black tracking-[0.25em] text-xs uppercase block mb-3">파트너 모집 · 작가 · 물류차량</span>
                                 <h2 className="text-2xl sm:text-4xl font-serif mb-3">
                                     {user.status === 'rejected'
                                         ? '파트너 신청 내용을 보완해 다시 지원해 보세요'
-                                        : '작가로 활동하고 싶으신가요?'}
+                                        : '작가 또는 물류차량 파트너로 함께하시겠습니까?'}
                                 </h2>
                                 <p className="text-gray-300 text-sm sm:text-base leading-relaxed">
-                                    아트팩토리의 파트너가 되어 원화 전시, 판매, 렌탈과 전문 아트물류까지 함께해 보세요.
+                                    원화 전시·판매·렌탈을 위한 작가 입점과, 미술품 전문 배차·운송을 위한 물류차량 파트너 신청을 모두 진행하실 수 있습니다.
                                 </p>
                             </div>
-                            <Link
-                                href="/partner/join"
-                                className="inline-flex items-center gap-2 px-8 py-4 bg-white text-black rounded-full font-bold text-sm hover:bg-accent hover:text-charcoal transition-all duration-300"
-                            >
-                                {user.status === 'rejected' ? '작가(파트너) 다시 신청하기' : '작가(파트너) 입점 신청하기'}
-                            </Link>
+                            <div className="flex flex-wrap items-center justify-center gap-3">
+                                <Link
+                                    href="/partner/join"
+                                    className="inline-flex items-center gap-2 px-7 py-4 bg-white text-black rounded-full font-bold text-sm hover:bg-accent hover:text-charcoal transition-all duration-300"
+                                >
+                                    {user.status === 'rejected' ? '작가(파트너) 다시 신청하기' : '작가 입점 신청하기'}
+                                </Link>
+                                <Link
+                                    href="/partner/join?type=logistics"
+                                    className="inline-flex items-center gap-2 px-7 py-4 bg-white/10 text-white border border-white/25 rounded-full font-bold text-sm hover:bg-accent hover:text-charcoal hover:border-accent transition-all duration-300"
+                                >
+                                    <Truck className="w-4 h-4" />
+                                    {user.status === 'rejected' ? '물류차량 파트너 다시 신청하기' : '물류차량 파트너 신청하기'}
+                                </Link>
+                            </div>
                         </div>
                     </section>
                 )}
 
                 {user.status === 'pending' && (
-                    <section className="bg-amber-50 rounded-3xl p-8 text-center border border-amber-200">
+                    <section id="partner-apply" className="scroll-mt-36 bg-amber-50 rounded-3xl p-8 text-center border border-amber-200">
                         <h2 className="text-xl font-bold mb-2 text-amber-900">파트너 입점 심사 진행 중</h2>
                         <p className="text-sm text-amber-800">
                             현재 파트너 신청이 접수되어 검토 중입니다. 승인 완료 시 사이트 알림으로 안내해 드립니다.

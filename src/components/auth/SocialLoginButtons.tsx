@@ -117,7 +117,10 @@ export default function SocialLoginButtons({
     const handleSocialClick = async (id: SocialId) => {
         setPendingId(id);
         try {
-            await signIn(id, { callbackUrl });
+            // 최초 소셜 가입자가 반드시 /signup/complete 약관 동의를 거치도록 통일
+            // (이미 동의한 기존 회원은 /signup/complete에서 즉시 원래 callbackUrl로 이동)
+            const wrappedCallback = `/signup/complete?callbackUrl=${encodeURIComponent(callbackUrl)}`;
+            await signIn(id, { callbackUrl: wrappedCallback });
         } catch {
             setPendingId(null);
         }
