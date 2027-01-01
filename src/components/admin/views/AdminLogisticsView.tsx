@@ -17,7 +17,12 @@ import {
     FileSpreadsheet,
     Wallet,
 } from 'lucide-react';
-import { getAdminLogisticsQuotes, getLogisticsPricingConfig } from '@/app/actions/logistics';
+import {
+    ApprovedLogisticsPartnerItem,
+    getAdminLogisticsQuotes,
+    getApprovedLogisticsPartners,
+    getLogisticsPricingConfig,
+} from '@/app/actions/logistics';
 import {
     CUSTOMER_SEGMENT_LABELS,
     CustomerSegment,
@@ -73,6 +78,7 @@ export default function AdminLogisticsView() {
     const [quotes, setQuotes] = useState<SerializedLogisticsQuote[]>([]);
     const [pricingConfig, setPricingConfig] = useState<LogisticsPricingConfig>({ ...DEFAULT_LOGISTICS_CONFIG });
     const [partnerVehicles, setPartnerVehicles] = useState<PartnerVehicleItem[]>([]);
+    const [approvedLogisticsPartners, setApprovedLogisticsPartners] = useState<ApprovedLogisticsPartnerItem[]>([]);
     const [consultPhone, setConsultPhone] = useState<string>('');
     const [cumulativeFinance, setCumulativeFinance] = useState<{
         activeMonthsCount: number;
@@ -99,7 +105,11 @@ export default function AdminLogisticsView() {
 
     const loadQuotes = useCallback(async () => {
         setLoading(true);
-        const [res, cfgRes] = await Promise.all([getAdminLogisticsQuotes(), getLogisticsPricingConfig()]);
+        const [res, cfgRes, partnersRes] = await Promise.all([
+            getAdminLogisticsQuotes(),
+            getLogisticsPricingConfig(),
+            getApprovedLogisticsPartners(),
+        ]);
         if (res.success) {
             setQuotes(res.quotes || []);
             if (res.summary) setSummary(res.summary);
@@ -113,12 +123,19 @@ export default function AdminLogisticsView() {
             setPartnerVehicles(cfgRes.partnerVehicles || []);
             setConsultPhone(cfgRes.consultPhone || '');
         }
+        if (partnersRes.success) {
+            setApprovedLogisticsPartners(partnersRes.partners || []);
+        }
         setLoading(false);
     }, [toast]);
 
     useEffect(() => {
         let active = true;
-        Promise.all([getAdminLogisticsQuotes(), getLogisticsPricingConfig()]).then(([res, cfgRes]) => {
+        Promise.all([
+            getAdminLogisticsQuotes(),
+            getLogisticsPricingConfig(),
+            getApprovedLogisticsPartners(),
+        ]).then(([res, cfgRes, partnersRes]) => {
             if (!active) return;
             if (res.success) {
                 setQuotes(res.quotes || []);
@@ -132,6 +149,9 @@ export default function AdminLogisticsView() {
                 setPricingConfig(cfgRes.config);
                 setPartnerVehicles(cfgRes.partnerVehicles || []);
                 setConsultPhone(cfgRes.consultPhone || '');
+            }
+            if (partnersRes.success) {
+                setApprovedLogisticsPartners(partnersRes.partners || []);
             }
             setLoading(false);
         });
@@ -298,6 +318,7 @@ export default function AdminLogisticsView() {
                 key={selectedQuote._id}
                 quote={selectedQuote}
                 partnerVehicles={partnerVehicles}
+                approvedLogisticsPartners={approvedLogisticsPartners}
                 consultPhone={consultPhone}
                 onBack={() => setSelectedQuoteId(null)}
                 onOpenSurvey={(id) => {
@@ -598,6 +619,11 @@ export default function AdminLogisticsView() {
                                                                     실사
                                                                 </span>
                                                             )}
+                                                            {q.dispatch?.assigned_partner_id && (
+                                                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-sans text-[10px] font-bold">
+                                                                    파트너 배정
+                                                                </span>
+                                                            )}
                                                         </div>
                                                         <p className="font-bold text-sm text-black mt-0.5 truncate">{q.organization}</p>
                                                         <p className="text-xs text-gray-600">
@@ -689,7 +715,7 @@ export default function AdminLogisticsView() {
                                                         </div>
                                                     </td>
                                                     <td className="p-4">
-                                                        <div className="font-bold text-black flex items-center gap-1.5">
+                                                        <div className="font-bold text-black flex flex-wrap items-center gap-1.5">
                                                             {q.organization}
                                                             {q.requires_site_survey && (
                                                                 <span
@@ -697,6 +723,14 @@ export default function AdminLogisticsView() {
                                                                     className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-black"
                                                                 >
                                                                     실사
+                                                                </span>
+                                                            )}
+                                                            {q.dispatch?.assigned_partner_id && (
+                                                                <span
+                                                                    title="승인 물류차량 파트너 배정됨"
+                                                                    className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold"
+                                                                >
+                                                                    파트너 배정
                                                                 </span>
                                                             )}
                                                         </div>

@@ -62,6 +62,7 @@ import {
 } from '@/lib/logistics-pricing';
 import type { LogisticsQuoteStatus } from '@/models/LogisticsQuote';
 import {
+    ApprovedLogisticsPartnerItem,
     addLogisticsSitePhoto,
     deleteLogisticsQuote,
     ensureLogisticsSignToken,
@@ -110,6 +111,7 @@ export interface SerializedLogisticsDispatch {
     vehicle_info?: string;
     handler_team?: string;
     is_partner_vehicle?: boolean;
+    assigned_partner_id?: string;
     partner_company?: string;
     partner_driver_phone?: string;
     dispatch_memo?: string;
@@ -241,6 +243,7 @@ const ORDERED_STATUSES: LogisticsQuoteStatus[] = [
 interface AdminLogisticsDetailPanelProps {
     quote: SerializedLogisticsQuote;
     partnerVehicles?: PartnerVehicleItem[];
+    approvedLogisticsPartners?: ApprovedLogisticsPartnerItem[];
     consultPhone?: string;
     onBack: () => void;
     onOpenSurvey?: (id: string) => void;
@@ -251,6 +254,7 @@ interface AdminLogisticsDetailPanelProps {
 export default function AdminLogisticsDetailPanel({
     quote,
     partnerVehicles = [],
+    approvedLogisticsPartners = [],
     consultPhone,
     onBack,
     onOpenSurvey,
@@ -298,6 +302,7 @@ export default function AdminLogisticsDetailPanel({
     const [savingCost, setSavingCost] = useState(false);
 
     const [isPartnerVehicle, setIsPartnerVehicle] = useState(Boolean(quote.dispatch?.is_partner_vehicle));
+    const [assignedPartnerId, setAssignedPartnerId] = useState(quote.dispatch?.assigned_partner_id || '');
     const [partnerCompany, setPartnerCompany] = useState(quote.dispatch?.partner_company || '');
     const [partnerDriverPhone, setPartnerDriverPhone] = useState(quote.dispatch?.partner_driver_phone || '');
     const [selectedPartnerVehicleId, setSelectedPartnerVehicleId] = useState(() => {
@@ -509,6 +514,7 @@ export default function AdminLogisticsDetailPanel({
                 vehicle_info: vehicleInfo,
                 handler_team: handlerTeam,
                 is_partner_vehicle: isPartnerVehicle,
+                assigned_partner_id: assignedPartnerId || null,
                 partner_company: partnerCompany,
                 partner_driver_phone: partnerDriverPhone,
                 dispatch_memo: dispatchMemo,
@@ -1535,6 +1541,7 @@ ${companyName} 아트물류 전담팀입니다.
                                     setSelectedPartnerVehicleId(val);
                                     if (!val) {
                                         setIsPartnerVehicle(false);
+                                        setAssignedPartnerId('');
                                         setPartnerCompany('');
                                         setPartnerDriverPhone('');
                                         setVehicleInfo('');
@@ -1567,6 +1574,86 @@ ${companyName} 아트물류 전담팀입니다.
                             </select>
                         )}
                     </div>
+
+                    {/* 승인 물류차량 파트너 계정 배정 (포털 연동) */}
+                    <div className="p-4 rounded-2xl bg-[#F4F1EE]/70 border border-[#C5A059]/30 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label
+                                htmlFor="dp-assigned-partner"
+                                className="text-xs font-black text-black flex items-center gap-1.5"
+                            >
+                                <Truck className="w-4 h-4 text-[#9e7c38]" />
+                                등록된 물류차량 파트너 계정 배정 (기사 포털 `/partner/logistics` 연동)
+                            </label>
+                            {assignedPartnerId && (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                                    저장 시 파트너 알림 발송 · 포털 노출
+                                </span>
+                            )}
+                        </div>
+                        <select
+                            id="dp-assigned-partner"
+                            value={assignedPartnerId}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setAssignedPartnerId(val);
+                                if (!val) {
+                                    toast.info('물류차량 파트너 계정 배정을 해제했습니다. 저장 버튼을 눌러 반영해 주세요.');
+                                    return;
+                                }
+                                const partner = approvedLogisticsPartners.find((p) => p.id === val);
+                                if (!partner) return;
+                                const displayCompany = partner.companyName || partner.name;
+                                const specLabel = [partner.vehicleType, partner.vehicleNumber]
+                                    .filter(Boolean)
+                                    .join(' ');
+                                setIsPartnerVehicle(true);
+                                setPartnerCompany(displayCompany);
+                                if (partner.phone) setPartnerDriverPhone(partner.phone);
+                                setVehicleInfo(
+                                    `${specLabel || '물류 파트너 차량'} (${partner.name})`.trim()
+                                );
+                                if (partner.vehicleType) {
+                                    setRecommendedTruck(`${partner.vehicleType} (파트너: ${displayCompany})`);
+                                }
+                                setSelectedPartnerVehicleId('__unlisted__');
+                                toast.info(
+                                    `승인 파트너(${displayCompany} · ${partner.name}) 정보를 배차란에 자동 입력했습니다.`
+                                );
+                            }}
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-[#C5A059]/40 bg-white text-xs sm:text-sm font-bold text-gray-900 focus:outline-none focus:ring-1 focus:ring-[#9e7c38]"
+                        >
+                            <option value="">미배정 / 직접 입력</option>
+                            {assignedPartnerId &&
+                                !approvedLogisticsPartners.some((p) => p.id === assignedPartnerId) && (
+                                    <option value={assignedPartnerId}>
+                                        기존 배정 파트너 ({partnerCompany || assignedPartnerId})
+                                    </option>
+                                )}
+                            {approvedLogisticsPartners.map((p) => {
+                                const label = [
+                                    p.companyName || p.name,
+                                    p.name !== p.companyName && p.companyName ? `(${p.name})` : '',
+                                    p.vehicleType ? `· ${p.vehicleType}` : '',
+                                    p.vehicleNumber ? `· ${p.vehicleNumber}` : '',
+                                    p.serviceRegions.length > 0 ? `[${p.serviceRegions.join('/')}]` : '',
+                                ]
+                                    .filter(Boolean)
+                                    .join(' ');
+                                return (
+                                    <option key={p.id} value={p.id}>
+                                        {label}
+                                    </option>
+                                );
+                            })}
+                        </select>
+                        {approvedLogisticsPartners.length === 0 && (
+                            <p className="text-[11px] text-gray-600">
+                                승인된 물류차량 파트너 계정이 아직 없습니다. 파트너 관리 탭에서 승인 후 선택할 수 있습니다.
+                            </p>
+                        )}
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div>
                             <label htmlFor="dp-date" className="text-xs font-bold text-gray-700 block mb-1">

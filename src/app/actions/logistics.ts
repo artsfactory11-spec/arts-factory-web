@@ -1,10 +1,12 @@
 'use server';
 
 import crypto from 'crypto';
+import mongoose from 'mongoose';
 import { revalidatePath } from 'next/cache';
 import { getServerSession } from 'next-auth';
 import dbConnect from '@/lib/mongodb';
 import { authOptions } from '@/lib/auth';
+import User from '@/models/User';
 import LogisticsQuote, {
     ILogisticsArtworkItem,
     ILogisticsDispatch,
@@ -553,9 +555,76 @@ export async function updateLogisticsQuoteStatus(
 
         revalidatePath('/admin');
         revalidatePath('/mypage');
+        revalidatePath('/partner/logistics');
         return { success: true, quote: JSON.parse(JSON.stringify(updated)) };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+export interface ApprovedLogisticsPartnerItem {
+    id: string;
+    name: string;
+    phone: string;
+    companyName: string;
+    vehicleType: string;
+    vehicleNumber: string;
+    serviceRegions: string[];
+    hasLiftGate: boolean;
+    hasCargoInsurance: boolean;
+}
+
+export async function getApprovedLogisticsPartners(): Promise<{
+    success: boolean;
+    error?: string;
+    partners: ApprovedLogisticsPartnerItem[];
+}> {
+    try {
+        const auth = await requireAdmin();
+        if (!auth.ok) return { success: false, error: auth.error, partners: [] };
+
+        const docs = await User.find({
+            role: 'partner',
+            status: 'approved',
+            partnerType: 'logistics',
+            isDeleted: { $ne: true },
+        })
+            .select('_id name phone logistics_profile')
+            .sort({ name: 1 })
+            .lean<
+                {
+                    _id: mongoose.Types.ObjectId;
+                    name: string;
+                    phone?: string;
+                    logistics_profile?: {
+                        companyName?: string;
+                        vehicleType?: string;
+                        vehicleNumber?: string;
+                        serviceRegions?: string[];
+                        hasLiftGate?: boolean;
+                        hasCargoInsurance?: boolean;
+                    };
+                }[]
+            >();
+
+        const partners: ApprovedLogisticsPartnerItem[] = (docs || []).map((doc) => ({
+            id: doc._id.toString(),
+            name: doc.name || '',
+            phone: doc.phone || '',
+            companyName: doc.logistics_profile?.companyName || '',
+            vehicleType: doc.logistics_profile?.vehicleType || '',
+            vehicleNumber: doc.logistics_profile?.vehicleNumber || '',
+            serviceRegions: Array.isArray(doc.logistics_profile?.serviceRegions)
+                ? doc.logistics_profile.serviceRegions
+                : [],
+            hasLiftGate: Boolean(doc.logistics_profile?.hasLiftGate),
+            hasCargoInsurance: Boolean(doc.logistics_profile?.hasCargoInsurance),
+        }));
+
+        return { success: true, partners };
+    } catch (error: unknown) {
+        console.error('Get Approved Logistics Partners Error:', error);
+        return { success: false, error: getErrorMessage(error), partners: [] };
     }
 }
 
@@ -575,7 +644,9 @@ export async function updateLogisticsFinalQuote(
             extraAdjustment?: number;
             adjustmentNote?: string;
         };
-        dispatch?: ILogisticsDispatch;
+        dispatch?: Omit<ILogisticsDispatch, 'assigned_partner_id'> & {
+            assigned_partner_id?: string | null;
+        };
     }
 ) {
     try {
@@ -585,8 +656,14 @@ export async function updateLogisticsFinalQuote(
         if (!isValidObjectId(id)) return { success: false, error: '유효하지 않은 견적 ID입니다.' };
 
         const existing = await LogisticsQuote.findById(id)
-            .select('status cost_settlement')
-            .lean<{ status: LogisticsQuoteStatus; cost_settlement?: { total_direct_cost?: number } } | null>();
+            .select('quote_number organization status cost_settlement dispatch.assigned_partner_id')
+            .lean<{
+                quote_number: string;
+                organization: string;
+                status: LogisticsQuoteStatus;
+                cost_settlement?: { total_direct_cost?: number };
+                dispatch?: { assigned_partner_id?: mongoose.Types.ObjectId };
+            } | null>();
         if (!existing) return { success: false, error: '물류 견적을 찾을 수 없습니다.' };
 
         const fq = data.finalQuote;
@@ -638,6 +715,33 @@ export async function updateLogisticsFinalQuote(
             }
         }
 
+        const rawAssignedPartnerId =
+            typeof data.dispatch?.assigned_partner_id === 'string'
+                ? data.dispatch.assigned_partner_id.trim()
+                : '';
+
+        let validatedPartner: { id: string; name: string } | null = null;
+        if (rawAssignedPartnerId) {
+            if (!isValidObjectId(rawAssignedPartnerId)) {
+                return { success: false, error: '유효하지 않은 물류 파트너 ID입니다.' };
+            }
+            const partnerDoc = await User.findOne({
+                _id: rawAssignedPartnerId,
+                role: 'partner',
+                status: 'approved',
+                partnerType: 'logistics',
+                isDeleted: { $ne: true },
+            })
+                .select('_id name')
+                .lean<{ _id: mongoose.Types.ObjectId; name: string } | null>();
+            if (!partnerDoc) {
+                return { success: false, error: '승인된 물류차량 파트너 계정만 배정할 수 있습니다.' };
+            }
+            validatedPartner = { id: partnerDoc._id.toString(), name: partnerDoc.name };
+        }
+
+        const prevAssignedPartnerId = existing.dispatch?.assigned_partner_id?.toString() || '';
+
         const dispatchDoc: ILogisticsDispatch = {
             confirmed_date: asCleanString(data.dispatch?.confirmed_date, 50) || '',
             return_date: asCleanString(data.dispatch?.return_date, 50) || '',
@@ -645,12 +749,22 @@ export async function updateLogisticsFinalQuote(
             dest_detail_address: asCleanString(data.dispatch?.dest_detail_address, 300) || '',
             vehicle_info: asCleanString(data.dispatch?.vehicle_info, 150) || '',
             handler_team: asCleanString(data.dispatch?.handler_team, 150) || '',
-            is_partner_vehicle: Boolean(data.dispatch?.is_partner_vehicle),
+            is_partner_vehicle: validatedPartner ? true : Boolean(data.dispatch?.is_partner_vehicle),
+            ...(validatedPartner
+                ? { assigned_partner_id: new mongoose.Types.ObjectId(validatedPartner.id) }
+                : {}),
             partner_company: asCleanString(data.dispatch?.partner_company, 120) || '',
             partner_driver_phone: asCleanString(data.dispatch?.partner_driver_phone, 40) || '',
             dispatch_memo: asCleanString(data.dispatch?.dispatch_memo, 1000) || '',
             packing_materials: cleanMaterials,
         };
+
+        const partnerHistorySuffix =
+            validatedPartner && validatedPartner.id !== prevAssignedPartnerId
+                ? ` · 물류파트너 배정(${validatedPartner.name})`
+                : !validatedPartner && prevAssignedPartnerId
+                ? ' · 물류파트너 배정 해제'
+                : '';
 
         const setPayload: Record<string, unknown> = {
             final_quote: finalQuoteDoc,
@@ -669,7 +783,7 @@ export async function updateLogisticsFinalQuote(
                     status_history: {
                         status: existing.status,
                         actor: auth.user.name || auth.user.email,
-                        note: `확정 견적 및 배차 정보 저장 (확정 총액 ₩${totalWithVat.toLocaleString()})`,
+                        note: `확정 견적 및 배차 정보 저장 (확정 총액 ₩${totalWithVat.toLocaleString()})${partnerHistorySuffix}`,
                         createdAt: new Date(),
                     },
                 },
@@ -677,8 +791,20 @@ export async function updateLogisticsFinalQuote(
             { new: true, runValidators: true }
         ).lean();
 
+        if (validatedPartner && validatedPartner.id !== prevAssignedPartnerId) {
+            await createNotificationInternal({
+                recipient_id: validatedPartner.id,
+                sender_id: auth.user.id,
+                type: 'logistics',
+                title: '새로운 아트물류 배차가 배정되었습니다.',
+                message: `[${existing.organization}] ${existing.quote_number} · ${dispatchDoc.confirmed_date || '일정 협의'}`,
+                link: '/partner/logistics',
+            });
+        }
+
         revalidatePath('/admin');
         revalidatePath('/mypage');
+        revalidatePath('/partner/logistics');
         return { success: true, quote: JSON.parse(JSON.stringify(updated)) };
     } catch (error: unknown) {
         console.error('Update Logistics Final Quote Error:', error);
@@ -800,6 +926,7 @@ export async function deleteLogisticsQuote(id: string) {
 
         revalidatePath('/admin');
         revalidatePath('/mypage');
+        revalidatePath('/partner/logistics');
         return { success: true, deletedFileUrls: [] as string[] };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error), deletedFileUrls: [] as string[] };
@@ -1214,6 +1341,7 @@ export async function addLogisticsSitePhoto(
         ).lean();
 
         revalidatePath('/admin');
+        revalidatePath('/partner/logistics');
         return { success: true, quote: JSON.parse(JSON.stringify(updated)) };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };
@@ -1260,6 +1388,7 @@ export async function removeLogisticsSitePhoto(id: string, url: string) {
         await deleteOwnedObjectIfUnreferenced(safeUrl, ['logistics', 'signatures']);
 
         revalidatePath('/admin');
+        revalidatePath('/partner/logistics');
         return { success: true, quote: JSON.parse(JSON.stringify(updated)), deletedUrl: safeUrl };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };
@@ -1613,11 +1742,14 @@ export async function saveFieldSurveyQuote(input: SaveFieldSurveyInput) {
 
         if (input.quoteId && isValidObjectId(input.quoteId)) {
             const existing = await LogisticsQuote.findById(input.quoteId)
-                .select('sign_token cost_settlement dispatch site_photos requires_site_survey')
+                .select('sign_token cost_settlement dispatch.packing_materials dispatch.assigned_partner_id site_photos requires_site_survey')
                 .lean<{
                     sign_token?: string;
                     cost_settlement?: { total_direct_cost?: number };
-                    dispatch?: { packing_materials?: Record<string, number> };
+                    dispatch?: {
+                        packing_materials?: Record<string, number>;
+                        assigned_partner_id?: mongoose.Types.ObjectId;
+                    };
                     site_photos?: { url?: string }[];
                     requires_site_survey?: boolean;
                 } | null>();
@@ -1687,6 +1819,9 @@ export async function saveFieldSurveyQuote(input: SaveFieldSurveyInput) {
                 final_quote: finalQuoteDoc,
                 dispatch: {
                     ...dispatchDoc,
+                    ...(existing.dispatch?.assigned_partner_id
+                        ? { assigned_partner_id: existing.dispatch.assigned_partner_id }
+                        : {}),
                     packing_materials: preservedMaterials,
                 },
                 status: nextStatus,
@@ -1851,6 +1986,7 @@ export async function updateLogisticsCostSettlement(
         ).lean();
 
         revalidatePath('/admin');
+        revalidatePath('/partner/logistics');
         return { success: true, quote: JSON.parse(JSON.stringify(updated)) };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };
