@@ -140,6 +140,7 @@ export async function applyForPartner(userId: string, data: {
         if (user.status === 'pending') return { success: false, error: "이미 파트너 입점 신청이 접수되어 심사 진행 중입니다." };
 
         const updateFields: Record<string, unknown> = {
+            partnerType: 'artist',
             artist_specialty: specialty,
             activity_region: region,
             artist_bio: bio,
@@ -941,6 +942,100 @@ export async function completeSocialSignupTerms(data: {
         return { success: true };
     } catch (error: unknown) {
         console.error('completeSocialSignupTerms error:', error);
+        return { success: false, error: getErrorMessage(error) };
+    }
+}
+
+// 물류차량 파트너 신청 (로그인 본인 전용)
+export async function applyForLogisticsPartner(data: {
+    companyName: string;
+    phone: string;
+    vehicleType: string;
+    vehicleNumber: string;
+    serviceRegions: string[];
+    hasLiftGate?: boolean;
+    hasCargoInsurance?: boolean;
+    bio?: string;
+    agreedPrivacy?: boolean;
+}) {
+    try {
+        const auth = await requireSession();
+        if (!auth.ok) return { success: false, error: auth.error };
+
+        if (data.agreedPrivacy !== true) {
+            return { success: false, error: '개인정보 수집·이용에 동의해 주세요.' };
+        }
+
+        const companyName = asCleanString(data.companyName, 100);
+        const phone = asCleanString(data.phone, 40);
+        const vehicleType = asCleanString(data.vehicleType, 100);
+        const vehicleNumber = asCleanString(data.vehicleNumber, 40);
+        const bio = asCleanString(data.bio, 2000) || '';
+        const regions = Array.isArray(data.serviceRegions)
+            ? data.serviceRegions
+                  .map((r) => asCleanString(r, 40))
+                  .filter((r): r is string => Boolean(r))
+            : [];
+
+        if (!companyName || !phone || !vehicleType || !vehicleNumber) {
+            return {
+                success: false,
+                error: '업체/기사명, 연락처, 차량 종류, 차량번호를 모두 입력해 주세요.',
+            };
+        }
+        if (regions.length === 0) {
+            return { success: false, error: '활동 권역을 최소 1개 이상 선택해 주세요.' };
+        }
+
+        const user = await User.findById(auth.user.id)
+            .select('role status name')
+            .lean<{ role: string; status?: string; name: string } | null>();
+        if (!user) return { success: false, error: '사용자를 찾을 수 없습니다.' };
+        if (user.role === 'partner') {
+            return { success: false, error: '이미 파트너 권한을 가지고 있습니다.' };
+        }
+        if (user.status === 'pending') {
+            return {
+                success: false,
+                error: '이미 파트너 입점 신청이 접수되어 심사 진행 중입니다.',
+            };
+        }
+
+        await User.findByIdAndUpdate(
+            auth.user.id,
+            {
+                $set: {
+                    partnerType: 'logistics',
+                    phone,
+                    logistics_profile: {
+                        companyName,
+                        vehicleType,
+                        vehicleNumber,
+                        serviceRegions: regions,
+                        hasLiftGate: Boolean(data.hasLiftGate),
+                        hasCargoInsurance: Boolean(data.hasCargoInsurance),
+                        bio,
+                    },
+                    status: 'pending',
+                    privacy_agreed_at: new Date(),
+                },
+            },
+            { runValidators: true }
+        );
+
+        await notifyAdmins({
+            type: 'system',
+            title: '신규 파트너(물류차량) 신청',
+            message: `${companyName} (${vehicleType})님이 물류차량 파트너 등록을 신청했습니다.`,
+            link: '/admin?tab=artists',
+        });
+
+        revalidatePath('/partner/join');
+        revalidatePath('/mypage');
+        revalidatePath('/admin');
+        return { success: true };
+    } catch (error: unknown) {
+        console.error('applyForLogisticsPartner error:', error);
         return { success: false, error: getErrorMessage(error) };
     }
 }

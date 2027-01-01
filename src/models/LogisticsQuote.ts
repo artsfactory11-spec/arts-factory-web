@@ -62,6 +62,7 @@ export interface ILogisticsDispatch {
     vehicle_info?: string;
     handler_team?: string;
     is_partner_vehicle?: boolean;
+    assigned_partner_id?: mongoose.Types.ObjectId;
     partner_company?: string;
     partner_driver_phone?: string;
     dispatch_memo?: string;
@@ -282,6 +283,7 @@ const LogisticsQuoteSchema = new Schema<ILogisticsQuote>(
             vehicle_info: { type: String, trim: true },
             handler_team: { type: String, trim: true },
             is_partner_vehicle: { type: Boolean, default: false },
+            assigned_partner_id: { type: Schema.Types.ObjectId, ref: 'User' },
             partner_company: { type: String, trim: true },
             partner_driver_phone: { type: String, trim: true },
             dispatch_memo: { type: String, trim: true },
@@ -391,6 +393,7 @@ LogisticsQuoteSchema.index({ status: 1, createdAt: -1 });
 LogisticsQuoteSchema.index({ createdAt: -1 });
 LogisticsQuoteSchema.index({ 'dispatch.confirmed_date': 1 });
 LogisticsQuoteSchema.index({ 'dispatch.return_date': 1 });
+LogisticsQuoteSchema.index({ 'dispatch.assigned_partner_id': 1 }, { sparse: true });
 LogisticsQuoteSchema.index({ user_id: 1, createdAt: -1 });
 LogisticsQuoteSchema.index({ requires_site_survey: 1, createdAt: -1 });
 LogisticsQuoteSchema.index({ 'site_photos.url': 1 }, { sparse: true });

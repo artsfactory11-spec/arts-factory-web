@@ -285,10 +285,11 @@ export const authOptions: NextAuthOptions = {
                     const conn = await dbConnect();
                     if (conn) {
                         const freshUser = await User.findById(token.id)
-                            .select("role status name email isDeleted terms_agreed_at privacy_agreed_at")
+                            .select("role partnerType status name email isDeleted terms_agreed_at privacy_agreed_at")
                             .lean<{
                                 _id: unknown;
                                 role: string;
+                                partnerType?: "artist" | "logistics" | null;
                                 status: string;
                                 name: string;
                                 email: string;
@@ -300,11 +301,14 @@ export const authOptions: NextAuthOptions = {
                         if (!freshUser || freshUser.isDeleted || (freshUser.role === "partner" && freshUser.status !== "approved")) {
                             session.user.id = "";
                             session.user.role = "guest";
+                            session.user.partnerType = null;
                             session.user.needsTermsAgreement = false;
                             return session;
                         }
 
                         session.user.role = freshUser.role;
+                        session.user.partnerType =
+                            freshUser.partnerType || (freshUser.role === "partner" ? "artist" : null);
                         session.user.status = freshUser.status;
                         session.user.name = freshUser.name;
                         session.user.email = freshUser.email;

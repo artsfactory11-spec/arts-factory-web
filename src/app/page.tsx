@@ -33,7 +33,7 @@ async function HeroStats() {
     if (conn) {
       const [artCnt, artistCnt] = await Promise.all([
         Artwork.countDocuments({ status: 'approved' }),
-        User.countDocuments({ role: 'partner', status: 'approved' }),
+        User.countDocuments({ role: 'partner', status: 'approved', partnerType: { $ne: 'logistics' } }),
       ]);
       artworkCount = artCnt;
       artistCount = artistCnt;
@@ -240,7 +240,7 @@ async function ArtistSpotlight() {
     if (!conn) return null;
 
     // 1) 스포트라이트 지정 작가 우선
-    artist = await User.findOne({ isSpotlight: true, role: 'partner', status: 'approved' })
+    artist = await User.findOne({ isSpotlight: true, role: 'partner', status: 'approved', partnerType: { $ne: 'logistics' } })
       .select('_id name avatar_url artist_bio artist_specialty')
       .lean<ISpotlightArtist | null>();
 
@@ -249,6 +249,7 @@ async function ArtistSpotlight() {
       artist = await User.findOne({
         role: 'partner',
         status: 'approved',
+        partnerType: { $ne: 'logistics' },
         avatar_url: { $exists: true, $nin: ['', null] },
         artist_bio: { $exists: true, $nin: ['', null] },
       })
@@ -258,7 +259,7 @@ async function ArtistSpotlight() {
     }
 
     if (!artist) {
-      artist = await User.findOne({ role: 'partner', status: 'approved' })
+      artist = await User.findOne({ role: 'partner', status: 'approved', partnerType: { $ne: 'logistics' } })
         .select('_id name avatar_url artist_bio artist_specialty')
         .sort({ createdAt: -1 })
         .lean<ISpotlightArtist | null>();

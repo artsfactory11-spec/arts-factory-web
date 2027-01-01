@@ -16,6 +16,7 @@ import {
     Loader2,
     Landmark,
     Copy,
+    Truck,
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -33,6 +34,16 @@ export interface IArtist {
     artist_specialty?: string;
     status?: 'approved' | 'rejected' | 'pending';
     role?: string;
+    partnerType?: 'artist' | 'logistics' | null;
+    logistics_profile?: {
+        companyName?: string;
+        vehicleType?: string;
+        vehicleNumber?: string;
+        serviceRegions?: string[];
+        hasLiftGate?: boolean;
+        hasCargoInsurance?: boolean;
+        bio?: string;
+    };
     avatar_url?: string;
     signature_url?: string;
     isSpotlight?: boolean;
@@ -69,6 +80,7 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
     }, [initialUsers]);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+    const [typeFilter, setTypeFilter] = useState<'all' | 'artist' | 'logistics'>('all');
     const [loadingId, setLoadingId] = useState<string | null>(null);
     const [rejectTarget, setRejectTarget] = useState<IArtist | null>(null);
     const [rejectReason, setRejectReason] = useState('');
@@ -88,12 +100,16 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
 
     const filteredUsers = users.filter((user) => {
         if (statusFilter !== 'all' && user.status !== statusFilter) return false;
+        const pType = user.partnerType === 'logistics' ? 'logistics' : 'artist';
+        if (typeFilter !== 'all' && pType !== typeFilter) return false;
         const q = searchTerm.trim().toLowerCase();
         if (!q) return true;
         return (
             user.name?.toLowerCase().includes(q) ||
             user.email?.toLowerCase().includes(q) ||
-            user.artist_specialty?.toLowerCase().includes(q)
+            user.artist_specialty?.toLowerCase().includes(q) ||
+            user.logistics_profile?.companyName?.toLowerCase().includes(q) ||
+            user.logistics_profile?.vehicleNumber?.toLowerCase().includes(q)
         );
     });
 
@@ -195,28 +211,52 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
         <div className="space-y-6 animate-in fade-in duration-500">
             {/* Control Bar */}
             <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                    {(
-                        [
-                            { id: 'all', label: `전체 (${statusCounts.all})` },
-                            { id: 'pending', label: `승인 대기 (${statusCounts.pending})` },
-                            { id: 'approved', label: `승인됨 (${statusCounts.approved})` },
-                            { id: 'rejected', label: `반려됨 (${statusCounts.rejected})` },
-                        ] as const
-                    ).map((tab) => (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => setStatusFilter(tab.id)}
-                            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
-                                statusFilter === tab.id
-                                    ? 'bg-black text-white'
-                                    : 'bg-white border border-gray-200 text-gray-700 hover:border-black'
-                            }`}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {(
+                            [
+                                { id: 'all', label: `전체 (${statusCounts.all})` },
+                                { id: 'pending', label: `승인 대기 (${statusCounts.pending})` },
+                                { id: 'approved', label: `승인됨 (${statusCounts.approved})` },
+                                { id: 'rejected', label: `반려됨 (${statusCounts.rejected})` },
+                            ] as const
+                        ).map((tab) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setStatusFilter(tab.id)}
+                                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                                    statusFilter === tab.id
+                                        ? 'bg-black text-white'
+                                        : 'bg-white border border-gray-200 text-gray-700 hover:border-black'
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="flex items-center gap-1.5 bg-gray-100 rounded-full p-1">
+                        {(
+                            [
+                                { id: 'all', label: '유형 전체' },
+                                { id: 'artist', label: '작가' },
+                                { id: 'logistics', label: '물류차량' },
+                            ] as const
+                        ).map((t) => (
+                            <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setTypeFilter(t.id)}
+                                className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                                    typeFilter === t.id
+                                        ? 'bg-white text-black shadow-sm'
+                                        : 'text-gray-600 hover:text-black'
+                                }`}
+                            >
+                                {t.label}
+                            </button>
+                        ))}
+                    </div>
                 </div>
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="relative flex-1 max-w-md group">
@@ -254,9 +294,22 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                                     )}
                                 </div>
                                 <div>
-                                    <div className="flex items-center gap-3">
-                                        <h3 className="text-xl font-black text-gray-900 group-hover:text-black transition-colors">{user.name} 작가</h3>
-                                        {user.status === 'approved' && (
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <h3 className="text-xl font-black text-gray-900 group-hover:text-black transition-colors">
+                                            {user.partnerType === 'logistics'
+                                                ? user.logistics_profile?.companyName || user.name
+                                                : `${user.name} 작가`}
+                                        </h3>
+                                        <span
+                                            className={`text-[10px] px-2 py-0.5 rounded-full font-black ${
+                                                user.partnerType === 'logistics'
+                                                    ? 'bg-[#F4F1EE] text-[#9e7c38] border border-[#C5A059]/30'
+                                                    : 'bg-gray-100 text-gray-700'
+                                            }`}
+                                        >
+                                            {user.partnerType === 'logistics' ? '물류차량' : '작가'}
+                                        </span>
+                                        {user.status === 'approved' && user.partnerType !== 'logistics' && (
                                             <button
                                                 type="button"
                                                 onClick={(e) => {
@@ -278,8 +331,12 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                                             </button>
                                         )}
                                     </div>
-                                    <div className="flex items-center gap-2 mt-1">
-                                        <p className="text-xs text-gray-600 font-bold uppercase tracking-tighter">{user.artist_specialty || '분야 미입력'}</p>
+                                    <div className="flex items-center gap-2 mt-1 flex-wrap">
+                                        <p className="text-xs text-gray-600 font-bold uppercase tracking-tighter">
+                                            {user.partnerType === 'logistics'
+                                                ? user.logistics_profile?.vehicleType || '차량 미입력'
+                                                : user.artist_specialty || '분야 미입력'}
+                                        </p>
                                         <span className={`text-xs px-2 py-0.5 rounded-full font-black uppercase tracking-widest ${user.status === 'pending'
                                             ? 'bg-amber-50 text-amber-600 border border-amber-100'
                                             : user.status === 'approved'
@@ -356,8 +413,24 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                             </div>
                             <div className="flex items-center gap-3 text-sm text-gray-600">
                                 <MapPin className="w-4 h-4 text-gray-500" />
-                                <span>{user.activity_region || '지역 미입력'}</span>
+                                <span>
+                                    {user.partnerType === 'logistics'
+                                        ? (user.logistics_profile?.serviceRegions || []).join(', ') || '권역 미입력'
+                                        : user.activity_region || '지역 미입력'}
+                                </span>
                             </div>
+                            {user.partnerType === 'logistics' && user.logistics_profile && (
+                                <div className="flex flex-wrap items-center gap-2 text-xs text-gray-700 bg-[#F4F1EE]/70 px-3 py-2 rounded-xl border border-[#C5A059]/25">
+                                    <Truck className="w-3.5 h-3.5 text-[#9e7c38] shrink-0" />
+                                    <span className="font-bold">{user.logistics_profile.vehicleNumber || '차량번호 미입력'}</span>
+                                    {user.logistics_profile.hasLiftGate && (
+                                        <span className="px-1.5 py-0.5 bg-white rounded text-[10px] font-bold">리프트</span>
+                                    )}
+                                    {user.logistics_profile.hasCargoInsurance && (
+                                        <span className="px-1.5 py-0.5 bg-white rounded text-[10px] font-bold">적재물보험</span>
+                                    )}
+                                </div>
+                            )}
                             {user.settlement_bank?.accountNumber && (
                                 <div className="flex items-center justify-between gap-2 text-xs text-gray-700 bg-gray-50 px-3 py-2 rounded-xl border border-gray-100">
                                     <div className="flex items-center gap-2 min-w-0">

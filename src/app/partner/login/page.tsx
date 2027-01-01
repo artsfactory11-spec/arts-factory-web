@@ -51,7 +51,11 @@ function PartnerLoginForm() {
             }
 
             if (session?.user?.role === 'admin' || (session?.user?.role === 'partner' && session?.user?.status === 'approved')) {
-                router.push('/partner');
+                if (session?.user?.role === 'partner' && session?.user?.partnerType === 'logistics') {
+                    router.push('/partner/logistics');
+                } else {
+                    router.push('/partner');
+                }
                 router.refresh();
             } else if (session?.user?.status === 'pending') {
                 router.refresh();

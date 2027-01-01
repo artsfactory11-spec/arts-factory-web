@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import PartnerDashboard from "@/components/partner/PartnerDashboard";
 import { getServerSession } from "next-auth";
 import { fetchPartnerDashboardStats } from "@/lib/queries";
@@ -25,6 +26,14 @@ export default async function PartnerPage() {
     const isApprovedPartner =
         session?.user?.role === 'admin' ||
         (session?.user?.role === 'partner' && session?.user?.status === 'approved');
+
+    if (
+        session?.user?.role === 'partner' &&
+        session?.user?.status === 'approved' &&
+        session?.user?.partnerType === 'logistics'
+    ) {
+        redirect('/partner/logistics');
+    }
 
     if (isApprovedPartner && session?.user) {
         const stats = await fetchPartnerDashboardStats(session.user.id);
@@ -148,13 +157,22 @@ export default async function PartnerPage() {
                     </div>
                     <div className="flex flex-wrap justify-center gap-3 shrink-0">
                         {!isPending && (
-                            <Link
-                                href="/partner/join"
-                                className="inline-flex items-center gap-2 px-7 py-3.5 bg-charcoal text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
-                            >
-                                <span>작가 입점 신청하기</span>
-                                <ArrowRight className="w-4 h-4" />
-                            </Link>
+                            <>
+                                <Link
+                                    href="/partner/join"
+                                    className="inline-flex items-center gap-2 px-7 py-3.5 bg-charcoal text-white rounded-full text-sm font-bold hover:bg-accent hover:text-charcoal transition-colors"
+                                >
+                                    <span>작가 입점 신청</span>
+                                    <ArrowRight className="w-4 h-4" />
+                                </Link>
+                                <Link
+                                    href="/partner/join?type=logistics"
+                                    className="inline-flex items-center gap-2 px-7 py-3.5 bg-[#F4F1EE] text-charcoal border border-[#C5A059]/40 rounded-full text-sm font-bold hover:border-black transition-colors"
+                                >
+                                    <Truck className="w-4 h-4 text-[#9e7c38]" />
+                                    <span>물류차량 파트너 신청</span>
+                                </Link>
+                            </>
                         )}
                         {!session?.user && (
                             <Link

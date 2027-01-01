@@ -5,6 +5,7 @@ declare module "next-auth" {
         user: {
             id: string;
             role: string;
+            partnerType?: 'artist' | 'logistics' | null;
             status?: string;
             needsTermsAgreement?: boolean;
         } & DefaultSession["user"];

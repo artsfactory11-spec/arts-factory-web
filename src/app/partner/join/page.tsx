@@ -1,14 +1,43 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { motion } from 'framer-motion';
-import { applyForPartner, getArtistProfileById } from '@/app/actions/user';
+import {
+    applyForPartner,
+    applyForLogisticsPartner,
+    getArtistProfileById,
+} from '@/app/actions/user';
 import { uploadImageAsWebP, deleteStorageFileByUrl } from '@/lib/upload';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSession } from 'next-auth/react';
-import { CheckCircle2, ArrowRight, Upload, Loader2, X, Clock } from 'lucide-react';
+import {
+    CheckCircle2,
+    ArrowRight,
+    Upload,
+    Loader2,
+    X,
+    Clock,
+    Palette,
+    Truck,
+} from 'lucide-react';
+
+const VEHICLE_TYPES = [
+    '1톤 미술품 전용 탑차',
+    '2.5톤 무진동 탑차',
+    '3.5톤 무진동 탑차',
+    '5톤 무진동 탑차',
+    '기타 특수차량',
+];
+
+const SERVICE_REGIONS = [
+    '수도권 (서울·경기·인천)',
+    '충청·대전',
+    '전라·광주',
+    '경상·부산/대구',
+    '강원·제주',
+];
 
 function normalizeUrl(raw: string): string {
     const t = raw.trim();
@@ -16,9 +45,13 @@ function normalizeUrl(raw: string): string {
     return /^https?:\/\//i.test(t) ? t : `https://${t}`;
 }
 
-export default function PartnerJoinPage() {
+function PartnerJoinInner() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { data: session, status: authStatus, update: updateSession } = useSession();
+    const initialType = searchParams.get('type') === 'logistics' ? 'logistics' : 'artist';
+    const [partnerType, setPartnerType] = useState<'artist' | 'logistics'>(initialType);
+
     const [loading, setLoading] = useState(false);
     const [uploadingPhoto, setUploadingPhoto] = useState(false);
     const [avatarUrl, setAvatarUrl] = useState('');
@@ -31,11 +64,28 @@ export default function PartnerJoinPage() {
         blog_url: '',
         bio: '',
     });
+
+    // 물류차량 파트너 폼 상태
+    const [companyName, setCompanyName] = useState('');
+    const [driverPhone, setDriverPhone] = useState('');
+    const [vehicleType, setVehicleType] = useState(VEHICLE_TYPES[0]);
+    const [vehicleNumber, setVehicleNumber] = useState('');
+    const [serviceRegions, setServiceRegions] = useState<string[]>(['전라·광주']);
+    const [hasLiftGate, setHasLiftGate] = useState(false);
+    const [hasCargoInsurance, setHasCargoInsurance] = useState(false);
+    const [logisticsBio, setLogisticsBio] = useState('');
+
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
     const [agreedPrivacy, setAgreedPrivacy] = useState(false);
     const newlyUploadedAvatarsRef = useRef<string[]>([]);
     const submittedRef = useRef(false);
+
+    useEffect(() => {
+        if (searchParams.get('type') === 'logistics') {
+            setPartnerType('logistics');
+        }
+    }, [searchParams]);
 
     useEffect(() => {
         return () => {
@@ -118,6 +168,29 @@ export default function PartnerJoinPage() {
 
         setLoading(true);
         setError('');
+
+        if (partnerType === 'logistics') {
+            const res = await applyForLogisticsPartner({
+                companyName,
+                phone: driverPhone,
+                vehicleType,
+                vehicleNumber,
+                serviceRegions,
+                hasLiftGate,
+                hasCargoInsurance,
+                bio: logisticsBio,
+                agreedPrivacy,
+            });
+            if (res.success) {
+                submittedRef.current = true;
+                setSuccess(true);
+                updateSession().catch(() => {});
+            } else {
+                setError(res.error || '신청 중 오류가 발생했습니다.');
+            }
+            setLoading(false);
+            return;
+        }
 
         const formData = new FormData(e.currentTarget);
         const data = {
@@ -235,19 +308,80 @@ export default function PartnerJoinPage() {
             <header className="pt-8 sm:pt-12 pb-12 px-6 lg:px-12">
                 <div className="max-w-4xl mx-auto text-center">
                     <span className="text-xs font-black tracking-[0.25em] text-accent uppercase mb-4 block">
-                        파트너 작가 입점
+                        {partnerType === 'logistics' ? '파트너 물류차량 등록' : '파트너 작가 입점'}
                     </span>
                     <h1 className="text-4xl sm:text-6xl font-serif font-light tracking-tight text-charcoal mb-5">
-                        작가 입점 신청
+                        {partnerType === 'logistics' ? '물류차량 파트너 신청' : '작가 입점 신청'}
                     </h1>
                     <p className="max-w-xl mx-auto text-base sm:text-lg text-gray-600 leading-relaxed">
-                        {session?.user?.name}님, 아트팩토리와 함께할 작가님의 작업 세계와 포트폴리오를 소개해 주세요.
+                        {partnerType === 'logistics'
+                            ? `${session?.user?.name}님, 아트팩토리 배차 연계를 위한 차량 및 활동 권역 정보를 입력해 주세요.`
+                            : `${session?.user?.name}님, 아트팩토리와 함께할 작가님의 작업 세계와 포트폴리오를 소개해 주세요.`}
                     </p>
                 </div>
             </header>
 
             <section className="px-6 lg:px-12 py-12 sm:py-16 bg-white rounded-t-[48px] border-t border-gray-100">
-                <div className="max-w-2xl mx-auto">
+                <div className="max-w-2xl mx-auto space-y-8">
+                    {/* 파트너 유형 선택기 */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setPartnerType('artist');
+                                setError('');
+                            }}
+                            aria-pressed={partnerType === 'artist'}
+                            className={`p-5 rounded-3xl border-2 text-left transition-all flex items-start gap-3.5 ${
+                                partnerType === 'artist'
+                                    ? 'border-charcoal bg-charcoal text-white shadow-lg'
+                                    : 'border-gray-100 bg-gray-50 text-charcoal hover:border-gray-300'
+                            }`}
+                        >
+                            <div
+                                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                                    partnerType === 'artist' ? 'bg-white/15 text-accent' : 'bg-white text-charcoal'
+                                }`}
+                            >
+                                <Palette className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <p className="font-bold text-sm">작가 파트너 입점</p>
+                                <p className={`text-xs mt-1 ${partnerType === 'artist' ? 'text-gray-300' : 'text-gray-500'}`}>
+                                    작품 등록·렌탈·판매 정산 관리
+                                </p>
+                            </div>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setPartnerType('logistics');
+                                setError('');
+                            }}
+                            aria-pressed={partnerType === 'logistics'}
+                            className={`p-5 rounded-3xl border-2 text-left transition-all flex items-start gap-3.5 ${
+                                partnerType === 'logistics'
+                                    ? 'border-charcoal bg-charcoal text-white shadow-lg'
+                                    : 'border-gray-100 bg-gray-50 text-charcoal hover:border-gray-300'
+                            }`}
+                        >
+                            <div
+                                className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+                                    partnerType === 'logistics' ? 'bg-accent text-charcoal' : 'bg-white text-[#9e7c38]'
+                                }`}
+                            >
+                                <Truck className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <p className="font-bold text-sm">물류차량 파트너 신청</p>
+                                <p className={`text-xs mt-1 ${partnerType === 'logistics' ? 'text-gray-300' : 'text-gray-500'}`}>
+                                    미술품 배차·운송 일정·작업지시서 연동
+                                </p>
+                            </div>
+                        </button>
+                    </div>
+
                     <form onSubmit={handleSubmit} className="space-y-8">
                         {error && (
                             <div className="p-4 bg-red-50 text-red-600 text-sm font-semibold rounded-2xl border border-red-100">
@@ -255,6 +389,142 @@ export default function PartnerJoinPage() {
                             </div>
                         )}
 
+                        {partnerType === 'logistics' ? (
+                            <div className="space-y-6">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div>
+                                        <label htmlFor="lp-company" className="text-xs font-bold text-gray-700 mb-2 block">
+                                            업체명 또는 기사 성함 <span className="text-accent">*</span>
+                                        </label>
+                                        <input
+                                            id="lp-company"
+                                            type="text"
+                                            required
+                                            value={companyName}
+                                            onChange={(e) => setCompanyName(e.target.value)}
+                                            placeholder="예: 아트무빙 / 홍길동"
+                                            className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="lp-phone" className="text-xs font-bold text-gray-700 mb-2 block">
+                                            연락처 <span className="text-accent">*</span>
+                                        </label>
+                                        <input
+                                            id="lp-phone"
+                                            type="tel"
+                                            inputMode="tel"
+                                            required
+                                            value={driverPhone}
+                                            onChange={(e) => setDriverPhone(e.target.value)}
+                                            placeholder="010-0000-0000"
+                                            className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div>
+                                        <label htmlFor="lp-vehicle-type" className="text-xs font-bold text-gray-700 mb-2 block">
+                                            차량 종류 / 톤수 <span className="text-accent">*</span>
+                                        </label>
+                                        <select
+                                            id="lp-vehicle-type"
+                                            value={vehicleType}
+                                            onChange={(e) => setVehicleType(e.target.value)}
+                                            className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
+                                        >
+                                            {VEHICLE_TYPES.map((vt) => (
+                                                <option key={vt} value={vt}>
+                                                    {vt}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label htmlFor="lp-vehicle-num" className="text-xs font-bold text-gray-700 mb-2 block">
+                                            차량번호 <span className="text-accent">*</span>
+                                        </label>
+                                        <input
+                                            id="lp-vehicle-num"
+                                            type="text"
+                                            required
+                                            value={vehicleNumber}
+                                            onChange={(e) => setVehicleNumber(e.target.value)}
+                                            placeholder="예: 광주 80아 1234"
+                                            className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <p className="text-xs font-bold text-gray-700 mb-2">
+                                        활동 가능 권역 (복수 선택) <span className="text-accent">*</span>
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {SERVICE_REGIONS.map((region) => {
+                                            const selected = serviceRegions.includes(region);
+                                            return (
+                                                <button
+                                                    key={region}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setServiceRegions((prev) =>
+                                                            selected
+                                                                ? prev.filter((r) => r !== region)
+                                                                : [...prev, region]
+                                                        )
+                                                    }
+                                                    className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-colors ${
+                                                        selected
+                                                            ? 'bg-charcoal text-white border-charcoal'
+                                                            : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-black'
+                                                    }`}
+                                                >
+                                                    {region}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <label className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-xs sm:text-sm text-gray-700 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={hasLiftGate}
+                                            onChange={(e) => setHasLiftGate(e.target.checked)}
+                                            className="w-4 h-4 rounded border-gray-300"
+                                        />
+                                        <span className="font-semibold">파워 리프트 장착</span>
+                                    </label>
+                                    <label className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-gray-50 border border-gray-200 text-xs sm:text-sm text-gray-700 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={hasCargoInsurance}
+                                            onChange={(e) => setHasCargoInsurance(e.target.checked)}
+                                            className="w-4 h-4 rounded border-gray-300"
+                                        />
+                                        <span className="font-semibold">적재물배상책임보험 가입</span>
+                                    </label>
+                                </div>
+
+                                <div>
+                                    <label htmlFor="lp-bio" className="text-xs font-bold text-gray-700 mb-2 block">
+                                        추가 안내 / 경력 사항 (선택)
+                                    </label>
+                                    <textarea
+                                        id="lp-bio"
+                                        rows={4}
+                                        value={logisticsBio}
+                                        onChange={(e) => setLogisticsBio(e.target.value)}
+                                        className="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:bg-white focus:outline-none focus:border-black transition-all resize-none"
+                                        placeholder="미술품 운송 경력, 보유 완충재·장비, 배차 가능 요일 등을 자유롭게 입력해 주세요."
+                                    />
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="space-y-8">
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                             <div>
                                 <label htmlFor="pj-specialty" className="text-xs font-bold text-gray-700 mb-2 block">
@@ -399,6 +669,8 @@ export default function PartnerJoinPage() {
                                 placeholder="작가님의 작업 철학, 주요 전시 경력 등을 자유롭게 작성해 주세요."
                             />
                         </div>
+                            </div>
+                        )}
 
                         <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200">
                             <label className="flex items-start gap-2.5 text-xs sm:text-sm text-gray-700 cursor-pointer">
@@ -409,11 +681,11 @@ export default function PartnerJoinPage() {
                                     className="mt-0.5 w-4 h-4 rounded border-gray-300 text-black focus:ring-black"
                                 />
                                 <span>
-                                    파트너 입점 심사 및 공개 작가 프로필 등록을 위해{' '}
+                                    파트너 입점 심사 및 업무 연계를 위해{' '}
                                     <Link href="/privacy" target="_blank" className="underline font-bold text-charcoal">
                                         개인정보처리방침
                                     </Link>
-                                    에 따른 작가 정보·대표 이미지 수집 및 이용에 동의합니다. <strong className="text-accent">(필수)</strong>
+                                    에 따른 정보 수집 및 이용에 동의합니다. <strong className="text-accent">(필수)</strong>
                                 </span>
                             </label>
                         </div>
@@ -421,12 +693,16 @@ export default function PartnerJoinPage() {
                         <div className="pt-4">
                             <button
                                 type="submit"
-                                disabled={loading || uploadingPhoto || !agreedPrivacy}
+                                disabled={loading || (partnerType === 'artist' && uploadingPhoto) || !agreedPrivacy}
                                 className="w-full flex items-center justify-center gap-3 py-4.5 bg-charcoal text-white rounded-full text-sm font-black hover:bg-accent hover:text-charcoal transition-all shadow-xl disabled:opacity-50"
                             >
                                 {loading ? '신청 접수 중...' : (
                                     <>
-                                        <span>작가 입점 신청서 제출</span>
+                                        <span>
+                                            {partnerType === 'logistics'
+                                                ? '물류차량 파트너 신청서 제출'
+                                                : '작가 입점 신청서 제출'}
+                                        </span>
                                         <ArrowRight className="w-4 h-4" />
                                     </>
                                 )}
@@ -436,5 +712,19 @@ export default function PartnerJoinPage() {
                 </div>
             </section>
         </main>
+    );
+}
+
+export default function PartnerJoinPage() {
+    return (
+        <Suspense
+            fallback={
+                <main className="min-h-screen bg-surface flex items-center justify-center p-6">
+                    <Loader2 className="w-5 h-5 animate-spin text-gray-500" />
+                </main>
+            }
+        >
+            <PartnerJoinInner />
+        </Suspense>
     );
 }

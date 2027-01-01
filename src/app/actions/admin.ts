@@ -345,21 +345,28 @@ export async function updatePartnerStatus(
             return { success: false, error: "유효하지 않은 상태 값입니다." };
         }
 
-        const existing = await User.findById(id).select('role').lean<{ role: string } | null>();
+        const existing = await User.findById(id)
+            .select('role partnerType')
+            .lean<{ role: string; partnerType?: 'artist' | 'logistics' | null } | null>();
         if (!existing) return { success: false, error: '사용자를 찾을 수 없습니다.' };
         if (existing.role === 'admin') {
             return { success: false, error: '관리자 계정의 파트너 상태는 변경할 수 없습니다.' };
         }
 
+        const isLogistics = existing.partnerType === 'logistics';
         const cleanReason = asCleanString(rejectionReason, 500);
         const updateData: Record<string, unknown> = {
             status,
             isApproved: status === 'approved',
             role: status === 'approved' ? 'partner' : 'user',
-            ...(status === 'rejected' ? { isSpotlight: false } : {}),
+            ...(status === 'approved' && !existing.partnerType ? { partnerType: 'artist' } : {}),
+            ...(status === 'rejected' || isLogistics ? { isSpotlight: false } : {}),
             partner_rejection_reason:
                 status === 'rejected'
-                    ? cleanReason || '작가 소개 또는 포트폴리오 정보를 보완하여 다시 신청해 주세요.'
+                    ? cleanReason ||
+                      (isLogistics
+                          ? '차량 정보 또는 연락처를 보완하여 다시 신청해 주세요.'
+                          : '작가 소개 또는 포트폴리오 정보를 보완하여 다시 신청해 주세요.')
                     : '',
         };
 
@@ -368,17 +375,33 @@ export async function updatePartnerStatus(
         await createNotificationInternal({
             recipient_id: id,
             type: status === 'approved' ? 'partner_approval' : 'partner_rejection',
-            title: status === 'approved' ? '파트너 승인이 완료되었습니다!' : '파트너 신청이 보완 요청(반려)되었습니다.',
-            message: status === 'approved'
-                ? '이제 아티스트 대시보드에서 작품을 등록하실 수 있습니다.'
-                : `보완 요청 사유: ${updateData.partner_rejection_reason}`,
-            link: status === 'approved' ? '/partner' : '/partner/join'
+            title:
+                status === 'approved'
+                    ? isLogistics
+                        ? '물류차량 파트너 승인이 완료되었습니다!'
+                        : '파트너 승인이 완료되었습니다!'
+                    : '파트너 신청이 보완 요청(반려)되었습니다.',
+            message:
+                status === 'approved'
+                    ? isLogistics
+                        ? '이제 물류 파트너 포털에서 배차 일정과 작업지시서를 확인하실 수 있습니다.'
+                        : '이제 아티스트 대시보드에서 작품을 등록하실 수 있습니다.'
+                    : `보완 요청 사유: ${updateData.partner_rejection_reason}`,
+            link:
+                status === 'approved'
+                    ? isLogistics
+                        ? '/partner/logistics'
+                        : '/partner'
+                    : isLogistics
+                      ? '/partner/join?type=logistics'
+                      : '/partner/join',
         });
 
         revalidatePath('/admin');
         revalidatePath('/artists');
         revalidatePath('/mypage');
         revalidatePath('/partner');
+        revalidatePath('/partner/logistics');
         return { success: true };
     } catch (error: unknown) {
         return { success: false, error: getErrorMessage(error) };

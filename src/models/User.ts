@@ -1,5 +1,17 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
+export type PartnerType = 'artist' | 'logistics';
+
+export interface ILogisticsProfile {
+    companyName?: string;
+    vehicleType?: string;
+    vehicleNumber?: string;
+    serviceRegions?: string[];
+    hasLiftGate?: boolean;
+    hasCargoInsurance?: boolean;
+    bio?: string;
+}
+
 export interface IOAuthAccount {
     provider: 'google' | 'kakao' | 'naver';
     providerAccountId: string;
@@ -11,6 +23,8 @@ export interface IUser extends Document {
     email: string;
     password?: string;
     role: 'admin' | 'partner' | 'user';
+    partnerType?: PartnerType | null;
+    logistics_profile?: ILogisticsProfile;
     name: string;
     artist_specialty?: string;
     artist_bio?: string;
@@ -55,6 +69,16 @@ const UserSchema: Schema = new Schema({
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, select: false },
     role: { type: String, enum: ['admin', 'partner', 'user'], default: 'user' },
+    partnerType: { type: String, enum: ['artist', 'logistics', null], default: null },
+    logistics_profile: {
+        companyName: { type: String, trim: true },
+        vehicleType: { type: String, trim: true },
+        vehicleNumber: { type: String, trim: true },
+        serviceRegions: [{ type: String, trim: true }],
+        hasLiftGate: { type: Boolean, default: false },
+        hasCargoInsurance: { type: Boolean, default: false },
+        bio: { type: String, trim: true },
+    },
     name: { type: String, required: true, trim: true },
     artist_specialty: { type: String },
     artist_bio: { type: String },

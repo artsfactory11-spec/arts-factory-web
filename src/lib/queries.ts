@@ -104,7 +104,11 @@ export async function fetchApprovedArtists() {
     try {
         const conn = await dbConnect();
         if (!conn) return [];
-        const artists = await User.find({ role: 'partner', status: 'approved' })
+        const artists = await User.find({
+            role: 'partner',
+            status: 'approved',
+            partnerType: { $ne: 'logistics' },
+        })
             .select(PUBLIC_ARTIST_PROJECTION)
             .sort({ isSpotlight: -1, createdAt: -1 })
             .limit(200)
@@ -274,7 +278,7 @@ export async function fetchAdminDashboardInitialData() {
     ] = await Promise.all([
         Artwork.countDocuments({}),
         Artwork.countDocuments({ status: 'pending' }),
-        User.countDocuments({ role: 'partner', status: 'approved' }),
+        User.countDocuments({ role: 'partner', status: 'approved', partnerType: { $ne: 'logistics' } }),
         User.countDocuments({ status: 'pending' }),
         Order.aggregate([
             {
@@ -286,7 +290,10 @@ export async function fetchAdminDashboardInitialData() {
             { $group: { _id: null, total: { $sum: '$total_amount' } } },
         ]),
         Artwork.find({}).sort({ createdAt: -1 }).limit(300).populate('artist_id', 'name').lean(),
-        User.find({ role: 'partner' }).select(SAFE_USER_PROJECTION).sort({ createdAt: -1 }).limit(300).lean(),
+        User.find({
+            $or: [{ role: 'partner' }, { status: { $in: ['pending', 'rejected'] } }],
+            isDeleted: { $ne: true },
+        }).select(SAFE_USER_PROJECTION).sort({ createdAt: -1 }).limit(300).lean(),
         User.find({ role: 'user' }).select(SAFE_USER_PROJECTION).sort({ createdAt: -1 }).limit(300).lean(),
         Magazine.find({}).sort({ createdAt: -1 }).limit(200).lean(),
         Notice.find({}).sort({ createdAt: -1 }).limit(200).lean(),
