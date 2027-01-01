@@ -2,6 +2,7 @@
 
 import dbConnect from "@/lib/mongodb";
 import User from "@/models/User";
+import EmailVerification from "@/models/EmailVerification";
 import Artwork from "@/models/Artwork";
 import Order from "@/models/Order";
 import Subscription from "@/models/Subscription";
@@ -61,6 +62,19 @@ export async function registerUser(data: {
         const existingUser = await User.findOne({ email }).select('_id').lean();
         if (existingUser) return { success: false, error: "이미 사용 중인 이메일입니다." };
 
+        // 신규 이메일 회원가입 시 6자리 OTP 이메일 인증 필수 확인
+        const verification = await EmailVerification.findOne({
+            email,
+            purpose: 'signup',
+            verifiedAt: { $ne: null },
+            expiresAt: { $gt: new Date() },
+        })
+            .select('_id')
+            .lean();
+        if (!verification) {
+            return { success: false, error: "이메일 인증을 먼저 완료해 주세요." };
+        }
+
         const hashedPassword = await bcrypt.hash(password, 10);
 
         const agreedAt = new Date();
@@ -70,9 +84,12 @@ export async function registerUser(data: {
             password: hashedPassword,
             role: 'user',
             status: 'none',
+            emailVerified: agreedAt,
             terms_agreed_at: agreedAt,
             privacy_agreed_at: agreedAt,
         });
+
+        await EmailVerification.deleteOne({ _id: verification._id });
 
         const safeUser = await User.findById(newUser._id).select(SAFE_USER_PROJECTION).lean();
         return { success: true, user: JSON.parse(JSON.stringify(safeUser)) };

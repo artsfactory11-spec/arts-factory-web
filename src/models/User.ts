@@ -36,6 +36,7 @@ export interface IUser extends Document {
     };
     isDeleted?: boolean;
     deletedAt?: Date;
+    emailVerified?: Date | null;
     terms_agreed_at?: Date;
     privacy_agreed_at?: Date;
     createdAt: Date;
@@ -78,6 +79,7 @@ const UserSchema: Schema = new Schema({
     },
     isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date },
+    emailVerified: { type: Date, default: null },
     terms_agreed_at: { type: Date },
     privacy_agreed_at: { type: Date },
 }, { timestamps: true });

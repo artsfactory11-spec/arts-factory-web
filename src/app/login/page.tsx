@@ -5,7 +5,21 @@ import { signIn, useSession } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { Mail, Lock, ArrowRight, Eye, EyeOff, HelpCircle, Phone } from 'lucide-react';
+import {
+    Mail,
+    Lock,
+    ArrowRight,
+    Eye,
+    EyeOff,
+    HelpCircle,
+    Phone,
+    Loader2,
+    CheckCircle2,
+} from 'lucide-react';
+import {
+    sendPasswordResetCode,
+    resetPasswordWithCode,
+} from '@/app/actions/email-auth';
 
 function getSafeCallbackUrl(raw: string | null, fallback: string): string {
     if (!raw) return fallback;
@@ -24,6 +38,17 @@ function LoginForm() {
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
+    // 셀프서비스 비밀번호 재설정 상태
+    const [resetEmail, setResetEmail] = useState('');
+    const [resetCode, setResetCode] = useState('');
+    const [resetNewPassword, setResetNewPassword] = useState('');
+    const [resetConfirmPassword, setResetConfirmPassword] = useState('');
+    const [resetStep, setResetStep] = useState<'request' | 'verify' | 'done'>('request');
+    const [resetLoading, setResetLoading] = useState(false);
+    const [resetMessage, setResetMessage] = useState('');
+    const [resetError, setResetError] = useState('');
+    const [resetCooldown, setResetCooldown] = useState(0);
+
     const rawCallback = searchParams.get('callbackUrl');
     const safeCallback = getSafeCallbackUrl(rawCallback, '/mypage');
     const signupHref = rawCallback
@@ -35,6 +60,14 @@ function LoginForm() {
             router.replace(safeCallback);
         }
     }, [authStatus, session?.user?.id, safeCallback, router]);
+
+    useEffect(() => {
+        if (resetCooldown <= 0) return;
+        const timer = setInterval(() => {
+            setResetCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [resetCooldown]);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -59,6 +92,74 @@ function LoginForm() {
             setError('로그인 중 오류가 발생했습니다.');
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleSendResetCode = async () => {
+        setResetError('');
+        setResetMessage('');
+        const target = resetEmail.trim();
+        if (!target) {
+            setResetError('가입하신 이메일 주소를 입력해 주세요.');
+            return;
+        }
+        setResetLoading(true);
+        try {
+            const res = await sendPasswordResetCode(target);
+            if (res.success) {
+                setResetStep('verify');
+                setResetCooldown(res.cooldownSec ?? 60);
+                setResetMessage(
+                    res.message || '가입된 이메일이라면 6자리 인증코드가 발송되었습니다.'
+                );
+            } else {
+                setResetError(res.error || '인증코드 발송에 실패했습니다.');
+            }
+        } catch {
+            setResetError('인증코드 발송 중 오류가 발생했습니다.');
+        } finally {
+            setResetLoading(false);
+        }
+    };
+
+    const handleResetPassword = async () => {
+        setResetError('');
+        setResetMessage('');
+        if (!/^\d{6}$/.test(resetCode.trim())) {
+            setResetError('6자리 숫자 인증코드를 입력해 주세요.');
+            return;
+        }
+        if (resetNewPassword.length < 8) {
+            setResetError('새 비밀번호는 최소 8자 이상 입력해 주세요.');
+            return;
+        }
+        if (resetNewPassword !== resetConfirmPassword) {
+            setResetError('새 비밀번호와 확인 입력이 일치하지 않습니다.');
+            return;
+        }
+
+        setResetLoading(true);
+        try {
+            const res = await resetPasswordWithCode({
+                email: resetEmail.trim(),
+                code: resetCode.trim(),
+                newPassword: resetNewPassword,
+            });
+            if (res.success) {
+                setResetStep('done');
+                setEmail(resetEmail.trim());
+                setPassword('');
+                setResetMessage('비밀번호가 변경되었습니다. 새 비밀번호로 로그인해 주세요.');
+                setResetCode('');
+                setResetNewPassword('');
+                setResetConfirmPassword('');
+            } else {
+                setResetError(res.error || '비밀번호 변경에 실패했습니다.');
+            }
+        } catch {
+            setResetError('비밀번호 변경 중 오류가 발생했습니다.');
+        } finally {
+            setResetLoading(false);
         }
     };
 
@@ -154,28 +255,140 @@ function LoginForm() {
                     </div>
                 </form>
 
-                {/* 비밀번호 찾기 안내 */}
+                {/* 이메일 인증 기반 비밀번호 재설정 셀프서비스 */}
                 <div className="mt-6 text-center">
                     <button
                         type="button"
-                        onClick={() => setShowRecovery((v) => !v)}
+                        onClick={() => {
+                            const next = !showRecovery;
+                            setShowRecovery(next);
+                            if (next && !resetEmail && email) {
+                                setResetEmail(email);
+                            }
+                            if (next && resetStep === 'done') {
+                                setResetStep('request');
+                                setResetMessage('');
+                                setResetError('');
+                            }
+                        }}
                         className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-charcoal transition-colors"
                     >
                         <HelpCircle className="w-3.5 h-3.5" />
                         이메일 또는 비밀번호를 잊으셨나요?
                     </button>
+
                     {showRecovery && (
-                        <div className="mt-3 p-4 rounded-2xl bg-gray-50 border border-gray-100 text-xs text-gray-600 text-left space-y-2 leading-relaxed">
-                            <p>현재 비밀번호 재설정은 본인 확인 후 고객센터에서 임시 비밀번호를 안전하게 발급해 드리고 있습니다.</p>
-                            <div className="flex flex-wrap gap-4 pt-1 font-bold text-charcoal">
-                                <a href="tel:062-224-0801" className="inline-flex items-center gap-1 hover:text-accent">
-                                    <Phone className="w-3.5 h-3.5 text-accent" /> 고객센터 062-224-0801
+                        <div className="mt-3 p-4 rounded-2xl bg-gray-50 border border-gray-100 text-xs text-gray-700 text-left space-y-3 leading-relaxed">
+                            <p className="font-bold text-charcoal">비밀번호 재설정 (이메일 인증)</p>
+
+                            {resetError && (
+                                <div role="alert" className="p-2.5 rounded-xl bg-red-50 border border-red-100 text-red-600 font-semibold">
+                                    {resetError}
+                                </div>
+                            )}
+
+                            {resetMessage && (
+                                <div
+                                    className={`p-2.5 rounded-xl border font-semibold flex items-start gap-1.5 ${
+                                        resetStep === 'done'
+                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                            : 'bg-[#F4F1EE] border-[#C5A059]/30 text-[#9e7c38]'
+                                    }`}
+                                >
+                                    {resetStep === 'done' && <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />}
+                                    <span>{resetMessage}</span>
+                                </div>
+                            )}
+
+                            {resetStep !== 'done' && (
+                                <div className="space-y-2.5">
+                                    <div className="flex items-center gap-2">
+                                        <input
+                                            type="email"
+                                            inputMode="email"
+                                            value={resetEmail}
+                                            onChange={(e) => {
+                                                setResetEmail(e.target.value);
+                                                if (resetStep === 'verify') setResetStep('request');
+                                            }}
+                                            placeholder="가입한 이메일 주소"
+                                            aria-label="재설정할 이메일 주소"
+                                            className="flex-1 min-w-0 px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-charcoal"
+                                        />
+                                        <button
+                                            type="button"
+                                            disabled={resetLoading || resetCooldown > 0}
+                                            onClick={handleSendResetCode}
+                                            className="shrink-0 px-3 py-2 rounded-xl bg-charcoal text-white text-xs font-bold hover:bg-accent hover:text-charcoal disabled:opacity-40 whitespace-nowrap inline-flex items-center gap-1"
+                                        >
+                                            {resetLoading && resetStep === 'request' && (
+                                                <Loader2 className="w-3 h-3 animate-spin" />
+                                            )}
+                                            {resetCooldown > 0
+                                                ? `재발송 (${resetCooldown}s)`
+                                                : resetStep === 'verify'
+                                                  ? '재발송'
+                                                  : '인증코드 발송'}
+                                        </button>
+                                    </div>
+
+                                    {resetStep === 'verify' && (
+                                        <div className="space-y-2 pt-1">
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                autoComplete="one-time-code"
+                                                maxLength={6}
+                                                value={resetCode}
+                                                onChange={(e) =>
+                                                    setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                                                }
+                                                placeholder="6자리 인증코드"
+                                                aria-label="재설정 인증코드 6자리"
+                                                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold tracking-[0.2em] text-center tabular-nums focus:outline-none focus:border-charcoal"
+                                            />
+                                            <input
+                                                type="password"
+                                                autoComplete="new-password"
+                                                value={resetNewPassword}
+                                                onChange={(e) => setResetNewPassword(e.target.value)}
+                                                placeholder="새 비밀번호 (8자 이상)"
+                                                aria-label="새 비밀번호"
+                                                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-charcoal"
+                                            />
+                                            <input
+                                                type="password"
+                                                autoComplete="new-password"
+                                                value={resetConfirmPassword}
+                                                onChange={(e) => setResetConfirmPassword(e.target.value)}
+                                                placeholder="새 비밀번호 확인"
+                                                aria-label="새 비밀번호 확인"
+                                                className="w-full px-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:border-charcoal"
+                                            />
+                                            <button
+                                                type="button"
+                                                disabled={resetLoading}
+                                                onClick={handleResetPassword}
+                                                className="w-full py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 disabled:opacity-40 inline-flex items-center justify-center gap-1.5"
+                                            >
+                                                {resetLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                                비밀번호 변경하기
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            <div className="pt-2 border-t border-gray-200/70 text-[11px] text-gray-500 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <span>가입 이메일을 잊으셨나요?</span>
+                                <a href="tel:062-224-0801" className="inline-flex items-center gap-1 font-bold text-charcoal hover:text-accent">
+                                    <Phone className="w-3 h-3 text-accent" /> 고객센터 062-224-0801
                                 </a>
                                 <Link
-                                    href={`/inquiry?subject=${encodeURIComponent('[비밀번호 초기화 요청] 가입 이메일: ')}`}
-                                    className="underline hover:text-accent"
+                                    href={`/inquiry?subject=${encodeURIComponent('[계정 확인 요청] 성함/연락처: ')}`}
+                                    className="underline font-bold text-charcoal hover:text-accent"
                                 >
-                                    비밀번호 초기화 문의하기
+                                    1:1 문의
                                 </Link>
                             </div>
                         </div>
