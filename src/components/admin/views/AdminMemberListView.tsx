@@ -2,9 +2,15 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getAdminMembers, issueTemporaryPassword } from '@/app/actions/admin';
+import { issueArtistClaimLink } from '@/app/actions/artist-claim';
+import {
+    AccountMergeModal,
+    ArtistClaimLinkModal,
+    type ClaimLinkModalData,
+} from './ArtistClaimMergeModals';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
-import { Search, KeyRound, Copy, Check, ShieldAlert, Users, X } from 'lucide-react';
+import { Search, KeyRound, Copy, Check, ShieldAlert, Users, X, Link2, GitMerge } from 'lucide-react';
 
 interface AdminMemberRow {
     _id: string;
@@ -34,8 +40,27 @@ export default function AdminMemberListView() {
         tempPassword: string;
     } | null>(null);
     const [copied, setCopied] = useState(false);
+    const [claimModalData, setClaimModalData] = useState<ClaimLinkModalData | null>(null);
+    const [mergeModalOpen, setMergeModalOpen] = useState(false);
     const closeIssuedModal = useCallback(() => setIssuedModal(null), []);
     const issuedDialogRef = useFocusTrap<HTMLDivElement>(Boolean(issuedModal), closeIssuedModal);
+
+    const handleIssueClaimLink = async (member: AdminMemberRow) => {
+        setBusyId(member._id);
+        const res = await issueArtistClaimLink(member._id);
+        setBusyId(null);
+        if (res.success && res.claimUrl && res.expiresAt) {
+            setClaimModalData({
+                claimUrl: res.claimUrl,
+                artistName: res.artistName || member.name,
+                artistEmail: res.artistEmail || member.email,
+                artworkCount: res.artworkCount ?? 0,
+                expiresAt: res.expiresAt,
+            });
+        } else {
+            toast.error(res.error || '초대 링크 발급에 실패했습니다.');
+        }
+    };
 
     const loadMembers = async () => {
         setLoading(true);
@@ -135,13 +160,23 @@ export default function AdminMemberListView() {
                         일반 회원 및 파트너 계정을 검색하고, 비밀번호 분실 고객에게 원클릭으로 임시 비밀번호를 발급할 수 있습니다.
                     </p>
                 </div>
-                <button
-                    type="button"
-                    onClick={loadMembers}
-                    className="text-sm font-bold underline hover:text-accent self-start sm:self-auto"
-                >
-                    새로고침
-                </button>
+                <div className="flex items-center gap-3 self-start sm:self-auto">
+                    <button
+                        type="button"
+                        onClick={() => setMergeModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black hover:bg-[#C5A059] hover:text-black text-white text-xs font-bold transition-colors"
+                    >
+                        <GitMerge className="w-3.5 h-3.5" />
+                        계정 병합
+                    </button>
+                    <button
+                        type="button"
+                        onClick={loadMembers}
+                        className="text-sm font-bold underline hover:text-accent"
+                    >
+                        새로고침
+                    </button>
+                </div>
             </div>
 
             {/* 필터 & 검색 */}
@@ -198,6 +233,11 @@ export default function AdminMemberListView() {
                                 <div className="min-w-0">
                                     <div className="font-bold text-sm text-gray-900 flex flex-wrap items-center gap-1.5">
                                         <span>{m.name}</span>
+                                        {m.email.toLowerCase().endsWith('@artsfactory.internal') && (
+                                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                                                미연동 가상계정
+                                            </span>
+                                        )}
                                         {m.mustChangePassword && (
                                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
                                                 임시비번 사용중
@@ -228,7 +268,18 @@ export default function AdminMemberListView() {
                                     주문 <strong className="text-black">{m.orderCount}</strong> · 문의 <strong className="text-black">{m.inquiryCount}</strong> · {new Date(m.createdAt).toLocaleDateString('ko-KR')}
                                 </span>
                             </div>
-                            <div className="flex justify-end pt-1">
+                            <div className="flex flex-wrap justify-end gap-1.5 pt-1">
+                                {m.role === 'partner' && (
+                                    <button
+                                        type="button"
+                                        disabled={busyId === m._id}
+                                        onClick={() => handleIssueClaimLink(m)}
+                                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#FBF9F5] border border-[#C5A059]/40 text-[#9e7c38] hover:bg-[#C5A059] hover:text-black rounded-xl text-xs font-bold transition-colors disabled:opacity-50"
+                                    >
+                                        <Link2 className="w-3.5 h-3.5" />
+                                        초대 링크
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     disabled={busyId === m._id}
@@ -275,8 +326,13 @@ export default function AdminMemberListView() {
                             filtered.map((m) => (
                                 <tr key={m._id} className="hover:bg-gray-50/50">
                                     <td className="px-5 py-4">
-                                        <div className="font-bold text-sm text-gray-900 flex items-center gap-2">
+                                        <div className="font-bold text-sm text-gray-900 flex flex-wrap items-center gap-2">
                                             {m.name}
+                                            {m.email.toLowerCase().endsWith('@artsfactory.internal') && (
+                                                <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800">
+                                                    미연동 가상계정
+                                                </span>
+                                            )}
                                             {m.mustChangePassword && (
                                                 <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800">
                                                     임시비번 사용중
@@ -313,15 +369,28 @@ export default function AdminMemberListView() {
                                         {new Date(m.createdAt).toLocaleDateString('ko-KR')}
                                     </td>
                                     <td className="px-5 py-4">
-                                        <button
-                                            type="button"
-                                            disabled={busyId === m._id}
-                                            onClick={() => handleIssueTempPassword(m)}
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 hover:bg-black hover:text-white text-gray-800 rounded-lg text-xs font-bold transition-colors disabled:opacity-50"
-                                        >
-                                            <KeyRound className="w-3.5 h-3.5" />
-                                            임시 비밀번호 발급
-                                        </button>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {m.role === 'partner' && (
+                                                <button
+                                                    type="button"
+                                                    disabled={busyId === m._id}
+                                                    onClick={() => handleIssueClaimLink(m)}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FBF9F5] border border-[#C5A059]/40 text-[#9e7c38] hover:bg-[#C5A059] hover:text-black rounded-lg text-xs font-bold transition-colors disabled:opacity-50"
+                                                >
+                                                    <Link2 className="w-3.5 h-3.5" />
+                                                    초대 링크
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                disabled={busyId === m._id}
+                                                onClick={() => handleIssueTempPassword(m)}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 hover:bg-black hover:text-white text-gray-800 rounded-lg text-xs font-bold transition-colors disabled:opacity-50"
+                                            >
+                                                <KeyRound className="w-3.5 h-3.5" />
+                                                임시 비밀번호 발급
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))
@@ -398,6 +467,18 @@ export default function AdminMemberListView() {
                     </div>
                 </div>
             )}
+
+            <ArtistClaimLinkModal
+                data={claimModalData}
+                onClose={() => setClaimModalData(null)}
+            />
+            <AccountMergeModal
+                open={mergeModalOpen}
+                onClose={() => setMergeModalOpen(false)}
+                onMerged={() => {
+                    loadMembers();
+                }}
+            />
         </div>
     );
 }

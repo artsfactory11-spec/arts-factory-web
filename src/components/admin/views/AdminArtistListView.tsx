@@ -17,10 +17,18 @@ import {
     Landmark,
     Copy,
     Truck,
+    Link2,
+    GitMerge,
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { toggleArtistSpotlight, updatePartnerStatus, deleteArtist } from '@/app/actions/admin';
+import { issueArtistClaimLink } from '@/app/actions/artist-claim';
+import {
+    AccountMergeModal,
+    ArtistClaimLinkModal,
+    type ClaimLinkModalData,
+} from './ArtistClaimMergeModals';
 import { deleteStorageFileByUrl } from '@/lib/upload';
 import { Check, X, Trash2 } from 'lucide-react';
 import { useConfirm, useToast } from '@/components/common/UIProvider';
@@ -84,6 +92,28 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
     const [loadingId, setLoadingId] = useState<string | null>(null);
     const [rejectTarget, setRejectTarget] = useState<IArtist | null>(null);
     const [rejectReason, setRejectReason] = useState('');
+    const [claimModalData, setClaimModalData] = useState<ClaimLinkModalData | null>(null);
+    const [mergeTargetId, setMergeTargetId] = useState<string | null>(null);
+
+    const handleIssueClaimLink = async (user: IArtist) => {
+        setLoadingId(user._id);
+        try {
+            const res = await issueArtistClaimLink(user._id);
+            if (res.success && res.claimUrl && res.expiresAt) {
+                setClaimModalData({
+                    claimUrl: res.claimUrl,
+                    artistName: res.artistName || user.name,
+                    artistEmail: res.artistEmail || user.email,
+                    artworkCount: res.artworkCount ?? 0,
+                    expiresAt: res.expiresAt,
+                });
+            } else {
+                toast.error(res.error || '초대 링크 발급에 실패했습니다.');
+            }
+        } finally {
+            setLoadingId(null);
+        }
+    };
 
     const closeRejectModal = useCallback(() => setRejectTarget(null), []);
     const rejectDialogRef = useFocusTrap<HTMLDivElement>(Boolean(rejectTarget), closeRejectModal);
@@ -403,9 +433,14 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                         </div>
 
                         <div className="space-y-4">
-                            <div className="flex items-center gap-3 text-sm text-gray-600">
-                                <Mail className="w-4 h-4 text-gray-500" />
+                            <div className="flex items-center gap-2 text-sm text-gray-600 min-w-0">
+                                <Mail className="w-4 h-4 text-gray-500 shrink-0" />
                                 <span className="truncate">{user.email}</span>
+                                {user.email?.toLowerCase().endsWith('@artsfactory.internal') && (
+                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold shrink-0">
+                                        미연동
+                                    </span>
+                                )}
                             </div>
                             <div className="flex items-center gap-3 text-sm text-gray-600">
                                 <Phone className="w-4 h-4 text-gray-500" />
@@ -460,8 +495,8 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
 
                         <div className="h-px bg-gray-50 my-6" />
 
-                        <div className="flex items-center justify-between">
-                            <div className="flex gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 {user.instagram_url && (
                                     <a href={user.instagram_url} target="_blank" rel="noopener noreferrer" className="p-2 bg-pink-50 text-pink-500 rounded-lg hover:bg-pink-500 hover:text-white transition-all" title="인스타그램 방문">
                                         <Instagram className="w-4 h-4" />
@@ -470,6 +505,30 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                                 <Link href={`/artists/${user._id}`} target="_blank" className="p-2 bg-gray-50 text-gray-600 rounded-lg hover:bg-black hover:text-white transition-all" title="작가 아카이브 페이지 방문">
                                     <ExternalLink className="w-4 h-4" />
                                 </Link>
+                                {user.status === 'approved' && user.partnerType !== 'logistics' && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            disabled={loadingId === user._id}
+                                            onClick={() => handleIssueClaimLink(user)}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#FBF9F5] border border-[#C5A059]/40 text-[#9e7c38] hover:bg-[#C5A059] hover:text-black rounded-lg text-[11px] font-bold transition-colors disabled:opacity-50"
+                                            title="작가 전용 1회용 초대 링크 발급"
+                                        >
+                                            <Link2 className="w-3.5 h-3.5" />
+                                            초대 링크
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={loadingId === user._id}
+                                            onClick={() => setMergeTargetId(user._id)}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-gray-100 hover:bg-black hover:text-white text-gray-700 rounded-lg text-[11px] font-bold transition-colors disabled:opacity-50"
+                                            title="다른 계정과 병합"
+                                        >
+                                            <GitMerge className="w-3.5 h-3.5" />
+                                            병합
+                                        </button>
+                                    </>
+                                )}
                             </div>
                             <div className="flex items-center gap-2 text-xs font-black text-gray-500 uppercase tracking-widest leading-none">
                                 <Calendar className="w-3.5 h-3.5" />
@@ -543,6 +602,28 @@ const AdminArtistListView = ({ users: initialUsers, onEdit }: AdminArtistListVie
                     </div>
                 </div>
             )}
+
+            <ArtistClaimLinkModal
+                data={claimModalData}
+                onClose={() => setClaimModalData(null)}
+            />
+            <AccountMergeModal
+                open={Boolean(mergeTargetId)}
+                initialTargetId={mergeTargetId || undefined}
+                onClose={() => setMergeTargetId(null)}
+                onMerged={(summary) => {
+                    setUsers((prev) =>
+                        prev
+                            .filter((u) => u._id !== summary.sourceId)
+                            .map((u) =>
+                                u._id === summary.targetId
+                                    ? { ...u, email: summary.targetEmail }
+                                    : u
+                            )
+                    );
+                    router.refresh();
+                }}
+            />
         </div>
     );
 };
